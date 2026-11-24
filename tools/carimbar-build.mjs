@@ -4,8 +4,10 @@
 // Pages (tools/montar-web.mjs), que é o mesmo pacote que o APK baixa para se atualizar. Sem
 // dependências.
 //
-// Uso: node tools/carimbar-build.mjs [<destino>]
-//   <destino>  arquivo a regravar (padrão: a cópia dentro do projeto Android). Precisa existir.
+// Uso: node tools/carimbar-build.mjs [--publicacao] [<destino>]
+//   --publicacao  o pacote publicado no GitHub Pages (tools/montar-web.mjs): o momento é a hora
+//                 do commit. Sem a opção (o APK), é a hora do build, se for depois da do commit.
+//   <destino>     arquivo a regravar (padrão: a cópia dentro do projeto Android). Precisa existir.
 
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -24,15 +26,21 @@ function agora() {
   return `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}T${dois(d.getHours())}:${dois(d.getMinutes())}`;
 }
 
-// O momento do código em UTC, até o segundo: 'AAAAMMDDTHHMMSSZ'. É o que o atualizador compara
+// Um instante em UTC, até o segundo: 'AAAAMMDDTHHMMSSZ'. É o que o atualizador compara
 // (www/js/nucleo/atualizacao.js): o mesmo relógio no PC e no CI, e a ordem do texto é a do tempo.
-// Vem da hora do commit, e não da hora do build: refazer o build de um commit antigo (reexecutar
-// um workflow velho do Pages) dá o momento antigo, e o app não o toma por versão nova.
 export function momento(data) {
   return data
     .toISOString()
     .replace(/\.\d{3}/, '')
     .replace(/[-:]/g, '');
+}
+
+// O momento do código carimbado. Na publicação, é a hora do commit: refazer o build de um commit
+// antigo (reexecutar um workflow velho do Pages) dá o momento antigo, e o app não o toma por versão
+// nova. No APK, é a hora do build quando ela vem depois: o APK de teste recém-instalado vale até a
+// próxima publicação, mesmo feito de um branch atrás da main ou com mudança fora de commit.
+export function momentoDoCodigo(horaDoCommit, horaDoBuild, publicacao) {
+  return momento(publicacao || horaDoBuild < horaDoCommit ? horaDoCommit : horaDoBuild);
 }
 
 // Resumo da parte nativa: o que só muda com APK novo. Entram o projeto Android e a configuração do
@@ -55,7 +63,9 @@ export function resumirNativo(arvore, pacote, trava) {
 }
 
 function principal() {
-  const destino = process.argv[2] ?? DESTINO_PADRAO;
+  const argumentos = process.argv.slice(2);
+  const publicacao = argumentos.includes('--publicacao');
+  const destino = argumentos.find((argumento) => argumento !== '--publicacao') ?? DESTINO_PADRAO;
   if (!existsSync(destino)) {
     console.error(`Não achei ${destino}. Rode "npx cap sync android" antes.`);
     return 1;
@@ -68,7 +78,8 @@ function principal() {
     git('show', 'HEAD:package.json'),
     git('show', 'HEAD:package-lock.json'),
   );
-  const quando = momento(new Date(Number(git('show', '-s', '--format=%ct', 'HEAD')) * 1000));
+  const horaDoCommit = new Date(Number(git('show', '-s', '--format=%ct', 'HEAD')) * 1000);
+  const quando = momentoDoCodigo(horaDoCommit, new Date(), publicacao);
   const build = { versao, commit, data: agora(), quando, nativo };
   writeFileSync(
     destino,

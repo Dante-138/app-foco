@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { descreverBuild } from '../../www/js/nucleo/build.js';
 import { BUILD } from '../../www/js/build-info.js';
-import { momento, resumirNativo } from '../../tools/carimbar-build.mjs';
+import { momento, momentoDoCodigo, resumirNativo } from '../../tools/carimbar-build.mjs';
 
 const RAIZ = fileURLToPath(new URL('../..', import.meta.url));
 const SCRIPT = join(RAIZ, 'tools', 'carimbar-build.mjs');
@@ -79,21 +79,41 @@ test('carimbar o build: regrava o arquivo de destino com versão, commit, data, 
   const destino = join(pasta, 'build-info.mjs');
   writeFileSync(destino, readFileSync(join(RAIZ, 'www', 'js', 'build-info.js')));
 
+  const antes = momento(new Date());
   const { status, stdout } = rodar(destino);
+  const depois = momento(new Date());
   assert.equal(status, 0);
   assert.match(stdout, /^Carimbo do build: /);
   const { BUILD: carimbado } = await import(pathToFileURL(destino).href);
   assert.equal(carimbado.versao, BUILD.versao);
   assert.match(carimbado.commit, /^[0-9a-f]{7,}\+?$/);
   assert.match(carimbado.data, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
-  // O momento é o do commit, não o do build: refazer o build de um commit velho não o faz novo.
+  // No APK, o momento é o do build (o commit já passou).
+  assert.ok(antes <= carimbado.quando && carimbado.quando <= depois, carimbado.quando);
+  assert.match(carimbado.nativo, /^[0-9a-f]{12}$/);
+  assert.match(descreverBuild(carimbado), /^Versão \S+ · [0-9a-f]{7,}\+? · \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
+
+  // Na publicação, é o do commit: refazer o build de um commit velho não o faz novo.
+  const publicado = join(pasta, 'publicado.mjs');
+  writeFileSync(publicado, readFileSync(join(RAIZ, 'www', 'js', 'build-info.js')));
+  assert.equal(rodar('--publicacao', publicado).status, 0);
+  const { BUILD: doPages } = await import(pathToFileURL(publicado).href);
   const doCommit = execFileSync('git', ['show', '-s', '--format=%ct', 'HEAD'], {
     cwd: RAIZ,
     encoding: 'utf8',
   });
-  assert.equal(carimbado.quando, momento(new Date(Number(doCommit) * 1000)));
-  assert.match(carimbado.nativo, /^[0-9a-f]{12}$/);
-  assert.match(descreverBuild(carimbado), /^Versão \S+ · [0-9a-f]{7,}\+? · \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
+  assert.equal(doPages.quando, momento(new Date(Number(doCommit) * 1000)));
+  assert.equal(doPages.nativo, carimbado.nativo);
+});
+
+test('momento do código: a publicação leva a hora do commit; o APK, a do build se for depois', () => {
+  const commit = new Date('2026-11-24T10:00:00Z');
+  const depois = new Date('2026-11-24T12:30:00Z');
+  const antes = new Date('2026-11-24T09:00:00Z');
+  assert.equal(momentoDoCodigo(commit, depois, true), '20261124T100000Z');
+  assert.equal(momentoDoCodigo(commit, depois, false), '20261124T123000Z');
+  // Relógio da máquina atrasado: o APK não fica mais velho que o próprio commit.
+  assert.equal(momentoDoCodigo(commit, antes, false), '20261124T100000Z');
 });
 
 test('carimbar o build: sem o arquivo de destino, avisa e sai com 1', () => {

@@ -138,7 +138,9 @@ export function montar(destino) {
   }
   cpSync(WWW, destino, { recursive: true });
   const carimbador = join(RAIZ, 'tools', 'carimbar-build.mjs');
-  execFileSync(process.execPath, [carimbador, join(destino, 'js', 'build-info.js')], { stdio: 'inherit' });
+  execFileSync(process.execPath, [carimbador, '--publicacao', join(destino, 'js', 'build-info.js')], {
+    stdio: 'inherit',
+  });
 
   const arquivos = listarArquivos(destino).filter((arquivo) => arquivo !== 'sw.js');
   const versao = resumir(destino, arquivos);

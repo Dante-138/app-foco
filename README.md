@@ -186,10 +186,10 @@ sem a nuvem da Capgo, faz o resto, guiado por `www/js/atualizador.js`:
   início, antes de a pessoa mexer;
 - o pacote só entra se o SHA-256 bater e se tiver sido montado para a mesma parte nativa do APK
   (plugins, configuração do Capacitor e projeto Android): mudança nativa pede APK novo;
-- vale sempre o código mais novo entre o do APK e os pacotes baixados, pela hora do commit (e não
-  do build: reexecutar um workflow antigo do Pages não passa código velho por novo). Um APK de
-  teste instalado por cima continua valendo até a próxima publicação (o plugin `Carimbo` do
-  projeto Android entrega ao atualizador o carimbo do APK instalado);
+- vale sempre o código mais novo entre o do APK e os pacotes baixados. O pacote leva a hora do
+  commit (reexecutar um workflow antigo do Pages não passa código velho por novo); o APK leva a
+  hora do build. Um APK de teste instalado por cima continua valendo até a próxima publicação (o
+  plugin `Carimbo` do projeto Android entrega ao atualizador o carimbo do APK instalado);
 - se o pacote novo não abrir em 10 segundos, o plugin volta sozinho ao anterior e apaga o pacote,
   mas guarda o registro dele: aquele pacote não é baixado de novo, e o próximo merge corrige;
 - os dados ficam onde estão: a página continua em `https://localhost`. Nada sai do aparelho, o
@@ -374,10 +374,11 @@ tools/                  servidor de desenvolvimento e portão de commits
   `innerHTML` e a página exige Trusted Types.
 - Permissões do app Android: notificações (a única que o Android pergunta, para os lembretes das
   tarefas), vibrar (resposta ao toque), iniciar com o aparelho e manter o processador acordado
-  (o plugin reagenda os lembretes depois de reiniciar) e internet (vem da casca do Capacitor; o
-  app só a usa para baixar a própria atualização). Os lembretes são agendados no próprio
-  aparelho, sem servidor, e como alarmes não exatos: podem atrasar alguns minutos, e a permissão
-  de alarme exato é retirada.
+  (o plugin reagenda os lembretes depois de reiniciar), internet (vem da casca do Capacitor; o
+  app só a usa para baixar a própria atualização) e, pelo agendador de tarefas do Android que o
+  plugin de atualização usa para baixar, estado da rede e serviço em primeiro plano (as duas o
+  Android concede sem perguntar). Os lembretes são agendados no próprio aparelho, sem servidor, e
+  como alarmes não exatos: podem atrasar alguns minutos, e a permissão de alarme exato é retirada.
 
 ## Próximos passos
 
