@@ -4,10 +4,15 @@
 // Pages (tools/montar-web.mjs), que é o mesmo pacote que o APK baixa para se atualizar. Sem
 // dependências.
 //
-// Uso: node tools/carimbar-build.mjs [--publicacao] [<destino>]
-//   --publicacao  o pacote publicado no GitHub Pages (tools/montar-web.mjs): o momento é a hora
-//                 do commit. Sem a opção (o APK), é a hora do build, se for depois da do commit.
-//   <destino>     arquivo a regravar (padrão: a cópia dentro do projeto Android). Precisa existir.
+// Uso: node tools/carimbar-build.mjs [--hora-do-commit | --sem-atualizacao] [<destino>]
+//   --hora-do-commit   o momento é a hora do commit: o pacote publicado no GitHub Pages
+//                      (tools/montar-web.mjs) e o APK do workflow Release. Sem opção (o APK de
+//                      teste), é a hora do build, se for depois da do commit.
+//   --sem-atualizacao  sem momento nem parte nativa: o app nunca se atualiza pela internet. É o
+//                      APK de PR, que roda o código do PR e não deve trocar para o da main.
+//   <destino>          arquivo a regravar (padrão: a cópia dentro do projeto Android). Precisa
+//                      existir.
+// Opção desconhecida, as duas opções juntas ou mais de um destino: avisa e sai com 2.
 
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -35,12 +40,25 @@ export function momento(data) {
     .replace(/[-:]/g, '');
 }
 
-// O momento do código carimbado. Na publicação, é a hora do commit: refazer o build de um commit
-// antigo (reexecutar um workflow velho do Pages) dá o momento antigo, e o app não o toma por versão
-// nova. No APK, é a hora do build quando ela vem depois: o APK de teste recém-instalado vale até a
-// próxima publicação, mesmo feito de um branch atrás da main ou com mudança fora de commit.
-export function momentoDoCodigo(horaDoCommit, horaDoBuild, publicacao) {
-  return momento(publicacao || horaDoBuild < horaDoCommit ? horaDoCommit : horaDoBuild);
+// O momento do código carimbado. Na publicação e no release, é a hora do commit: refazer o build
+// de um commit antigo (reexecutar um workflow velho) dá o momento antigo, e o app não o toma por
+// versão nova. No APK de teste, é a hora do build quando ela vem depois: o APK recém-instalado vale
+// até a próxima publicação, mesmo feito de um branch atrás da main ou com mudança fora de commit.
+export function momentoDoCodigo(horaDoCommit, horaDoBuild, pelaHoraDoCommit) {
+  return momento(pelaHoraDoCommit || horaDoBuild < horaDoCommit ? horaDoCommit : horaDoBuild);
+}
+
+const USO = 'Uso: node tools/carimbar-build.mjs [--hora-do-commit | --sem-atualizacao] [<destino>]';
+const MODOS = { '--hora-do-commit': 'commit', '--sem-atualizacao': 'sem-atualizacao' };
+
+// Os argumentos da linha de comando: { modo, destino }, ou null se não forem um uso válido. O modo
+// é 'build' (sem opção), 'commit' ou 'sem-atualizacao'; destino null é o padrão.
+export function lerArgumentos(argumentos) {
+  const opcoes = argumentos.filter((argumento) => argumento.startsWith('--'));
+  const destinos = argumentos.filter((argumento) => !argumento.startsWith('--'));
+  if (opcoes.length > 1 || destinos.length > 1) return null;
+  if (opcoes.length === 1 && !Object.hasOwn(MODOS, opcoes[0])) return null;
+  return { modo: MODOS[opcoes[0]] ?? 'build', destino: destinos[0] ?? null };
 }
 
 // Resumo da parte nativa: o que só muda com APK novo. Entram o projeto Android e a configuração do
@@ -63,9 +81,13 @@ export function resumirNativo(arvore, pacote, trava) {
 }
 
 function principal() {
-  const argumentos = process.argv.slice(2);
-  const publicacao = argumentos.includes('--publicacao');
-  const destino = argumentos.find((argumento) => argumento !== '--publicacao') ?? DESTINO_PADRAO;
+  const argumentos = lerArgumentos(process.argv.slice(2));
+  if (!argumentos) {
+    console.error(USO);
+    return 2;
+  }
+  const { modo } = argumentos;
+  const destino = argumentos.destino ?? DESTINO_PADRAO;
   if (!existsSync(destino)) {
     console.error(`Não achei ${destino}. Rode "npx cap sync android" antes.`);
     return 1;
@@ -73,20 +95,27 @@ function principal() {
   const { version: versao } = JSON.parse(readFileSync(`${RAIZ}package.json`, 'utf8'));
   // "+" no fim: havia mudança não gravada em commit na hora do build.
   const commit = git('rev-parse', '--short', 'HEAD') + (git('status', '--porcelain') ? '+' : '');
-  const nativo = resumirNativo(
-    git('ls-tree', '-r', 'HEAD', '--', 'android', 'capacitor.config.json'),
-    git('show', 'HEAD:package.json'),
-    git('show', 'HEAD:package-lock.json'),
-  );
-  const horaDoCommit = new Date(Number(git('show', '-s', '--format=%ct', 'HEAD')) * 1000);
-  const quando = momentoDoCodigo(horaDoCommit, new Date(), publicacao);
+  // Sem momento nem parte nativa, o carimbo é como o do repositório: o atualizador não age
+  // (nucleo/atualizacao.js, carimbado).
+  let quando = null;
+  let nativo = null;
+  if (modo !== 'sem-atualizacao') {
+    nativo = resumirNativo(
+      git('ls-tree', '-r', 'HEAD', '--', 'android', 'capacitor.config.json'),
+      git('show', 'HEAD:package.json'),
+      git('show', 'HEAD:package-lock.json'),
+    );
+    const horaDoCommit = new Date(Number(git('show', '-s', '--format=%ct', 'HEAD')) * 1000);
+    quando = momentoDoCodigo(horaDoCommit, new Date(), modo === 'commit');
+  }
   const build = { versao, commit, data: agora(), quando, nativo };
   writeFileSync(
     destino,
     `// Gerado por tools/carimbar-build.mjs no build. Não editar.\nexport const BUILD = Object.freeze(${JSON.stringify(build)});\n`,
     'utf8',
   );
-  console.log(`Carimbo do build: ${versao} ${commit} ${build.data} (nativo ${nativo})`);
+  const atualizacao = nativo ? `nativo ${nativo}` : 'sem atualização pela internet';
+  console.log(`Carimbo do build: ${versao} ${commit} ${build.data} (${atualizacao})`);
   return 0;
 }
 

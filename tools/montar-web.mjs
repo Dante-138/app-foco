@@ -138,7 +138,7 @@ export function montar(destino) {
   }
   cpSync(WWW, destino, { recursive: true });
   const carimbador = join(RAIZ, 'tools', 'carimbar-build.mjs');
-  execFileSync(process.execPath, [carimbador, '--publicacao', join(destino, 'js', 'build-info.js')], {
+  execFileSync(process.execPath, [carimbador, '--hora-do-commit', join(destino, 'js', 'build-info.js')], {
     stdio: 'inherit',
   });
 

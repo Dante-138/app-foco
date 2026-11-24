@@ -187,9 +187,10 @@ sem a nuvem da Capgo, faz o resto, guiado por `www/js/atualizador.js`:
 - o pacote só entra se o SHA-256 bater e se tiver sido montado para a mesma parte nativa do APK
   (plugins, configuração do Capacitor e projeto Android): mudança nativa pede APK novo;
 - vale sempre o código mais novo entre o do APK e os pacotes baixados. O pacote leva a hora do
-  commit (reexecutar um workflow antigo do Pages não passa código velho por novo); o APK leva a
-  hora do build. Um APK de teste instalado por cima continua valendo até a próxima publicação (o
-  plugin `Carimbo` do projeto Android entrega ao atualizador o carimbo do APK instalado);
+  commit (reexecutar um workflow antigo do Pages não passa código velho por novo), e o APK do
+  workflow Release também; o APK de teste leva a hora do build. Um APK de teste instalado por
+  cima continua valendo até a próxima publicação (o plugin `Carimbo` do projeto Android entrega
+  ao atualizador o carimbo do APK instalado);
 - se o pacote novo não abrir em 10 segundos, o plugin volta sozinho ao anterior e apaga o pacote,
   mas guarda o registro dele: aquele pacote não é baixado de novo, e o próximo merge corrige;
 - os dados ficam onde estão: a página continua em `https://localhost`. Nada sai do aparelho, o
@@ -205,7 +206,8 @@ Todo pull request ganha um APK para testar no celular antes do merge: o job `And
 "Foco PR" (`io.github.dante138.foco.pr`), que instala ao lado do app de verdade e não toca nos
 dados dele. Abre com dados de demonstração (`tools/dados-de-demonstracao.mjs`): rotinas,
 hábitos com dois meses de histórico e tarefas com prazo, tudo inventado e com datas relativas
-ao dia do build. É o app certo para tirar print de PR.
+ao dia do build. É o app certo para tirar print de PR. Ele não se atualiza pela internet
+(carimbo `--sem-atualizacao`): roda sempre o código do PR, e não o da `main`.
 
 ```bash
 gh run download --repo Dante-138/app-foco --name foco-pr-N
