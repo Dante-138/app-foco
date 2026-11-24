@@ -174,6 +174,30 @@ node tools/aparelho.mjs conferir                        # abre o app: abas, erro
   aparece na tela da depuração por Wi-Fi. O PC e o celular ficam na mesma rede. Depois de
   reiniciar o celular, a porta muda: rode `adb connect` de novo com a porta nova.
 
+### Atualização pela internet
+
+O APK se atualiza sozinho, sem cabo. A cada merge na `main`, o workflow Pages publica também o
+pacote do app (`atualizacao/foco-<versão>.zip`) e o anúncio `atualizacao/versao.json`, com o
+momento do commit, a parte nativa e o SHA-256 do zip (`tools/montar-web.mjs`). O plugin
+[@capgo/capacitor-updater](https://github.com/Cap-go/capacitor-updater) (MPL-2.0), em modo manual e
+sem a nuvem da Capgo, faz o resto, guiado por `www/js/atualizador.js`:
+
+- ao abrir, o app lê o anúncio e baixa o pacote novo; ele entra na abertura seguinte, logo no
+  início, antes de a pessoa mexer;
+- o pacote só entra se o SHA-256 bater e se tiver sido montado para a mesma parte nativa do APK
+  (plugins, configuração do Capacitor e projeto Android): mudança nativa pede APK novo;
+- vale sempre o código mais novo entre o do APK e os pacotes baixados, pela hora do commit (e não
+  do build: reexecutar um workflow antigo do Pages não passa código velho por novo). Um APK de
+  teste instalado por cima continua valendo até a próxima publicação (o plugin `Carimbo` do
+  projeto Android entrega ao atualizador o carimbo do APK instalado);
+- se o pacote novo não abrir em 10 segundos, o plugin volta sozinho ao anterior e apaga o pacote,
+  mas guarda o registro dele: aquele pacote não é baixado de novo, e o próximo merge corrige;
+- os dados ficam onde estão: a página continua em `https://localhost`. Nada sai do aparelho, o
+  app só baixa, e as estatísticas do plugin ficam desligadas (`statsUrl` vazio em
+  `capacitor.config.json`).
+
+A primeira vez, o APK com o plugin vai por cabo ou adb sem fio. Depois disso, basta o merge.
+
 ### APK de PR
 
 Todo pull request ganha um APK para testar no celular antes do merge: o job `Android` anexa
@@ -318,6 +342,7 @@ www/js/nucleo/          lógica pura: roda sem navegador, não toca DOM nem arma
   habito-calculo.js     leitura de números, metas, pontuação, sequências e filtros
   gesto.js              deslize do dedo para trocar de aba
   painel.js             resumo do dia para a aba Painel
+  atualizacao.js        qual código vale no APK: o do APK ou um pacote baixado
   datas.js              datas no fuso local
   paleta.js             cores dos hábitos
   ids.js                identificadores
@@ -328,6 +353,7 @@ www/js/                 interface: monta o DOM e chama o núcleo
   ui.js                 elementos, ícones e folhas
   rotinas.js, habitos.js, tarefas.js
   lembretes.js          agenda as notificações pelo plugin do Capacitor
+  atualizador.js        baixa e troca o pacote do app pelo plugin de atualização
   ajustes.js, tema.js, tema-inicial.js
 
 tests/unidade/          testes do núcleo e das ferramentas (node --test)
@@ -337,8 +363,9 @@ tools/                  servidor de desenvolvimento e portão de commits
 
 ## Dados e segurança
 
-- Os dados ficam só no aparelho (`localStorage`). O app não faz nenhuma conexão de rede, e a
-  política de segurança da página (CSP) bloqueia qualquer tentativa.
+- Os dados ficam só no aparelho (`localStorage`). A única conexão de rede da página é a leitura
+  do anúncio de versão nova no GitHub Pages (ver Atualização pela internet), e a política de
+  segurança da página (CSP) bloqueia qualquer outra.
 - Todo dado lido do armazenamento passa por migração e validação antes de chegar à interface.
   O que dá para aproveitar é corrigido, o resto é descartado, e uma cópia do conteúdo original
   fica guardada quando há correção.
@@ -347,9 +374,10 @@ tools/                  servidor de desenvolvimento e portão de commits
   `innerHTML` e a página exige Trusted Types.
 - Permissões do app Android: notificações (a única que o Android pergunta, para os lembretes das
   tarefas), vibrar (resposta ao toque), iniciar com o aparelho e manter o processador acordado
-  (o plugin reagenda os lembretes depois de reiniciar) e internet (vem da casca do Capacitor; a
-  página não faz conexões). Os lembretes são agendados no próprio aparelho, sem servidor, e como
-  alarmes não exatos: podem atrasar alguns minutos, e a permissão de alarme exato é retirada.
+  (o plugin reagenda os lembretes depois de reiniciar) e internet (vem da casca do Capacitor; o
+  app só a usa para baixar a própria atualização). Os lembretes são agendados no próprio
+  aparelho, sem servidor, e como alarmes não exatos: podem atrasar alguns minutos, e a permissão
+  de alarme exato é retirada.
 
 ## Próximos passos
 
