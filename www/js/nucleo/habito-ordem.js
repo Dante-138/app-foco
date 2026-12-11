@@ -53,7 +53,7 @@ const porPontuacao = (a, b) => b.pontuacao - a.pontuacao; // a maior primeiro
 const inverter = (comparar) => (a, b) => comparar(b, a);
 
 const COMPARAR = Object.freeze({
-  manual: () => 0,
+  manual: (a, b) => a.posicao - b.posicao,
   nome: porNome,
   'nome-desc': inverter(porNome),
   cor: porCor,
@@ -65,12 +65,13 @@ const COMPARAR = Object.freeze({
 });
 
 // Os hábitos na ordem pedida. "info" diz, de cada hábito, { pontuacao, cumprido, valor } de hoje.
-// Empate nas duas ordens fica na ordem manual (a da lista recebida). Devolve uma lista nova.
+// A ordem manual é a da lista recebida; empate nas duas ordens também fica nela. Devolve uma lista
+// nova.
 export function ordenarHabitos(habitos, { primaria, secundaria }, info) {
   const primeira = COMPARAR[primaria];
   const segunda = COMPARAR[secundaria];
   return habitos
-    .map((habito) => ({ habito, numerico: habito.tipo === 'numero', ...info(habito) }))
+    .map((habito, posicao) => ({ habito, posicao, numerico: habito.tipo === 'numero', ...info(habito) }))
     .sort((a, b) => primeira(a, b) || segunda(a, b))
     .map((x) => x.habito);
 }

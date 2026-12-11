@@ -59,6 +59,8 @@ test('opcaoDaOrdem diz qual opção do menu está valendo', () => {
 
 test('ordenarHabitos: manual, por nome e por cor, nos dois sentidos', () => {
   assert.deepEqual(ids({ primaria: 'manual', secundaria: 'manual' }), ['a', 'b', 'c', 'd']);
+  // Na ordem manual a segunda ordem não entra: não há empate.
+  assert.deepEqual(ids({ primaria: 'manual', secundaria: 'nome' }), ['a', 'b', 'c', 'd']);
   // Nome sem diferenciar maiúscula nem acento.
   assert.deepEqual(ids({ primaria: 'nome', secundaria: 'manual' }), ['b', 'd', 'c', 'a']);
   assert.deepEqual(ids({ primaria: 'nome-desc', secundaria: 'manual' }), ['a', 'c', 'd', 'b']);
