@@ -13,6 +13,34 @@ const salvoDe = async (pagina) => JSON.parse(await lerSalvo(pagina, CHAVE));
 const nomes = (pagina) => pagina.locator('.habito-nome > span:nth-of-type(2)').allTextContents();
 const segurar = (alvo) => alvo.click({ delay: 800 });
 const nomeDo = (pagina, nome) => pagina.locator('.habito-nome', { hasText: nome });
+const classeDe = (pagina, id) => pagina.locator(`.habito[data-id="${id}"]`).getAttribute('class');
+
+// Segura o meio de "de" até a linha levantar, leva o dedo um pouco acima do meio de "ate" e solta.
+async function arrastar(pagina, de, ate) {
+  const caixa = await de.boundingBox();
+  const destino = await ate.boundingBox();
+  const x = caixa.x + caixa.width / 2;
+  await pagina.mouse.move(x, caixa.y + caixa.height / 2);
+  await pagina.mouse.down();
+  await pagina.locator('.arrastando').waitFor(ESPERA);
+  await pagina.mouse.move(x, destino.y + destino.height * 0.3, { steps: 12 });
+  await pagina.mouse.up();
+  await pagina.waitForFunction(() => !document.querySelector('.arrastando'), null, ESPERA);
+}
+
+// Abre o filtro e devolve a caixa de marcar "Ocultar arquivado".
+async function ocultarArquivado(pagina) {
+  await botao(pagina, 'Filtro').click();
+  return pagina.getByRole('menuitemcheckbox', { name: 'Ocultar arquivado' });
+}
+
+// Abre a tela do hábito, escolhe "opcao" no ⋮ dela e espera a tela fechar.
+async function pelaTela(pagina, nome, opcao) {
+  await botao(pagina, nome).click();
+  await pagina.getByRole('dialog', { name: nome }).getByRole('button', { name: 'Mais opções' }).click();
+  await pagina.getByRole('menuitem', { name: opcao }).click();
+  await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
+}
 
 test('lista do Loop: +, filtro e ⋮ no topo, sem o + flutuante, e "SEX." e o dia em 6 colunas', async (t) => {
   const salvo = comHabitos([habito('h1', 'Leitura', 'azul')]);
@@ -210,5 +238,117 @@ test('o + pergunta o tipo; Mensurável tem meta e unidade, e a edição não mud
   await visivel(pagina.getByRole('dialog', { name: 'Editar hábito' }));
   assert.equal(await botao(pagina, 'Sim ou não').count(), 0);
   assert.equal(await pagina.getByLabel('Meta').inputValue(), '8');
+  assert.deepEqual(erros, []);
+});
+
+test('segurar e arrastar com "Por nome" passa para Manualmente, grava a ordem da tela e sai da seleção', async (t) => {
+  const salvo = comHabitos([
+    habito('h1', 'Leitura', 'azul'),
+    habito('h2', 'Água', 'azul'),
+    habito('h3', 'Correr', 'azul'),
+  ]);
+  const { pagina, erros } = await abrir(t, { salvo });
+  await visivel(botao(pagina, 'Leitura'));
+  await botao(pagina, 'Filtro').click();
+  await pagina.getByRole('menuitem', { name: 'Ordenar' }).click();
+  await pagina.getByRole('menuitemradio', { name: 'Por nome' }).click();
+  assert.deepEqual(await nomes(pagina), ['Água', 'Correr', 'Leitura']);
+
+  // Correr vai para o alto: a lista fica na ordem que se vê, agora manual.
+  await arrastar(pagina, nomeDo(pagina, 'Correr'), nomeDo(pagina, 'Água'));
+  assert.deepEqual(await nomes(pagina), ['Correr', 'Água', 'Leitura']);
+  assert.deepEqual(
+    (await salvoDe(pagina)).habitos.map((x) => x.id),
+    ['h3', 'h2', 'h1'],
+  );
+  assert.equal(JSON.parse(await lerSalvo(pagina, 'foco:habitos-ordem')).primaria, 'manual');
+
+  // O arraste termina a seleção que o segurar começou, como no Loop.
+  assert.equal(await pagina.locator('.barra-selecao').isHidden(), true);
+  assert.equal(await pagina.locator('.habito.selecionado').count(), 0);
+  await visivel(botao(pagina, 'Novo hábito'));
+
+  // O menu mostra Manualmente, e a ordem vale depois de recarregar.
+  await botao(pagina, 'Filtro').click();
+  await pagina.getByRole('menuitem', { name: 'Ordenar' }).click();
+  assert.equal(
+    await pagina.getByRole('menuitemradio', { name: 'Manualmente' }).getAttribute('aria-checked'),
+    'true',
+  );
+  await pagina.reload();
+  await visivel(botao(pagina, 'Leitura'));
+  assert.deepEqual(await nomes(pagina), ['Correr', 'Água', 'Leitura']);
+  assert.deepEqual(erros, []);
+});
+
+test('arquivar pela tela do hábito volta para a lista; Ocultar arquivado marca e desmarca', async (t) => {
+  const salvo = comHabitos([habito('h1', 'Leitura', 'azul'), habito('h2', 'Água', 'azul')], {
+    ocultarArquivados: true,
+  });
+  const { pagina, erros } = await abrir(t, { salvo });
+  await visivel(botao(pagina, 'Leitura'));
+
+  // Arquivar fecha a tela, e o aviso aparece na lista, de onde o hábito saiu.
+  await pelaTela(pagina, 'Leitura', 'Arquivar');
+  await visivel(pagina.getByText(/^Hábito arquivado\. Para ver, abra o filtro/));
+  assert.deepEqual(await nomes(pagina), ['Água']);
+  assert.equal((await salvoDe(pagina)).habitos[0].arquivado, true);
+
+  // Desmarcar mostra o arquivado, apagado; marcar de novo esconde.
+  let caixa = await ocultarArquivado(pagina);
+  assert.equal(await caixa.getAttribute('aria-checked'), 'true');
+  await caixa.click();
+  await visivel(botao(pagina, 'Leitura'));
+  assert.match(await classeDe(pagina, 'h1'), /arquivado/);
+  assert.equal((await salvoDe(pagina)).ocultarArquivados, false);
+
+  caixa = await ocultarArquivado(pagina);
+  assert.equal(await caixa.getAttribute('aria-checked'), 'false');
+  await caixa.click();
+  await pagina.waitForFunction(() => !document.querySelector('.habito[data-id="h1"]'), null, ESPERA);
+  assert.deepEqual(await nomes(pagina), ['Água']);
+  assert.equal((await salvoDe(pagina)).ocultarArquivados, true);
+
+  // Com o arquivado à vista, Desarquivar pela tela também volta para a lista.
+  await (await ocultarArquivado(pagina)).click();
+  await pelaTela(pagina, 'Leitura', 'Desarquivar');
+  assert.doesNotMatch(await classeDe(pagina, 'h1'), /arquivado/);
+  assert.equal((await salvoDe(pagina)).habitos[0].arquivado, false);
+  assert.deepEqual(erros, []);
+});
+
+test('trocar o período do gráfico mostra o mais recente; outro redesenho mantém a rolagem', async (t) => {
+  // Um registro de 150 dias atrás: o gráfico por dia fica bem mais largo que a tela.
+  const antigo = new Date(Date.now() - 150 * 86_400_000).toISOString().slice(0, 10);
+  const salvo = comHabitos([habito('h1', 'Leitura', 'azul')], { registros: { h1: { [antigo]: 'feito' } } });
+  const { pagina, erros } = await abrir(t, { salvo });
+  const tela = pagina.getByRole('dialog', { name: 'Leitura' });
+  const secao = tela.locator('.tela-secao').filter({
+    has: pagina.locator('.tela-secao-titulo', { hasText: /^Estabilidade$/ }),
+  });
+  const rola = secao.locator('.rola-x');
+  const faltaParaOFim = () => rola.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft);
+
+  await botao(pagina, 'Leitura').click();
+  await visivel(rola);
+  assert.ok((await faltaParaOFim()) <= 1, 'abre no mais recente');
+
+  // Rolado até o começo, trocar Semana por Dia volta para o mais recente, como no Loop.
+  await rola.evaluate((el) => {
+    el.scrollLeft = 0;
+  });
+  await secao.getByRole('button', { name: 'Período: Semana' }).click();
+  await pagina.getByRole('menuitemradio', { name: 'Dia' }).click();
+  await visivel(secao.getByRole('button', { name: 'Período: Dia' }));
+  assert.ok((await rola.evaluate((el) => el.scrollLeft)) > 0);
+  assert.ok((await faltaParaOFim()) <= 1, 'Dia mostra o mais recente');
+
+  // Redesenhar sem trocar o período (ligar o EDITAR do calendário) não mexe na rolagem.
+  await rola.evaluate((el) => {
+    el.scrollLeft = 200;
+  });
+  await tela.getByRole('button', { name: 'Editar calendário' }).click();
+  await visivel(tela.getByText('Toque nos dias para mudar a marca.'));
+  assert.equal(await rola.evaluate((el) => Math.round(el.scrollLeft)), 200);
   assert.deepEqual(erros, []);
 });
