@@ -44,6 +44,25 @@ export function tirarRecuo(itens, id) {
   return itens.map((i) => (i === linha ? secao : i));
 }
 
+// Apagar no começo de uma linha com texto, como no Keep: o texto dela vai para o fim da linha de
+// cima, e ela sai. A de cima continua a mesma (id, marca e hábito); a que sai leva os seus. No
+// item, um horário que fique no começo vira o horário dele, como ao digitar. O texto junto fica
+// no limite. Devolve { itens, cursor } (onde as duas se juntaram, no texto da linha de cima) ou
+// null quando uma das duas não existe.
+export function juntarComACima(itens, idDeCima, id, limite) {
+  const cima = itens.find((i) => i.id === idDeCima);
+  const linha = itens.find((i) => i.id === id);
+  if (!cima || !linha || cima === linha) return null;
+  const antes = textoDaLinha(cima);
+  const junto = antes + textoDaLinha(linha);
+  const lido = cima.tipo === 'secao' ? { texto: junto } : lerLinha(junto);
+  const novo = { ...cima, ...lido, texto: lido.texto.slice(0, limite) };
+  return {
+    itens: itens.filter((i) => i !== linha).map((i) => (i === cima ? novo : i)),
+    cursor: Math.min(antes.length, textoDaLinha(novo).length),
+  };
+}
+
 // Só as marcas de itens que existem (seção não tem marca própria), na mesma ordem.
 export function marcasValidas(itens, marcas) {
   const marcaveis = new Set(itens.filter((i) => i.tipo === 'item').map((i) => i.id));

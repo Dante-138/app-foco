@@ -1,10 +1,11 @@
 // Nota aberta da aba Rotinas, como uma nota de lista do Google Keep: tela cheia, título grande e
 // cada linha sempre editável no lugar (não existe modo de edição nem lápis). Tocar no texto põe o
-// cursor; Enter cria a linha de baixo, no mesmo recuo; apagar numa linha vazia tira a linha e sobe
-// para a de cima; a linha com o cursor mostra o × que a exclui. A alça arrasta para cima e para
-// baixo e, para os lados, muda o recuo (o item principal leva os subitens junto). Os marcados
-// descem para "N itens marcados". Embaixo, a barra do Keep, com desfazer e refazer. O que é
-// digitado é gravado sozinho; ao fechar, linhas vazias saem e a nota vazia é descartada.
+// cursor; Enter cria a linha de baixo, no mesmo recuo; apagar no começo da linha tira a linha vazia
+// e sobe, ou junta a linha com texto à de cima; a linha com o cursor mostra o × que a exclui. A
+// alça arrasta para cima e para baixo e, para os lados, muda o recuo (o item principal leva os
+// subitens junto). Os marcados descem para "N itens marcados". Embaixo, a barra do Keep, com
+// desfazer e refazer. O que é digitado é gravado sozinho; ao fechar, linhas vazias saem e a nota
+// vazia é descartada.
 
 import { estado, salvar, marcasDeHoje } from './store.js';
 import { uid } from './nucleo/ids.js';
@@ -12,7 +13,7 @@ import { LIMITES } from './nucleo/esquema.js';
 import { emAreas, moverNaTela } from './nucleo/rotina-ordem.js';
 import { inserirDepois, limparVazios, remover } from './nucleo/rotina-edicao.js';
 import { lerLinha, textoDaLinha } from './nucleo/rotina-texto.js';
-import { marcasQueMudaram, recuar, tirarRecuo } from './nucleo/nota-lista.js';
+import { juntarComACima, marcasQueMudaram, recuar, tirarRecuo } from './nucleo/nota-lista.js';
 import {
   desfazer,
   historicoVazio,
@@ -37,7 +38,16 @@ import {
   excluirRotinas,
 } from './rotina-acoes.js';
 import { iconeDaRotina } from './rotina-icones.js';
-import { h, icone, abrirMenu, avisar, guardarVoltar, redesenhar, reordenavel } from './ui.js';
+import {
+  h,
+  icone,
+  abrirMenu,
+  avisar,
+  avisarComDesfazer,
+  guardarVoltar,
+  redesenhar,
+  reordenavel,
+} from './ui.js';
 
 const conteudo = () => document.getElementById('conteudo');
 const semMovimento = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -48,7 +58,7 @@ let aberta = null; // id da rotina aberta
 let ativaAntes = null; // rotina do Painel antes de abrir (volta se a nota nova for descartada)
 let tirarGuarda = null; // com a nota aberta, o voltar do Android fecha a nota em vez de sair do app
 let rolagemDaLista = 0; // ao fechar, a lista de notas volta para onde estava
-let focar = null; // { id ('titulo' ou o da linha), noFim }: recebe o cursor no próximo desenho
+let focar = null; // { id ('titulo' ou da linha), noFim, posicao }: o cursor no próximo desenho
 let marcadosAbertos = true; // a área "N itens marcados" pode ser recolhida
 
 // A rotina aberta, ou null. Se ela deixou de existir (excluída, por exemplo, pelo desfazer de
@@ -306,6 +316,33 @@ function apagar(rotina, linha, { subir = false } = {}) {
   redesenhar();
 }
 
+// Apagar no começo de uma linha com texto, como no Keep: ela se junta à linha de cima, na mesma
+// área da nota, e o cursor fica onde as duas se encontram. Na primeira linha não há com quem
+// juntar. Devolve se juntou.
+function juntarComADeCima(rotina, linha, campo) {
+  const campos = [...campo.closest('ul').querySelectorAll('textarea[data-id]')];
+  const cima = campos[campos.indexOf(campo) - 1];
+  const junta = cima && juntarComACima(rotina.itens, cima.dataset.id, linha.id, LIMITES.textoItem);
+  if (!junta) return false;
+  gravarPendente();
+  antesDeMudar(rotina);
+  rotina.itens = junta.itens;
+  acertarMarcas(rotina); // a marca do dia da linha que saiu vai junto; o hábito ligado fica
+  focar = { id: cima.dataset.id, posicao: junta.cursor };
+  salvar();
+  redesenhar();
+  return true;
+}
+
+// Apagar com o cursor no começo da linha: a linha vazia sai e o cursor sobe; a linha com texto se
+// junta à de cima. Devolve se tratou; senão, o campo apaga como sempre.
+function apagarNoComeco(rotina, linha, campo) {
+  if (campo.selectionStart !== 0 || campo.selectionEnd !== 0) return false;
+  if (campo.value !== '') return juntarComADeCima(rotina, linha, campo);
+  apagar(rotina, linha, { subir: true });
+  return true;
+}
+
 // Marcar, como no Keep: a caixa preenche e o texto risca no lugar; um instante depois a linha
 // desliza para fora e a lista é redesenhada, com o item na área de marcados. A marca é gravada na
 // hora: nada depende de a animação terminar.
@@ -362,12 +399,18 @@ function eloDoHabito(item) {
 const rotuloDaCaixa = (linha, texto, marcada) =>
   linha.tipo === 'secao' ? `${marcada ? 'Desmarcar' : 'Marcar'} a seção ${texto}` : texto || 'Item sem texto';
 
+// O limite de letras vale para o texto guardado: no item, o horário do começo não entra na conta.
+const limiteDoCampo = (linha, valor) =>
+  linha.tipo === 'secao'
+    ? LIMITES.textoItem
+    : LIMITES.textoItem + valor.length - lerLinha(valor).texto.length;
+
 function campoDaLinha(rotina, linha, caixa) {
   const campo = h('textarea', {
     class: 'nota-texto',
     rows: 1,
     value: textoDaLinha(linha),
-    maxLength: LIMITES.textoItem,
+    maxLength: limiteDoCampo(linha, textoDaLinha(linha)),
     enterKeyHint: 'next',
     autocapitalize: 'sentences',
     'aria-label': linha.tipo === 'secao' ? 'Item principal' : 'Item da lista',
@@ -387,6 +430,7 @@ function campoDaLinha(rotina, linha, caixa) {
       return;
     }
     escrever(linha, campo.value);
+    campo.maxLength = limiteDoCampo(linha, campo.value);
     const marcada = caixa.getAttribute('aria-checked') === 'true';
     caixa.setAttribute('aria-label', rotuloDaCaixa(linha, campo.value, marcada));
     ajustarAltura(campo);
@@ -397,16 +441,19 @@ function campoDaLinha(rotina, linha, caixa) {
     if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
       quebrar(rotina, linha, campo);
-    } else if (e.key === 'Backspace' && campo.value === '') {
+    } else if (e.key === 'Backspace' && !e.isComposing && apagarNoComeco(rotina, linha, campo)) {
       e.preventDefault();
-      apagar(rotina, linha, { subir: true });
     }
   });
-  // No teclado do Android o Enter às vezes chega só como inserção de quebra de linha.
+  // No teclado do Android o Enter e o apagar às vezes chegam só como mudança no texto, sem a
+  // tecla: quebra de linha e apagar para trás.
   campo.addEventListener('beforeinput', (e) => {
-    if (e.inputType !== 'insertLineBreak' && e.inputType !== 'insertParagraph') return;
-    e.preventDefault();
-    quebrar(rotina, linha, campo);
+    if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') {
+      e.preventDefault();
+      quebrar(rotina, linha, campo);
+    } else if (e.inputType === 'deleteContentBackward' && apagarNoComeco(rotina, linha, campo)) {
+      e.preventDefault();
+    }
   });
   return campo;
 }
@@ -486,6 +533,7 @@ function aoSoltar(ids, id, lado) {
   if (!rotina) return;
   gravarPendente();
   antesDeMudar(rotina);
+  const antes = { item: rotina.itens.find((i) => i.id === id), marcada: estaMarcado(rotina, id) };
   let itens = moverNaTela(rotina.itens, ids, id);
   if (lado > 0) itens = recuar(itens, id);
   else if (lado < 0) itens = tirarRecuo(itens, id);
@@ -493,6 +541,25 @@ function aoSoltar(ids, id, lado) {
   acertarMarcas(rotina);
   salvar();
   redesenhar();
+  avisarSePerdeu(rotina, antes, id);
+}
+
+const estaMarcado = (rotina, id) => (marcasDeHoje()[rotina.id] ?? []).includes(id);
+
+// Tirar o recuo faz do subitem um item principal, que no formato de hoje não tem marca nem hábito
+// (o principal marca pelos subitens). A perda não fica calada: um aviso diz o que saiu e oferece
+// o desfazer, que só vale se a nota não mudou desde então.
+function avisarSePerdeu(rotina, antes, id) {
+  const depois = rotina.itens.find((i) => i.id === id);
+  const perdas = [
+    antes.marcada && !estaMarcado(rotina, id) && 'a marca de hoje',
+    Boolean(antes.item?.habitoId) && !depois?.habitoId && 'a ligação com o hábito',
+  ].filter(Boolean);
+  if (!perdas.length) return;
+  const agora = foto(rotina);
+  avisarComDesfazer(`Sem o recuo, o item perdeu ${perdas.join(' e ')}`, () => {
+    if (notaAberta() === rotina && foto(rotina) === agora) andar(desfazer);
+  });
 }
 
 // O arraste mora no #conteudo, que é o mesmo em todas as abas: liga uma vez só. Só a alça
@@ -699,14 +766,14 @@ function barraDeBaixo(rotina) {
 // Põe o cursor onde a última ação pediu (a linha nova, a de cima, o título), já com a nota na tela.
 function aplicarFoco(raiz) {
   if (!focar) return;
-  const { id, noFim } = focar;
+  const { id, noFim, posicao = null } = focar;
   focar = null;
   queueMicrotask(() => {
     const campo = raiz.querySelector(`.nota-tela textarea[data-id="${CSS.escape(id)}"]`);
     if (!campo) return;
     campo.focus();
-    const posicao = noFim ? campo.value.length : 0;
-    campo.setSelectionRange(posicao, posicao);
+    const onde = posicao ?? (noFim ? campo.value.length : 0);
+    campo.setSelectionRange(onde, onde);
   });
 }
 

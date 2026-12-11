@@ -5,6 +5,7 @@ import {
   combinaComABusca,
   comNiveis,
   emOrdemDeCartoes,
+  juntarComACima,
   marcasQueMudaram,
   marcasValidas,
   previa,
@@ -86,6 +87,50 @@ test('tirar o recuo: o subitem vira seção, leva os de baixo e perde horário e
 
 test('tirar o recuo não mexe no que já é principal', () => {
   for (const id of ['solto', 'ACORDAR', 'nao-existe']) assert.equal(tirarRecuo(ROTINA, id), ROTINA);
+});
+
+test('juntar com a de cima: o texto vai para o fim da linha de cima, que fica com id e hábito', () => {
+  const rotina = [
+    secao('ACORDAR'),
+    item('a', 'Levantar', { hora: '07:00', habitoId: 'cedo' }),
+    item('b', 'cedo'),
+    secao('SAIR'),
+  ];
+  const { itens, cursor } = juntarComACima(rotina, 'a', 'b', 300);
+  assert.deepEqual(ids(itens), ['ACORDAR', 'a', 'SAIR']);
+  assert.deepEqual(itens[1], {
+    id: 'a',
+    tipo: 'item',
+    texto: 'Levantarcedo',
+    hora: '07:00',
+    habitoId: 'cedo',
+  });
+  assert.equal(cursor, '07:00 Levantar'.length); // onde as duas se juntaram
+  assert.equal(rotina.length, 4); // a lista recebida não muda
+
+  // O item principal de cima recebe o texto inteiro, horário junto; ao subitem que sobe para a
+  // de cima, um horário que fica no começo vira o horário dele.
+  const naSecao = juntarComACima(rotina, 'ACORDAR', 'a', 300);
+  assert.equal(naSecao.itens[0].texto, 'ACORDAR07:00 Levantar');
+  assert.equal(naSecao.cursor, 'ACORDAR'.length);
+  const vazio = [item('x', ''), item('y', '8:00 Sair')];
+  const comHora = juntarComACima(vazio, 'x', 'y', 300);
+  assert.deepEqual([comHora.itens[0].hora, comHora.itens[0].texto, comHora.cursor], ['08:00', 'Sair', 0]);
+});
+
+test('juntar com a de cima corta o texto no limite, e o cursor não passa do fim', () => {
+  const { itens, cursor } = juntarComACima([item('a', 'abcdef'), item('b', 'ghij')], 'a', 'b', 4);
+  assert.equal(itens[0].texto, 'abcd');
+  assert.equal(cursor, 4);
+});
+
+test('juntar com a de cima não faz nada sem as duas linhas', () => {
+  for (const [cima, id] of [
+    ['nao-existe', 'a'],
+    ['a', 'nao-existe'],
+    ['a', 'a'],
+  ])
+    assert.equal(juntarComACima(ROTINA, cima, id, 300), null);
 });
 
 test('marcas válidas: só de itens que existem, na mesma ordem', () => {
