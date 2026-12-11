@@ -2,8 +2,10 @@ name: Pages
 
 # A cada merge na main, publica o app web no GitHub Pages: o mesmo www/ do APK, montado por
 # tools/montar-web.mjs (carimbo do build e lista de arquivos do service worker, para abrir sem
-# rede). O job que monta só lê o repositório; o que publica não roda código do repositório e
-# recebe só a permissão do Pages e o OIDC que o deploy exige.
+# rede). Junto vai o pacote que o APK baixa para se atualizar (atualizacao/foco-<versão>.zip e o
+# anúncio atualizacao/versao.json, com o SHA-256 do zip; ver README, Atualização pela internet).
+# O job que monta só lê o repositório; o que publica não roda código do repositório e recebe só
+# a permissão do Pages e o OIDC que o deploy exige.
 #
 # O Pages é ligado uma vez pelo dono: Settings > Pages > Source "GitHub Actions". Desligado, o
 # workflow só avisa e termina verde.
