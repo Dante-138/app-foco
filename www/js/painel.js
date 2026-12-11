@@ -9,7 +9,7 @@ import { resumoDoDia } from './nucleo/painel.js';
 import { quantoFalta, rotuloData } from './nucleo/prazos.js';
 import { emQuanto } from './nucleo/rotina-horario.js';
 import { h, svg, icone, estadoVazio } from './ui.js';
-import { rotinas, alternarItemDaRotina } from './rotinas.js';
+import { alternarItemDaRotina, desfazerMarcaDoPainel, verRotinaCompleta } from './rotinas.js';
 import { marcarHabitoHoje } from './habitos.js';
 import { tarefas, concluirTarefa } from './tarefas.js';
 
@@ -115,7 +115,7 @@ function blocoDaRotina(rotina, resumo) {
       : h('p', { class: 'painel-pronto' }, 'Rotina concluída hoje.'),
     h(
       'button',
-      { type: 'button', class: 'botao painel-ver', onclick: () => irPara('rotinas') },
+      { type: 'button', class: 'botao painel-ver', onclick: () => verRotinaCompleta(rotina) },
       'Ver rotina completa',
     ),
   );
@@ -264,6 +264,6 @@ export const painel = {
   rotuloAdicionar: 'Nova tarefa',
   render,
   aoAdicionar: () => tarefas.aoAdicionar(),
-  // Desfazer a última marca da rotina, como na aba Rotinas: o painel também marca itens.
-  flutuante: () => rotinas.flutuante(),
+  // Desfazer a última marca da rotina: o painel também marca itens.
+  flutuante: desfazerMarcaDoPainel,
 };

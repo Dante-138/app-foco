@@ -283,7 +283,7 @@ test('hábitos: segurar o nome e arrastar muda a ordem; os ocultos não saem do 
   assert.deepEqual(erros, []);
 });
 
-test('rotina: segurar um item ou o nome de uma seção e arrastar muda a ordem, sem entrar na edição', async (t) => {
+test('rotina: na nota, a alça arrasta item e item principal; o marcado fica no principal dele', async (t) => {
   const item = (id, texto) => ({ id, tipo: 'item', texto, hora: null, habitoId: null });
   const secao = (id, texto) => ({ id, tipo: 'secao', texto, hora: null, habitoId: null });
   const salvo = JSON.stringify({
@@ -305,36 +305,45 @@ test('rotina: segurar um item ou o nome de uma seção e arrastar muda a ordem, 
     ],
   });
   const { pagina, erros } = await abrir(t, { salvo });
-  const linhaDoItem = (texto) => pagina.locator('.area-pendentes .rotina-item', { hasText: texto });
-  const nomeDaSecao = (texto) => pagina.locator('.area-pendentes .secao-nome', { hasText: texto });
+  // Como no Keep, quem arrasta é a alça ⠿ do começo da linha; o texto é campo de editar.
+  const alca = (id) => pagina.locator(`.nota-pendentes li[data-linha="${id}"] .alca`);
+  const linha = (id) => pagina.locator(`.nota-pendentes li[data-linha="${id}"]`);
   const pendentes = () =>
-    pagina.locator('.area-pendentes .rotina-texto, .area-pendentes .secao-nome').allTextContents();
+    pagina.locator('.nota-pendentes .nota-texto').evaluateAll((els) => els.map((el) => el.value));
   const ordem = async () => (await salvoDe(pagina)).rotinas[0].itens.map((i) => i.id);
 
+  await botao(pagina, 'Manhã').click();
+  await visivel(pagina.getByRole('textbox', { name: 'Título' }));
+
   // "Beber água" marcado vai para a área de baixo.
-  await pagina.getByRole('checkbox', { name: /Beber água/ }).click();
-  await visivel(pagina.getByText('1 de 4 hoje'));
-  await pagina.waitForFunction(() => document.querySelectorAll('.area-marcados .rotina-texto').length === 1);
+  await pagina.getByRole('checkbox', { name: 'Beber água' }).click();
+  await pagina.waitForFunction(
+    () => document.querySelectorAll('.nota-lista-marcados .nota-linha.item').length === 1,
+    null,
+    ESPERA,
+  );
 
   // Item de SAIR para o alto de ACORDAR. O marcado continua em ACORDAR.
-  await arrastar(pagina, linhaDoItem('Fechar a porta'), linhaDoItem('Levantar'));
+  await arrastar(pagina, alca('i4'), linha('i1'));
   assert.deepEqual(await pendentes(), ['ACORDAR', 'Fechar a porta', 'Levantar', 'SAIR', 'Pegar a chave']);
   assert.deepEqual(await ordem(), ['s1', 'i4', 'i1', 'i2', 's2', 'i3']);
-  assert.equal(await botao(pagina, 'Concluir edição').count(), 0); // a edição não abriu
 
-  // A seção SAIR, segura pelo nome, leva o bloco para antes de ACORDAR.
-  await arrastar(pagina, nomeDaSecao('SAIR'), nomeDaSecao('ACORDAR'));
+  // O item principal SAIR leva o bloco para antes de ACORDAR.
+  await arrastar(pagina, alca('s2'), linha('s1'));
   assert.deepEqual(await pendentes(), ['SAIR', 'Pegar a chave', 'ACORDAR', 'Fechar a porta', 'Levantar']);
   assert.deepEqual(await ordem(), ['s2', 'i3', 's1', 'i4', 'i1', 'i2']);
 
-  // A seção do alto, segura e solta no lugar, continua antes dos itens dela.
-  await segurarESoltar(pagina, nomeDaSecao('SAIR'));
+  // O principal do alto, seguro e solto no lugar, continua antes dos itens dele.
+  await segurarESoltar(pagina, alca('s2'));
   assert.deepEqual(await pendentes(), ['SAIR', 'Pegar a chave', 'ACORDAR', 'Fechar a porta', 'Levantar']);
   assert.deepEqual(await ordem(), ['s2', 'i3', 's1', 'i4', 'i1', 'i2']);
 
-  // Segurar e soltar no lugar não marca o item.
-  await segurarESoltar(pagina, linhaDoItem('Levantar'));
-  assert.equal(await linhaDoItem('Levantar').getAttribute('aria-checked'), 'false');
-  await visivel(pagina.getByText('1 de 4 hoje'));
+  // Segurar a alça e soltar no lugar não marca o item.
+  await segurarESoltar(pagina, alca('i1'));
+  assert.equal(
+    await pagina.getByRole('checkbox', { name: 'Levantar' }).getAttribute('aria-checked'),
+    'false',
+  );
+  assert.equal(await pagina.locator('.nota-lista-marcados .nota-linha.item').count(), 1);
   assert.deepEqual(erros, []);
 });
