@@ -2922,7 +2922,9 @@ test('deslizar o dedo para o lado troca de aba e para nas pontas', async (t) => 
 
 test('trocar de aba não tira o botão + do lugar, nem por um quadro (Chrome do Android)', async (t) => {
   // Regressão: a animação de entrada desloca o conteúdo 28 px para a direita. Sem o corte na raiz
-  // da página, o Chrome do Android alarga a janela de layout e o + pula por uns 200 ms.
+  // da página, o Chrome do Android alarga a janela de layout e o + pula por uns 200 ms. O + fica
+  // preso ao canto de baixo à direita e, na lista de notas das Rotinas, é maior (o do Keep): o
+  // que não pode mudar é esse canto.
   const { pagina, erros } = await abrir(t, { celular: true });
   await visivel(pagina.getByText('Nenhuma rotina ainda'));
   // Todas as abas da barra, da esquerda para a direita e de volta: as duas direções da animação.
@@ -2934,7 +2936,7 @@ test('trocar de aba não tira o botão + do lugar, nem por um quadro (Chrome do 
       const vistas = new Set();
       const anotar = () => {
         const r = fab.getBoundingClientRect();
-        vistas.add(`${Math.round(r.left)},${Math.round(r.top)}`);
+        vistas.add(`${Math.round(r.right)},${Math.round(r.bottom)}`);
       };
       anotar();
       [...document.querySelectorAll('#abas button')].find((b) => b.textContent.trim() === nome).click();
@@ -2947,7 +2949,7 @@ test('trocar de aba não tira o botão + do lugar, nem por um quadro (Chrome do 
       }
       return [...vistas];
     }, destino);
-    assert.equal(posicoes.length, 1, `indo para ${destino}, o + passou por ${posicoes.join(' | ')}`);
+    assert.equal(posicoes.length, 1, `indo para ${destino}, o canto do + passou por ${posicoes.join(' | ')}`);
   }
   assert.deepEqual(erros, []);
 });
@@ -2981,6 +2983,9 @@ test('deslizar na nota aberta não troca de aba; na lista de notas, troca', asyn
 test('barras do sistema: o topo e a barra de abas respeitam a área segura', async (t) => {
   const { pagina, erros } = await abrir(t);
   await visivel(pagina.getByText('Nenhuma rotina ainda'));
+  // Na lista de notas das Rotinas a busca é o topo, como no Keep; o topo do app fica nas outras.
+  await pagina.locator('#abas button', { hasText: 'Hábitos' }).click();
+  await visivel(pagina.locator('.topo'));
 
   const medir = () =>
     pagina.evaluate(() => ({
@@ -3003,6 +3008,11 @@ test('barras do sistema: o topo e a barra de abas respeitam a área segura', asy
   assert.equal(depois.alturaDoTopo, antes.alturaDoTopo + 40);
   assert.ok(depois.inicioDoTitulo >= 40, `o título começa em ${depois.inicioDoTitulo}, sob a barra`);
   assert.equal(depois.alturaDasAbas, antes.alturaDasAbas + 24);
+
+  // A busca, no lugar do topo, também começa abaixo da barra de status.
+  await pagina.locator('#abas button', { hasText: 'Rotinas' }).click();
+  const busca = await pagina.locator('.notas-topo').boundingBox();
+  assert.ok(busca.y >= 40, `a busca começa em ${busca.y}, sob a barra`);
   assert.deepEqual(erros, []);
 });
 
@@ -3100,6 +3110,9 @@ test('hábito com dias da semana: fora deles o dia vira folga sem gravar nada', 
 test('título grande: encolhe ao rolar a lista e volta ao subir', async (t) => {
   const { pagina } = await abrir(t);
   await visivel(pagina.getByText('Nenhuma rotina ainda'));
+  // O título fica no topo do app, que a lista de notas das Rotinas troca pela busca (como no Keep).
+  await pagina.locator('#abas button', { hasText: 'Hábitos' }).click();
+  await visivel(pagina.locator('.topo'));
 
   const escalaDoTitulo = (rolagem) =>
     pagina.evaluate(async (y) => {
