@@ -446,3 +446,176 @@ test('lista: segurar seleciona (copiar e excluir, com desfazer) e arrastar o car
   );
   assert.deepEqual(erros, []);
 });
+
+test('lista: a busca é o topo, como no Keep; Ajustes à direita dela e o + grande', async (t) => {
+  const salvo = JSON.stringify({
+    versao: 11,
+    aba: 'rotinas',
+    rotinas: [{ id: 'r', nome: 'Manhã', itens: [item('a', 'Acordar')] }],
+  });
+  const { pagina, erros } = await abrir(t, { salvo });
+  await visivel(pagina.getByRole('searchbox', { name: 'Pesquisar nas rotinas' }));
+
+  // Sem o título "Rotinas" e a engrenagem do topo do app: a busca fica no alto.
+  assert.equal(await pagina.locator('.topo').isVisible(), false);
+  const busca = await pagina.locator('.notas-topo').boundingBox();
+  assert.ok(busca.y < 20, `busca em y=${busca.y}`);
+  const fab = await botao(pagina, 'Nova rotina').boundingBox();
+  assert.deepEqual([fab.width, fab.height], [80, 80]);
+
+  // Nas outras abas o topo do app volta, com o + de sempre.
+  await pagina.locator('#abas button', { hasText: 'Hábitos' }).click();
+  await visivel(pagina.locator('.topo'));
+  assert.equal((await botao(pagina, 'Novo hábito').boundingBox()).width, 56);
+  await pagina.locator('#abas button', { hasText: 'Rotinas' }).click();
+  assert.equal(await pagina.locator('.topo').isVisible(), false);
+
+  // Os Ajustes ficam à direita da busca, onde o Keep põe a conta.
+  await pagina.locator('.notas-topo').getByRole('button', { name: 'Ajustes', exact: true }).click();
+  await visivel(pagina.getByText(/^Versão \d+\.\d+\.\d+ · desenvolvimento$/));
+  assert.deepEqual(erros, []);
+});
+
+test('nota: apagar no começo junta a linha à de cima, também sem a tecla; o horário não gasta o limite', async (t) => {
+  const salvo = JSON.stringify({
+    versao: 11,
+    aba: 'rotinas',
+    rotinas: [
+      {
+        id: 'r',
+        nome: 'Manhã',
+        itens: [
+          secao('s1', 'ACORDAR'),
+          item('i1', 'Levantar', { hora: '07:00' }),
+          item('i2', 'cedo'),
+          item('i3', 'Beber água'),
+        ],
+      },
+    ],
+  });
+  const { pagina, erros } = await abrir(t, { salvo });
+  const cursor = () =>
+    pagina.evaluate(() => [document.activeElement.dataset.id, document.activeElement.selectionStart]);
+  await abrirNota(pagina, 'Manhã');
+
+  // Toque mínimo de 48 px na alça e na caixa, também no subitem.
+  for (const id of ['s1', 'i1']) {
+    for (const peca of ['.alca', '.nota-caixa']) {
+      const caixa = await pagina.locator(`.nota-pendentes li[data-linha="${id}"] ${peca}`).boundingBox();
+      assert.ok(caixa.width >= 48 && caixa.height >= 48, `${id} ${peca}: ${caixa.width}x${caixa.height}`);
+    }
+  }
+
+  // O limite de letras vale para o texto: o horário do começo não entra na conta.
+  const limite = (id) => campoDaLinha(pagina, id).evaluate((el) => el.maxLength);
+  assert.equal(await limite('i1'), (await limite('i2')) + '07:00 '.length);
+
+  // Apagar no começo de uma linha com texto: ela se junta à de cima, e o cursor fica no encontro.
+  await campoDaLinha(pagina, 'i2').click();
+  await pagina.keyboard.press('Home');
+  await pagina.keyboard.press('Backspace');
+  assert.deepEqual(await linhasDaNota(pagina), [
+    ['ACORDAR', 0],
+    ['07:00 Levantarcedo', 1],
+    ['Beber água', 1],
+  ]);
+  assert.deepEqual(await cursor(), ['i1', '07:00 Levantar'.length]);
+
+  // No teclado do Android o apagar pode chegar só como "apagar para trás", sem a tecla: a linha
+  // vazia sai e o cursor sobe; a linha com texto se junta à de cima.
+  const apagarSemTecla = (id) =>
+    pagina.evaluate((alvo) => {
+      const campo = document.querySelector(`.nota-tela textarea[data-id="${alvo}"]`);
+      campo.focus();
+      campo.setSelectionRange(0, 0);
+      const evento = { inputType: 'deleteContentBackward', bubbles: true, cancelable: true };
+      campo.dispatchEvent(new InputEvent('beforeinput', evento));
+    }, id);
+  await campoDaLinha(pagina, 'i3').click();
+  await pagina.keyboard.press('End');
+  await pagina.keyboard.press('Enter');
+  const vazia = await pagina.evaluate(() => document.activeElement.dataset.id);
+  await apagarSemTecla(vazia);
+  assert.equal((await linhasDaNota(pagina)).length, 3);
+  assert.deepEqual(await cursor(), ['i3', 'Beber água'.length]);
+  await apagarSemTecla('i3');
+  assert.deepEqual(await linhasDaNota(pagina), [
+    ['ACORDAR', 0],
+    ['07:00 LevantarcedoBeber água', 1],
+  ]);
+
+  // Na primeira linha não há com quem juntar; o desfazer volta a junção.
+  await campoDaLinha(pagina, 's1').click();
+  await pagina.keyboard.press('Home');
+  await pagina.keyboard.press('Backspace');
+  assert.equal((await linhasDaNota(pagina)).length, 2);
+  await botao(pagina, 'Desfazer mudança').click();
+  assert.deepEqual(await linhasDaNota(pagina), [
+    ['ACORDAR', 0],
+    ['07:00 Levantarcedo', 1],
+    ['Beber água', 1],
+  ]);
+  await gravarAgora(pagina);
+  assert.deepEqual(
+    (await salvoDe(pagina)).rotinas[0].itens.map((i) => [i.id, i.hora, i.texto]),
+    [
+      ['s1', null, 'ACORDAR'],
+      ['i1', '07:00', 'Levantarcedo'],
+      ['i3', null, 'Beber água'],
+    ],
+  );
+  assert.deepEqual(erros, []);
+});
+
+test('nota: tirar o recuo de um subitem marcado e ligado avisa o que saiu, com desfazer', async (t) => {
+  const salvo = JSON.stringify({
+    versao: 11,
+    aba: 'rotinas',
+    marcadosNoFim: false,
+    habitos: [{ id: 'agua', nome: 'Beber água', cor: 'azul', tipo: 'simnao' }],
+    rotinas: [
+      {
+        id: 'r',
+        nome: 'Manhã',
+        itens: [
+          secao('s1', 'ACORDAR'),
+          item('i1', 'Levantar'),
+          item('i2', 'Beber água', { habitoId: 'agua' }),
+        ],
+      },
+    ],
+    marcasRotina: { data: hoje(), porRotina: { r: ['i2'] } },
+  });
+  const { pagina, erros } = await abrir(t, { salvo });
+  await abrirNota(pagina, 'Manhã');
+
+  // Subitem sem marca nem hábito: tira o recuo sem aviso.
+  await arrastarAlca(pagina, 'i1', { dx: -60 });
+  assert.deepEqual(
+    (await linhasDaNota(pagina)).map(([, nivel]) => nivel),
+    [0, 0, 1],
+  );
+  assert.equal(await pagina.locator('.aviso').count(), 0);
+
+  // Marcado e ligado: o aviso diz o que saiu, e o Desfazer dele volta a marca e a ligação.
+  await arrastarAlca(pagina, 'i2', { dx: -60 });
+  await visivel(pagina.getByText('Sem o recuo, o item perdeu a marca de hoje e a ligação com o hábito'));
+  assert.deepEqual(
+    (await linhasDaNota(pagina)).map(([, nivel]) => nivel),
+    [0, 0, 0],
+  );
+  await botao(pagina, 'Desfazer').click();
+  assert.deepEqual(
+    (await linhasDaNota(pagina)).map(([, nivel]) => nivel),
+    [0, 0, 1],
+  );
+  await pagina.waitForFunction(
+    () => document.querySelector('.nota-linha[data-linha="i2"] .elo'),
+    null,
+    ESPERA,
+  );
+  const dados = await salvoDe(pagina);
+  assert.deepEqual(dados.marcasRotina.porRotina.r, ['i2']);
+  assert.equal(dados.rotinas[0].itens[2].habitoId, 'agua');
+  assert.deepEqual(erros, []);
+});
