@@ -3177,8 +3177,9 @@ test('hábito com dias da semana: fora deles o dia vira folga sem gravar nada', 
 test('título grande: encolhe ao rolar a lista e volta ao subir', async (t) => {
   const { pagina } = await abrir(t);
   await visivel(pagina.getByText('Nenhuma rotina ainda'));
-  // O título fica no topo do app, que a lista de notas das Rotinas troca pela busca (como no Keep).
-  await pagina.locator('#abas button', { hasText: 'Hábitos' }).click();
+  // O título fica no topo do app, que a lista de notas das Rotinas troca pela busca (como no Keep) e
+  // a aba Hábitos troca pela barra do Loop e a Tarefas tem título próprio: vale a aba Painel.
+  await pagina.locator('#abas button', { hasText: 'Painel' }).click();
   await visivel(pagina.locator('.topo'));
 
   const escalaDoTitulo = (rolagem) =>
