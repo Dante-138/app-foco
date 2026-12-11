@@ -14,6 +14,7 @@ import { abrirAjustes } from './ajustes.js';
 import { agendarSincronia, ligarNotificacoes } from './lembretes.js';
 import { registrarOffline } from './offline.js';
 import { atualizar } from './atualizador.js';
+import { iniciarSincronia, sincroDisponivel } from './sincronia-drive.js';
 
 // Cada aba expõe: id, titulo, rotuloAdicionar, render(raiz), aoAdicionar() e, se quiser,
 // flutuante(): devolve { icone, rotulo, acao } para o botão flutuante menor, ou null; e
@@ -214,6 +215,7 @@ function iniciar() {
   });
   ligarNotificacoes();
   registrarOffline();
+  if (sincroDisponivel()) iniciarSincronia();
 
   if (problemaDeCarga === PROBLEMA.ILEGIVEL) {
     avisar('Os dados salvos estavam ilegíveis. Uma cópia foi guardada e o app começou do zero.');

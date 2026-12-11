@@ -15,6 +15,7 @@ import {
   permissaoDeLembretes,
 } from './lembretes.js';
 import { abrirPausas } from './pausas.js';
+import { secaoDeSincronia } from './ajustes-sincronia.js';
 
 const TEMAS = [
   ['escuro', 'Escuro'],
@@ -254,6 +255,7 @@ export function abrirAjustes() {
       { class: 'folha-form' },
       h('div', { class: 'rotulo' }, 'Aparência', segmentos),
       secaoDeLembretes(),
+      secaoDeSincronia(),
       h(
         'div',
         { class: 'rotulo' },

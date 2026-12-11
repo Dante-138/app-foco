@@ -1,0 +1,240 @@
+// Sincronia com o Google Drive, de ponta a ponta: o app de verdade num Chrome com a ponte do
+// Capacitor simulada (plugin ContaGoogle e CapacitorHttp de mentira, com um Drive de mentira que
+// guarda o foco-sync.json na memória da página). A regra da junção tem os casos todos nos testes
+// de unidade (sincronia-drive.test.js e mesclar.test.js).
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { estadoInicial } from '../../www/js/nucleo/estado.js';
+import { carimbar, pedacos } from '../../www/js/nucleo/mesclar.js';
+import { paraArquivo } from '../../www/js/nucleo/sincronia-drive.js';
+import { CHAVE, ESPERA, botao, lerSalvo, prepararNavegador, visivel } from './apoio.js';
+
+const abrir = prepararNavegador();
+
+const tarefa = (id, titulo) => ({
+  id,
+  listaId: 'l1',
+  titulo,
+  notas: '',
+  prazo: null,
+  hora: null,
+  repeticao: null,
+  avisos: [],
+  estrela: false,
+  feita: false,
+  criadaEm: 1,
+  feitaEm: null,
+  subtarefas: [],
+});
+
+const estadoCom = (tarefas) => {
+  const estado = estadoInicial({ dia: '2026-12-11', gerarId: () => 'l1' });
+  estado.aba = 'tarefas';
+  estado.tarefas = tarefas;
+  return estado;
+};
+
+// O arquivo que o Foco Web deixaria no Drive: tudo carimbado no instante dado.
+const arquivoDoSite = (tarefas, quando) => {
+  const p = pedacos(estadoCom(tarefas));
+  return paraArquivo({ pedacos: p, carimbos: carimbar({}, new Map(), p, quando) });
+};
+
+// Põe na página o que o Android daria: o plugin ContaGoogle e o CapacitorHttp, com um Drive de
+// mentira. modo: 'ok', 'rede' (o CapacitorHttp falha) ou 'recusado' (o Google nega o token).
+async function ligarAndroid(pagina, { arquivo = null, modo = 'ok' } = {}) {
+  await pagina.context().addInitScript(
+    ([inicial, modoInicial]) => {
+      const drive = { arquivo: inicial, id: inicial === null ? null : 'arq1', chamadas: [], gravacoes: 0 };
+      window.drive = drive;
+      window.pedidosDoGoogle = { autorizar: 0, token: 0 };
+      window.Capacitor = {
+        Plugins: {
+          ContaGoogle: {
+            autorizar: () => {
+              window.pedidosDoGoogle.autorizar += 1;
+              if (modoInicial === 'recusado') return Promise.reject(new Error('cancelado'));
+              return Promise.resolve({ token: 'token-de-teste' });
+            },
+            token: () => {
+              window.pedidosDoGoogle.token += 1;
+              if (modoInicial === 'recusado') return Promise.reject(new Error('não autorizado'));
+              return Promise.resolve({ token: 'token-de-teste' });
+            },
+          },
+          CapacitorHttp: {
+            request: ({ url, method = 'GET', headers, data }) => {
+              drive.chamadas.push({ url, method, autorizacao: headers.Authorization });
+              if (modoInicial === 'rede') return Promise.reject(new Error('sem rede'));
+              const resposta = (corpo) => Promise.resolve({ status: 200, data: corpo });
+              if (url.includes('/drive/v3/files?')) {
+                return resposta(JSON.stringify({ files: drive.id ? [{ id: drive.id }] : [] }));
+              }
+              if (url.includes('alt=media')) return resposta(drive.arquivo);
+              // Envio multipart: o conteúdo é a última linha antes do fechamento.
+              const linhas = data.split('\r\n');
+              drive.arquivo = linhas[linhas.length - 2];
+              drive.id = drive.id ?? 'arq1';
+              drive.gravacoes += 1;
+              return resposta('{}');
+            },
+          },
+        },
+      };
+    },
+    [arquivo, modo],
+  );
+  await pagina.reload();
+}
+
+const salvas = async (pagina) => JSON.parse(await lerSalvo(pagina, CHAVE)).tarefas;
+const titulos = (tarefas) => tarefas.map((x) => x.titulo).sort();
+const doDrive = (pagina) => pagina.evaluate(() => window.drive.arquivo);
+const chamadas = (pagina) => pagina.evaluate(() => window.drive.chamadas.length);
+const pedidos = (pagina) => pagina.evaluate(() => window.pedidosDoGoogle);
+
+async function abrirSecao(pagina) {
+  await botao(pagina, 'Ajustes').click();
+  await visivel(pagina.getByText('Sincronizar com o Google Drive'));
+}
+
+const estadoDaSecao = (pagina) => pagina.locator('[role="status"]');
+
+test('sem entrar: nada vai para a rede, nem ao abrir, nem ao mudar dados, nem ao voltar ao app', async (t) => {
+  const { pagina, erros } = await abrir(t, {
+    celular: true,
+    salvo: JSON.stringify(estadoCom([tarefa('t1', 'A')])),
+  });
+  await ligarAndroid(pagina);
+  await botao(pagina, 'Nova tarefa').click();
+  await pagina.getByLabel('Título').fill('Nova local');
+  await botao(pagina, 'Salvar').click();
+  await visivel(pagina.locator('.tarefa-titulo', { hasText: 'Nova local' }));
+  await pagina.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await pagina.waitForTimeout(500);
+
+  assert.equal(await chamadas(pagina), 0);
+  assert.deepEqual(await pedidos(pagina), { autorizar: 0, token: 0 });
+  assert.equal(await pagina.evaluate(() => localStorage.getItem('foco:sync')), null);
+  await abrirSecao(pagina);
+  assert.match(await estadoDaSecao(pagina).textContent(), /Desligada/);
+  assert.deepEqual(erros, []);
+});
+
+test('entrar e sincronizar junta a edição do site e a daqui sem perder nenhuma, e as próximas mudanças vão sozinhas', async (t) => {
+  const aqui = estadoCom([tarefa('t1', 'Comprar pão'), tarefa('t2', 'Só daqui')]);
+  const { pagina, erros } = await abrir(t, { celular: true, salvo: JSON.stringify(aqui) });
+  // O site editou a t1 e criou a t3.
+  const noSite = arquivoDoSite(
+    [tarefa('t1', 'Comprar pão integral'), tarefa('t3', 'Só do site')],
+    Date.now() + 60_000,
+  );
+  await ligarAndroid(pagina, { arquivo: noSite });
+
+  await abrirSecao(pagina);
+  await botao(pagina, 'Entrar').click();
+  await pagina.waitForFunction(
+    () => document.querySelector('[role="status"]')?.textContent.startsWith('Sincronizado às'),
+    null,
+    ESPERA,
+  );
+
+  assert.deepEqual(titulos(await salvas(pagina)), ['Comprar pão integral', 'Só daqui', 'Só do site']);
+  const noDrive = JSON.parse(await doDrive(pagina));
+  assert.equal(noDrive.formato, 'foco-sync');
+  assert.ok(
+    Object.keys(noDrive.pedacos).some((c) => c.includes('"t2"')),
+    'o que era só daqui foi para o Drive',
+  );
+  assert.ok(
+    Object.keys(noDrive.pedacos).some((c) => c.includes('"t3"')),
+    'o que era só do site continua',
+  );
+  const primeiras = await pagina.evaluate(() => window.drive.chamadas);
+  assert.ok(primeiras.every((c) => c.autorizacao === 'Bearer token-de-teste'));
+  assert.ok(primeiras.every((c) => c.url.startsWith('https://www.googleapis.com/')));
+  const sync = JSON.parse(await pagina.evaluate(() => localStorage.getItem('foco:sync')));
+  assert.equal(sync.ligada, true);
+  assert.ok(!JSON.stringify(sync).includes('token-de-teste'), 'o token não é guardado');
+  assert.ok(!(await lerSalvo(pagina, CHAVE)).includes('token-de-teste'));
+
+  // Fecha os Ajustes e cria uma tarefa: 5 s depois ela está no Drive, sem tocar em nada.
+  await botao(pagina, 'Fechar').click();
+  await botao(pagina, 'Nova tarefa').click();
+  await pagina.getByLabel('Título').fill('Criada depois');
+  await botao(pagina, 'Salvar').click();
+  await pagina.waitForFunction(() => window.drive.arquivo.includes('Criada depois'), null, {
+    timeout: 12_000,
+  });
+  assert.deepEqual(erros, []);
+});
+
+test('arquivo de versão maior no Drive: não junta nem grava, e avisa para atualizar o app', async (t) => {
+  const { pagina, erros } = await abrir(t, {
+    celular: true,
+    salvo: JSON.stringify(estadoCom([tarefa('t1', 'A')])),
+  });
+  const maior = JSON.stringify({ formato: 'foco-sync', versao: 2, pedacos: { x: 'y' }, carimbos: {} });
+  await ligarAndroid(pagina, { arquivo: maior });
+
+  await abrirSecao(pagina);
+  await botao(pagina, 'Entrar').click();
+  await pagina.waitForFunction(
+    () => document.querySelector('[role="status"]')?.textContent.includes('versão mais nova'),
+    null,
+    ESPERA,
+  );
+
+  assert.equal(await doDrive(pagina), maior);
+  assert.equal(await pagina.evaluate(() => window.drive.gravacoes), 0);
+  assert.deepEqual(titulos(await salvas(pagina)), ['A']);
+  assert.deepEqual(erros, []);
+});
+
+test('falha de rede: aparece "Sem internet", nada quebra e não há erro no console', async (t) => {
+  const { pagina, erros } = await abrir(t, {
+    celular: true,
+    salvo: JSON.stringify(estadoCom([tarefa('t1', 'A')])),
+  });
+  await ligarAndroid(pagina, { modo: 'rede' });
+
+  await abrirSecao(pagina);
+  await botao(pagina, 'Entrar').click();
+  await pagina.waitForFunction(
+    () => document.querySelector('[role="status"]')?.textContent === 'Sem internet',
+    null,
+    ESPERA,
+  );
+
+  assert.deepEqual(titulos(await salvas(pagina)), ['A']);
+  await botao(pagina, 'Sair').click();
+  assert.match(await estadoDaSecao(pagina).textContent(), /Desligada/);
+  assert.equal(await pagina.evaluate(() => localStorage.getItem('foco:sync')), null);
+  assert.deepEqual(erros, []);
+});
+
+test('o Google nega a entrada: continua desligada e não grava nada', async (t) => {
+  const { pagina, erros } = await abrir(t, { celular: true });
+  await ligarAndroid(pagina, { modo: 'recusado' });
+
+  await abrirSecao(pagina);
+  await botao(pagina, 'Entrar').click();
+  await pagina.waitForFunction(
+    () => document.querySelector('[role="status"]')?.textContent === 'Não foi possível entrar.',
+    null,
+    ESPERA,
+  );
+
+  assert.equal(await chamadas(pagina), 0);
+  assert.equal(await pagina.evaluate(() => localStorage.getItem('foco:sync')), null);
+  assert.deepEqual(erros, []);
+});
+
+test('no navegador, sem o plugin: a seção explica e não oferece entrar', async (t) => {
+  const { pagina, erros } = await abrir(t);
+  await abrirSecao(pagina);
+  await visivel(pagina.getByText('A sincronia do app funciona no Android; no computador use o Foco Web.'));
+  assert.equal(await botao(pagina, 'Entrar').count(), 0);
+  assert.deepEqual(erros, []);
+});
