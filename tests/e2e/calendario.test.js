@@ -193,11 +193,11 @@ test('calendário: a data do Painel abre o mês com hoje em destaque, as marcas 
   assert.equal(gravada.feita, true);
   assert.equal(await pagina.locator('[aria-label^="18 de novembro"] .cal-tarefa.feita').count(), 1);
 
-  // Tocar na tarefa abre a folha dela por cima; cancelar volta ao calendário.
+  // Tocar na tarefa abre a tela de detalhe dela por cima; voltar volta ao calendário.
   await pagina.getByRole('button', { name: /^Comprar presente/ }).click();
-  await visivel(pagina.getByRole('heading', { name: 'Editar tarefa' }));
+  await visivel(pagina.getByLabel('Título'));
   assert.equal(await pagina.getByLabel('Título').inputValue(), 'Comprar presente');
-  await botao(pagina, 'Cancelar').click();
+  await botao(pagina, 'Voltar').click();
   await pagina.waitForFunction(() => document.querySelectorAll('dialog[open]').length === 1);
   await visivel(pagina.getByRole('heading', { name: 'Calendário' }));
 
