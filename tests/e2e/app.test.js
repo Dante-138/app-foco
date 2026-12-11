@@ -192,22 +192,62 @@ test('abre sem erros, no tema escuro, com as três abas e nada salvo', async (t)
 
 // ------------------------------------------------------------------- rotinas
 
+// Cada rotina é uma nota de lista, como no Google Keep: o cartão abre a nota, e cada linha dela é
+// um campo de texto.
+async function abrirNota(pagina, nome) {
+  await botao(pagina, nome).click();
+  await visivel(pagina.getByRole('textbox', { name: 'Título' }));
+}
+
+// Cria uma rotina pelo + e pelo "Editar como texto" do menu da nota. A nota fica aberta.
+async function criarRotinaPeloTexto(pagina, nome, texto) {
+  await botao(pagina, 'Nova rotina').click();
+  await pagina.getByRole('textbox', { name: 'Título' }).fill(nome);
+  await botao(pagina, 'Mais opções').click();
+  await botao(pagina, 'Editar como texto').click();
+  await pagina.getByLabel('Itens').fill(texto);
+  await botao(pagina, 'Salvar').click();
+  await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
+}
+
+// Espera a nota assentar com "n" itens marcados (a linha marcada sai com animação).
+const marcados = (pagina, n) =>
+  pagina.waitForFunction(
+    (quantos) =>
+      !document.querySelector('.mudando-de-area') &&
+      document.querySelectorAll('.nota-linha.item .nota-caixa[aria-checked="true"]').length === quantos,
+    n,
+    ESPERA,
+  );
+
+// Textos de uma área da nota (".nota-pendentes" ou ".nota-lista-marcados"): dos itens ou, com
+// tipo "secao", dos itens principais.
+const textosDaNota = (pagina, area, tipo = 'item') =>
+  pagina.locator(`${area} .nota-linha.${tipo} .nota-texto`).evaluateAll((els) => els.map((el) => el.value));
+
+// Arrasta a linha da nota pela alça só para o lado (dx px): muda o recuo.
+async function arrastarParaOLado(pagina, linha, dx) {
+  const caixa = await linha.locator('.alca').boundingBox();
+  const [x, y] = [caixa.x + caixa.width / 2, caixa.y + caixa.height / 2];
+  await pagina.mouse.move(x, y);
+  await pagina.mouse.down();
+  await pagina.mouse.move(x + dx, y, { steps: 8 });
+  await pagina.mouse.up();
+  await pagina.waitForFunction(() => !document.querySelector('.arrastando'), null, ESPERA);
+}
+
 test('rotina: cria pelo texto, marca um item e mantém depois de recarregar', async (t) => {
   const { pagina, erros } = await abrir(t);
 
-  await botao(pagina, 'Nova rotina').click();
-  await pagina.getByLabel('Nome').fill('Manhã');
-  await pagina.getByLabel('Itens').fill('# ACORDAR\n- [ ] 06:30 Levantar\nArrumar a cama');
-  await botao(pagina, 'Salvar').click();
-
-  await visivel(pagina.getByText('0 de 2 hoje'));
-  await visivel(pagina.getByText('ACORDAR'));
+  await criarRotinaPeloTexto(pagina, 'Manhã', '# ACORDAR\n- [ ] 06:30 Levantar\nArrumar a cama');
+  await visivel(pagina.getByRole('checkbox', { name: 'Marcar a seção ACORDAR' }));
 
   await pagina.getByRole('checkbox', { name: /Levantar/ }).click();
-  await visivel(pagina.getByText('1 de 2 hoje'));
+  await marcados(pagina, 1);
 
+  await botao(pagina, 'Voltar').click();
   await recarregar(pagina);
-  await visivel(pagina.getByText('1 de 2 hoje'));
+  await abrirNota(pagina, 'Manhã');
   assert.equal(await pagina.getByRole('checkbox', { name: /Levantar/ }).getAttribute('aria-checked'), 'true');
   assert.equal(await pagina.getByRole('checkbox', { name: /Arrumar/ }).getAttribute('aria-checked'), 'false');
 
@@ -224,21 +264,26 @@ test('rotina: cria pelo texto, marca um item e mantém depois de recarregar', as
   assert.deepEqual(erros, []);
 });
 
-test('rotina: sair da edição com texto alterado pede confirmação', async (t) => {
+test('rotina: sair da edição como texto com texto alterado pede confirmação', async (t) => {
   const { pagina, erros } = await abrir(t);
 
   await botao(pagina, 'Nova rotina').click();
+  await botao(pagina, 'Mais opções').click();
+  await botao(pagina, 'Editar como texto').click();
   await pagina.getByLabel('Itens').fill('texto que não foi salvo');
   await botao(pagina, 'Cancelar').click();
   await visivel(pagina.getByText('Descartar as alterações?'));
 
   await botao(pagina, 'Descartar').click();
+  await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
+  // A nota nova continua em branco: o voltar a descarta, como no Keep.
+  await botao(pagina, 'Voltar').click();
   await visivel(pagina.getByText('Nenhuma rotina ainda'));
   assert.equal(await pagina.locator('dialog').count(), 0);
   assert.deepEqual(erros, []);
 });
 
-test('rotina: editar na própria lista mantém a marca e a ligação; Enter cria item e o + adiciona no fim', async (t) => {
+test('rotina: editar no lugar mantém a marca e a ligação; Enter cria item e "Adicionar item" põe no fim', async (t) => {
   const salvo = JSON.stringify({
     versao: 5,
     habitos: [{ id: 'cama', nome: 'Arrumar a cama', cor: 'azul', tipo: 'simnao' }],
@@ -255,43 +300,49 @@ test('rotina: editar na própria lista mantém a marca e a ligação; Enter cria
     ],
   });
   const { pagina, erros } = await abrir(t, { salvo });
-  const textos = () => pagina.locator('.edicao .campo-texto').evaluateAll((els) => els.map((e) => e.value));
+  const textos = () => pagina.locator('.nota-tela .nota-texto').evaluateAll((els) => els.map((e) => e.value));
   const salvos = async () => JSON.parse(await lerSalvo(pagina, CHAVE));
+  const campo = (id) => pagina.locator(`.nota-tela textarea[data-id="${id}"]`);
+  await abrirNota(pagina, 'Manhã');
 
-  // Marca o item ligado: o hábito fica feito.
+  // Marca o item ligado: o hábito fica feito, e o item desce para os marcados (com o principal).
   await pagina.getByRole('checkbox', { name: /Arrumar a cama/ }).click();
-  await visivel(pagina.getByText('1 de 2 hoje'));
+  await marcados(pagina, 1);
 
-  // Edição na lista: cada linha vira um campo; trocar o texto não perde a marca nem a ligação.
-  await botao(pagina, 'Editar itens').click();
-  assert.deepEqual(await textos(), ['ACORDAR', 'Levantar', 'Arrumar a cama']);
-  assert.equal(await botao(pagina, 'Desfazer a última marca').isVisible(), false);
-  const cama = pagina.locator('.edicao .campo-texto').nth(2);
-  await cama.fill('Arrumar a cama e o quarto');
+  // Toda linha é um campo, sempre: trocar o texto não perde a marca nem a ligação.
+  assert.deepEqual(await textos(), ['ACORDAR', '06:30 Levantar', 'ACORDAR', 'Arrumar a cama']);
+  assert.equal(await botao(pagina, 'Editar itens').count(), 0);
+  await campo('i2').fill('Arrumar a cama e o quarto');
 
-  // Enter cria um item logo abaixo, já com o foco; o horário se edita no campo da linha.
-  await cama.press('Enter');
+  // Enter cria um item logo abaixo, já com o foco; o horário se edita no próprio texto.
+  await campo('i2').press('End');
+  await campo('i2').press('Enter');
   await pagina.keyboard.type('Abrir a janela');
-  await pagina.locator('.edicao .campo-hora').first().fill('06:45');
+  await campo('i1').fill('06:45 Levantar');
 
-  // Nova seção e um item nela; uma linha vazia some com o apagar.
-  await botao(pagina, 'Nova seção').click();
+  // Item principal novo, puxando a linha para a esquerda, e um subitem nele; uma linha vazia
+  // some com o apagar.
+  await botao(pagina, 'Item da lista').click();
   await pagina.keyboard.type('SAIR');
+  await arrastarParaOLado(pagina, pagina.locator('.nota-pendentes > li[data-linha]').last(), -60);
+  await pagina.locator('.nota-pendentes .nota-linha.secao .nota-texto').last().click();
+  await pagina.keyboard.press('End');
   await pagina.keyboard.press('Enter');
   await pagina.keyboard.type('Pegar a chave');
   await pagina.keyboard.press('Enter');
   await pagina.keyboard.press('Backspace');
   assert.deepEqual(await textos(), [
     'ACORDAR',
-    'Levantar',
-    'Arrumar a cama e o quarto',
+    '06:45 Levantar',
     'Abrir a janela',
     'SAIR',
     'Pegar a chave',
+    'ACORDAR',
+    'Arrumar a cama e o quarto',
   ]);
 
-  await botao(pagina, 'Concluir edição').click();
-  await visivel(pagina.getByText('1 de 4 hoje'));
+  await botao(pagina, 'Voltar').click();
+  await visivel(botao(pagina, 'Manhã'));
   const rotina = (await salvos()).rotinas[0];
   assert.deepEqual(
     rotina.itens.map((i) => [i.tipo, i.texto, i.hora, i.habitoId]),
@@ -305,45 +356,55 @@ test('rotina: editar na própria lista mantém a marca e a ligação; Enter cria
     ],
   );
   assert.equal(rotina.itens[2].id, 'i2'); // mesmo id: a marca do dia continua
+  await abrirNota(pagina, 'Manhã');
   assert.equal(
     await pagina.getByRole('checkbox', { name: /Arrumar a cama e o quarto/ }).getAttribute('aria-checked'),
     'true',
   );
 
-  // O + da aba adiciona um item no fim da rotina; deixado em branco, ele não fica.
-  await botao(pagina, 'Novo item').click();
+  // "Adicionar item", na barra de baixo, põe um item no fim; deixado em branco, ele não fica.
+  await botao(pagina, 'Adicionar item').click();
   await pagina.keyboard.type('Trancar a porta');
-  await botao(pagina, 'Novo item').click();
-  await botao(pagina, 'Concluir edição').click();
-  await visivel(pagina.getByText('1 de 5 hoje'));
-  assert.equal((await salvos()).rotinas[0].itens.at(-1).texto, 'Trancar a porta');
+  await botao(pagina, 'Adicionar item').click();
+  await botao(pagina, 'Voltar').click();
+  await visivel(botao(pagina, 'Manhã'));
+  assert.deepEqual(
+    (await salvos()).rotinas[0].itens.slice(-2).map((i) => i.texto),
+    ['Pegar a chave', 'Trancar a porta'],
+  );
 
-  // Desfazer e refazer na edição: tirar uma linha e trazer de volta.
-  await botao(pagina, 'Editar itens').click();
-  await pagina.locator('.edicao-item').nth(3).getByRole('button', { name: 'Excluir item' }).click();
+  // Desfazer e refazer, na barra de baixo: tirar uma linha e trazer de volta.
+  await abrirNota(pagina, 'Manhã');
+  const chave = pagina.locator('.nota-pendentes .nota-linha', {
+    has: pagina.getByRole('checkbox', { name: 'Pegar a chave' }),
+  });
+  await chave.locator('.nota-texto').click();
+  await chave.getByRole('button', { name: 'Excluir item' }).click();
   assert.equal((await textos()).includes('Pegar a chave'), false);
-  await botao(pagina, 'Desfazer edição').click();
+  await botao(pagina, 'Desfazer mudança').click();
   assert.equal((await textos()).includes('Pegar a chave'), true);
-  await botao(pagina, 'Refazer edição').click();
+  await botao(pagina, 'Refazer mudança').click();
   assert.equal((await textos()).includes('Pegar a chave'), false);
-  await botao(pagina, 'Desfazer edição').click();
+  await botao(pagina, 'Desfazer mudança').click();
 
   // Excluir um item marcado tira a marca dele, mas o hábito ligado continua feito.
-  await pagina.locator('.edicao-item').nth(1).getByRole('button', { name: 'Excluir item' }).click();
-  await botao(pagina, 'Concluir edição').click();
-  await visivel(pagina.getByText('0 de 4 hoje'));
+  await campo('i2').click();
+  await pagina.locator('.nota-linha[data-linha="i2"]').getByRole('button', { name: 'Excluir item' }).click();
+  await botao(pagina, 'Voltar').click();
+  await visivel(botao(pagina, 'Manhã'));
+  assert.deepEqual((await salvos()).marcasRotina.porRotina, {});
   assert.deepEqual(Object.values((await salvos()).registros.cama), ['feito']);
   assert.deepEqual(erros, []);
 });
 
-test('rotina: o que foi digitado na edição é gravado na hora em que o app vai para o fundo', async (t) => {
+test('rotina: o que foi digitado na nota é gravado na hora em que o app vai para o fundo', async (t) => {
   const salvo = JSON.stringify({
     versao: 5,
     rotinas: [{ id: 'r', nome: 'Manhã', itens: [{ id: 'i1', tipo: 'item', texto: 'Levantar' }] }],
   });
   const { pagina, erros } = await abrir(t, { salvo });
-  await botao(pagina, 'Editar itens').click();
-  const campo = pagina.locator('.edicao .campo-texto').first();
+  await abrirNota(pagina, 'Manhã');
+  const campo = pagina.locator('.nota-tela .nota-texto').first();
 
   // App para o fundo (a aba deixa de ser visível): grava antes da espera de meio segundo.
   await campo.fill('Levantar cedo');
@@ -372,39 +433,45 @@ test('rotina: ao marcar, o item fica marcado no lugar um instante e depois vai p
 
   // O toque e a leitura no mesmo passo, para ver a tela logo depois do toque.
   const logoDepois = await pagina.evaluate((chave) => {
-    const botaoDoItem = [...document.querySelectorAll('.area-pendentes .rotina-item')].find((b) =>
-      b.textContent.includes('Levantar'),
+    const caixa = [...document.querySelectorAll('.nota-pendentes .nota-caixa')].find(
+      (b) => b.getAttribute('aria-label') === 'Levantar',
     );
-    botaoDoItem.click();
-    const linha = botaoDoItem.closest('li');
+    caixa.click();
+    const linha = caixa.closest('li');
     return {
-      naAreaDeCima: Boolean(linha.closest('.area-pendentes')),
-      classes: [...botaoDoItem.classList],
-      marcado: botaoDoItem.getAttribute('aria-checked'),
+      naAreaDeCima: Boolean(linha.closest('.nota-pendentes')),
+      classes: [...caixa.classList],
+      marcado: caixa.getAttribute('aria-checked'),
       saindo: linha.classList.contains('mudando-de-area'),
       gravado: Object.values(JSON.parse(localStorage.getItem(chave)).marcasRotina.porRotina)[0]?.length,
     };
   }, CHAVE);
   assert.deepEqual(logoDepois, {
     naAreaDeCima: true,
-    classes: ['rotina-item', 'feito', 'marcando'],
+    classes: ['nota-caixa', 'feito', 'marcando'],
     marcado: 'true',
     saindo: true,
     gravado: 1,
   });
 
   // Depois da animação, o item chega na área de marcados, e o contador reage.
-  await visivel(pagina.getByText('1 de 4 hoje'));
-  const chegada = pagina.locator('.area-marcados .rotina-item', { hasText: 'Levantar' });
-  await visivel(chegada);
+  await marcados(pagina, 1);
+  const chegada = pagina.locator('.nota-lista-marcados .nota-linha.item');
+  assert.equal(await chegada.getByRole('checkbox').getAttribute('aria-label'), 'Levantar');
   assert.ok((await chegada.evaluate((el) => [...el.classList])).includes('chegou'));
-  assert.ok((await pagina.locator('.concluidas-topo').evaluate((el) => [...el.classList])).includes('pulsa'));
+  assert.ok(
+    (await pagina.locator('.nota-marcados-topo').evaluate((el) => [...el.classList])).includes('pulsa'),
+  );
 
   // Desmarcar lá embaixo faz o caminho de volta.
-  await chegada.click();
-  await visivel(pagina.getByText('0 de 4 hoje'));
-  await visivel(pagina.locator('.area-pendentes .rotina-item.chegou', { hasText: 'Levantar' }));
-  assert.equal(await pagina.locator('.area-marcados').count(), 0);
+  await chegada.getByRole('checkbox').click();
+  await marcados(pagina, 0);
+  await visivel(
+    pagina.locator('.nota-pendentes .nota-linha.chegou', {
+      has: pagina.getByRole('checkbox', { name: 'Levantar' }),
+    }),
+  );
+  assert.equal(await pagina.locator('.nota-marcados').count(), 0);
   assert.deepEqual(erros, []);
 });
 
@@ -439,20 +506,22 @@ test('resposta tátil: no app Android vai pelos efeitos do sistema; marcar, conc
   });
   const { pagina, erros } = await abrir(t, { salvo, preparar: comMotor });
   const hapticas = () => pagina.evaluate(() => window.hapticas.splice(0));
+  await abrirNota(pagina, 'Manhã');
 
   await pagina.getByRole('checkbox', { name: /Levantar/ }).click();
-  await visivel(pagina.getByText('1 de 2 hoje'));
+  await marcados(pagina, 1);
   assert.deepEqual(await hapticas(), ['marcar']);
 
   // O último item fecha a rotina do dia: efeito de concluir.
   await pagina.getByRole('checkbox', { name: /Beber água/ }).click();
-  await visivel(pagina.getByText('2 de 2 hoje'));
+  await marcados(pagina, 2);
   assert.deepEqual(await hapticas(), ['concluido']);
 
   // Desmarcar tem efeito próprio.
-  await pagina.locator('.area-marcados .rotina-item', { hasText: 'Beber água' }).click();
-  await visivel(pagina.getByText('1 de 2 hoje'));
+  await pagina.locator('.nota-lista-marcados').getByRole('checkbox', { name: 'Beber água' }).click();
+  await marcados(pagina, 1);
   assert.deepEqual(await hapticas(), ['desmarcar']);
+  await botao(pagina, 'Voltar').click();
 
   // Hábito: cumprir dá o efeito de concluir; pular, o de marcar. A espera é maior que o
   // intervalo mínimo entre duas vibrações.
@@ -517,6 +586,7 @@ test('rotina ligada a hábito: marcar o item marca o hábito; desfazer e desmarc
   };
 
   // A sugestão pelo nome liga "Arrumar a cama" e os dois "Beber água"; "Escovar os dentes" fica sem.
+  await abrirNota(pagina, 'Manhã');
   await botao(pagina, 'Opções da rotina').click();
   await botao(pagina, 'Ligar itens a hábitos').click();
   await botao(pagina, 'Sugerir pelo nome').click();
@@ -527,7 +597,7 @@ test('rotina ligada a hábito: marcar o item marca o hábito; desfazer e desmarc
   );
   await botao(pagina, 'Salvar').click();
   await pagina.waitForFunction(
-    () => document.querySelectorAll('.rotina-item .elo').length === 3,
+    () => document.querySelectorAll('.nota-linha .elo').length === 3,
     null,
     ESPERA,
   );
@@ -538,98 +608,108 @@ test('rotina ligada a hábito: marcar o item marca o hábito; desfazer e desmarc
     .getByRole('checkbox', { name: /Beber água/ })
     .first()
     .click();
-  await visivel(pagina.getByText('2 de 4 hoje'));
+  await marcados(pagina, 2);
   assert.deepEqual(await registros(), { cama: 'feito', agua: 1 });
   await pagina
     .getByRole('checkbox', { name: /Beber água/ })
     .first()
     .click();
-  await visivel(pagina.getByText('3 de 4 hoje'));
+  await marcados(pagina, 3);
   assert.deepEqual(await registros(), { cama: 'feito', agua: 2 });
 
+  await botao(pagina, 'Voltar').click();
   await botao(pagina, 'Hábitos').click();
   await visivel(botao(pagina, 'Arrumar a cama - <8h, hoje: feito'));
   await visivel(botao(pagina, 'Beber água, hoje: 2 copos'));
   await visivel(botao(pagina, 'Leitura, hoje: não feito'));
 
-  // Desfazer volta a última marca (um "Beber água"); desmarcar tudo zera o resto.
-  await botao(pagina, 'Rotinas').click();
+  // O desfazer do Painel volta a última marca (um "Beber água"); desmarcar tudo, na nota, zera o resto.
+  await botao(pagina, 'Painel').click();
   await botao(pagina, 'Desfazer a última marca').click();
-  await visivel(pagina.getByText('2 de 4 hoje'));
+  await pagina.waitForFunction(
+    (chave) => JSON.parse(localStorage.getItem(chave)).marcasRotina.porRotina.r.length === 2,
+    CHAVE,
+    ESPERA,
+  );
   assert.deepEqual(await registros(), { cama: 'feito', agua: 1 });
 
+  await botao(pagina, 'Rotinas').click();
+  await abrirNota(pagina, 'Manhã');
   await botao(pagina, 'Opções da rotina').click();
   await botao(pagina, 'Desmarcar todos').click();
-  await visivel(pagina.getByText('0 de 4 hoje'));
+  await marcados(pagina, 0);
   assert.deepEqual(await registros(), {});
   assert.deepEqual(erros, []);
 });
 
-// Cria a rotina usada nos dois testes abaixo: duas seções, quatro itens.
+// Cria a rotina usada nos testes abaixo: dois itens principais, quatro subitens. A nota fica aberta.
+
 async function criarRotinaDaManha(pagina) {
-  await botao(pagina, 'Nova rotina').click();
-  await pagina.getByLabel('Nome').fill('Manhã');
-  await pagina
-    .getByLabel('Itens')
-    .fill('# ACORDAR\nLevantar\nBeber água\nArrumar a cama\n# SAIR\nPegar a chave');
-  await botao(pagina, 'Salvar').click();
-  await visivel(pagina.getByText('0 de 4 hoje'));
+  await criarRotinaPeloTexto(
+    pagina,
+    'Manhã',
+    '# ACORDAR\nLevantar\nBeber água\nArrumar a cama\n# SAIR\nPegar a chave',
+  );
+  await pagina.waitForFunction(
+    () => document.querySelectorAll('.nota-pendentes .nota-linha').length === 6,
+    null,
+    ESPERA,
+  );
 }
 
-test('rotina: item marcado vai para a área de marcados, com a seção repetida, e o desfazer flutua', async (t) => {
+test('rotina: item marcado vai para a área de marcados, com a seção repetida, e o desfazer fica embaixo', async (t) => {
   const { pagina, erros } = await abrir(t);
-  const itens = (area) => pagina.locator(`${area} .rotina-texto`).allTextContents();
-  const secoes = (area) => pagina.locator(`${area} .secao-nome`).allTextContents();
-  const desfazer = botao(pagina, 'Desfazer a última marca');
+  const itens = (area) => textosDaNota(pagina, area);
+  const secoes = (area) => textosDaNota(pagina, area, 'secao');
+  const desfazer = botao(pagina, 'Desfazer mudança');
 
   await criarRotinaDaManha(pagina);
-  assert.equal(await desfazer.isVisible(), false); // sem marca, não há o que desfazer
-  assert.equal(await pagina.locator('.area-marcados').count(), 0);
+  assert.equal(await pagina.locator('.nota-marcados').count(), 0);
 
-  // O item marcado sai da seção e vai para a área de baixo, que repete o nome da seção.
+  // O item marcado sai do item principal e vai para a área de baixo, que repete o principal.
   await pagina.getByRole('checkbox', { name: /Levantar/ }).click();
-  await visivel(pagina.getByText('1 de 4 hoje'));
-  assert.deepEqual(await itens('.area-pendentes'), ['Beber água', 'Arrumar a cama', 'Pegar a chave']);
-  assert.deepEqual(await itens('.area-marcados'), ['Levantar']);
-  assert.deepEqual(await secoes('.area-pendentes'), ['ACORDAR', 'SAIR']);
-  assert.deepEqual(await secoes('.area-marcados'), ['ACORDAR']);
+  await marcados(pagina, 1);
+  assert.deepEqual(await itens('.nota-pendentes'), ['Beber água', 'Arrumar a cama', 'Pegar a chave']);
+  assert.deepEqual(await itens('.nota-lista-marcados'), ['Levantar']);
+  assert.deepEqual(await secoes('.nota-pendentes'), ['ACORDAR', 'SAIR']);
+  assert.deepEqual(await secoes('.nota-lista-marcados'), ['ACORDAR']);
 
-  // Seção sem item pendente some da área de cima.
+  // Principal sem subitem pendente some da área de cima.
   await pagina.getByRole('checkbox', { name: /Pegar a chave/ }).click();
-  await visivel(pagina.getByText('2 de 4 hoje'));
-  assert.deepEqual(await secoes('.area-pendentes'), ['ACORDAR']);
-  assert.deepEqual(await secoes('.area-marcados'), ['ACORDAR', 'SAIR']);
+  await marcados(pagina, 2);
+  assert.deepEqual(await secoes('.nota-pendentes'), ['ACORDAR']);
+  assert.deepEqual(await secoes('.nota-lista-marcados'), ['ACORDAR', 'SAIR']);
 
-  // O desfazer é um botão flutuante, fora da lista: volta a última marca.
-  assert.equal(await desfazer.evaluate((el) => getComputedStyle(el).position), 'fixed');
+  // O desfazer fica na barra de baixo, presa ao pé da tela, como no Keep: volta a última marca.
+  assert.equal(await pagina.locator('.nota-barra').evaluate((el) => getComputedStyle(el).position), 'sticky');
   await desfazer.click();
-  await visivel(pagina.getByText('1 de 4 hoje'));
-  assert.deepEqual(await secoes('.area-pendentes'), ['ACORDAR', 'SAIR']);
+  await marcados(pagina, 1);
+  assert.deepEqual(await secoes('.nota-pendentes'), ['ACORDAR', 'SAIR']);
 
   // A área de marcados recolhe e abre.
   await botao(pagina, '1 item marcado').click();
-  assert.deepEqual(await itens('.area-marcados'), []);
+  assert.deepEqual(await itens('.nota-lista-marcados'), []);
   await botao(pagina, '1 item marcado').click();
-  assert.deepEqual(await itens('.area-marcados'), ['Levantar']);
+  assert.deepEqual(await itens('.nota-lista-marcados'), ['Levantar']);
 
   // Com a opção desligada, os itens ficam onde foram escritos e não há área de marcados.
   await botao(pagina, 'Opções da rotina').click();
   await pagina.getByRole('switch', { name: 'Marcados no fim' }).click();
   await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
-  assert.deepEqual(await itens('.area-pendentes'), [
+  assert.deepEqual(await itens('.nota-pendentes'), [
     'Levantar',
     'Beber água',
     'Arrumar a cama',
     'Pegar a chave',
   ]);
-  assert.equal(await pagina.locator('.area-marcados').count(), 0);
+  assert.equal(await pagina.locator('.nota-marcados').count(), 0);
   assert.equal(JSON.parse(await lerSalvo(pagina, CHAVE)).marcadosNoFim, false);
   assert.deepEqual(erros, []);
 });
 
 test('rotina: "Excluir itens marcados" e "Desmarcar todos" no menu, como no Keep', async (t) => {
   const { pagina, erros } = await abrir(t);
-  const textos = (area) => pagina.locator(`${area} .rotina-texto`).allTextContents();
+  const textos = (area) => textosDaNota(pagina, area);
 
   await criarRotinaDaManha(pagina);
   await botao(pagina, 'Opções da rotina').click();
@@ -642,19 +722,19 @@ test('rotina: "Excluir itens marcados" e "Desmarcar todos" no menu, como no Keep
   await pagina.getByRole('checkbox', { name: /Pegar a chave/ }).click();
   await visivel(botao(pagina, '2 itens marcados'));
 
+  // Como no Keep, exclui sem perguntar; o aviso oferece o Desfazer.
   await botao(pagina, 'Opções da rotina').click();
   await botao(pagina, 'Excluir itens marcados').click();
-  await visivel(pagina.getByText('Excluir 2 itens marcados desta rotina?'));
-  await botao(pagina, 'Excluir').click();
-  await visivel(pagina.getByText('0 de 2 hoje'));
-  assert.deepEqual(await textos('.area-pendentes'), ['Beber água', 'Arrumar a cama']);
-  assert.equal(await pagina.locator('.area-marcados').count(), 0);
+  await visivel(pagina.getByText('2 itens excluídos'));
+  await marcados(pagina, 0);
+  assert.deepEqual(await textos('.nota-pendentes'), ['Beber água', 'Arrumar a cama']);
+  assert.equal(await pagina.locator('.nota-marcados').count(), 0);
   assert.deepEqual(erros, []);
 });
 
 test('rotina: depois de "Excluir itens marcados", o Desfazer devolve os itens no lugar e marcados', async (t) => {
   const { pagina, erros } = await abrir(t);
-  const textos = (area) => pagina.locator(`${area} .rotina-texto`).allTextContents();
+  const textos = (area) => textosDaNota(pagina, area);
   const rotinaSalva = async () => {
     const salvo = JSON.parse(await lerSalvo(pagina, CHAVE));
     return {
@@ -665,7 +745,6 @@ test('rotina: depois de "Excluir itens marcados", o Desfazer devolve os itens no
   const excluirMarcados = async () => {
     await botao(pagina, 'Opções da rotina').click();
     await botao(pagina, 'Excluir itens marcados').click();
-    await botao(pagina, 'Excluir').click();
     await visivel(pagina.getByText('2 itens excluídos'));
   };
 
@@ -676,7 +755,7 @@ test('rotina: depois de "Excluir itens marcados", o Desfazer devolve os itens no
   await visivel(botao(pagina, '2 itens marcados'));
 
   await excluirMarcados();
-  await visivel(pagina.getByText('0 de 2 hoje'));
+  await marcados(pagina, 0);
   assert.deepEqual(await rotinaSalva(), {
     itens: ['ACORDAR', 'Beber água', 'Arrumar a cama', 'SAIR'],
     marcas: 0,
@@ -684,9 +763,9 @@ test('rotina: depois de "Excluir itens marcados", o Desfazer devolve os itens no
 
   // Desfazer: os dois voltam para a seção de antes, marcados como estavam, e o aviso sai.
   await botao(pagina, 'Desfazer').click();
-  await visivel(pagina.getByText('2 de 4 hoje'));
-  assert.deepEqual(await textos('.area-marcados'), ['Levantar', 'Pegar a chave']);
-  assert.deepEqual(await textos('.area-pendentes'), ['Beber água', 'Arrumar a cama']);
+  await marcados(pagina, 2);
+  assert.deepEqual(await textos('.nota-lista-marcados'), ['Levantar', 'Pegar a chave']);
+  assert.deepEqual(await textos('.nota-pendentes'), ['Beber água', 'Arrumar a cama']);
   assert.deepEqual(await rotinaSalva(), { itens: antes.itens, marcas: 2 });
   assert.equal(await pagina.locator('.aviso').count(), 0);
 
@@ -701,7 +780,7 @@ test('rotina: depois de "Excluir itens marcados", o Desfazer devolve os itens no
   assert.deepEqual(erros, []);
 });
 
-test('rotina: na edição, a alça arrasta um item para outra seção e uma seção com o bloco inteiro', async (t) => {
+test('rotina: na nota, a alça arrasta um item para outra seção e uma seção com o bloco inteiro', async (t) => {
   const item = (id, texto) => ({ id, tipo: 'item', texto, hora: null, habitoId: null });
   const secao = (id, texto) => ({ id, tipo: 'secao', texto, hora: null, habitoId: null });
   const salvo = JSON.stringify({
@@ -721,7 +800,7 @@ test('rotina: na edição, a alça arrasta um item para outra seção e uma seç
     ],
   });
   const { pagina, erros } = await abrir(t, { salvo });
-  const linha = (id) => pagina.locator(`.edicao li[data-linha="${id}"]`);
+  const linha = (id) => pagina.locator(`.nota-pendentes li[data-linha="${id}"]`);
   const centro = async (alvo) => {
     const caixa = await alvo.boundingBox();
     return [caixa.x + caixa.width / 2, caixa.y + caixa.height / 2];
@@ -737,7 +816,7 @@ test('rotina: na edição, a alça arrasta um item para outra seção e uma seç
   };
   const ordem = async () => JSON.parse(await lerSalvo(pagina, CHAVE)).rotinas[0].itens.map((i) => i.texto);
 
-  await botao(pagina, 'Editar itens').click();
+  await abrirNota(pagina, 'Manhã');
 
   // Item de SAIR para dentro de ACORDAR, antes de "Levantar".
   await arrastar('i3', 'i1'); // Pegar a chave, para antes de Levantar
@@ -749,13 +828,13 @@ test('rotina: na edição, a alça arrasta um item para outra seção e uma seç
   await pagina.waitForFunction(() => !document.querySelector('.arrastando'), null, ESPERA);
   assert.deepEqual(await ordem(), ['SAIR', 'ACORDAR', 'Pegar a chave', 'Levantar', 'Beber água']);
 
-  // Desfazer da edição volta o último arraste.
-  await botao(pagina, 'Desfazer edição').click();
+  // O desfazer da barra de baixo volta o último arraste.
+  await botao(pagina, 'Desfazer mudança').click();
   assert.deepEqual(await ordem(), ['ACORDAR', 'Pegar a chave', 'Levantar', 'Beber água', 'SAIR']);
 
-  await botao(pagina, 'Concluir edição').click();
-  await visivel(pagina.getByText('0 de 3 hoje'));
-  assert.deepEqual(await pagina.locator('.area-pendentes .rotina-texto').allTextContents(), [
+  await botao(pagina, 'Voltar').click();
+  await abrirNota(pagina, 'Manhã');
+  assert.deepEqual(await textosDaNota(pagina, '.nota-pendentes'), [
     'Pegar a chave',
     'Levantar',
     'Beber água',
@@ -763,7 +842,7 @@ test('rotina: na edição, a alça arrasta um item para outra seção e uma seç
   assert.deepEqual(erros, []);
 });
 
-test('rotina: o voltar na edição conclui a edição, sem sair do app, e a tela não mostra "null"', async (t) => {
+test('rotina: o voltar fecha a nota, sem sair do app, e a tela não mostra "null"', async (t) => {
   const item = (id, texto) => ({ id, tipo: 'item', texto, hora: null, habitoId: null });
   const salvo = JSON.stringify({
     versao: 5,
@@ -778,16 +857,16 @@ test('rotina: o voltar na edição conclui a edição, sem sair do app, e a tela
         .map((n) => n.textContent),
     );
   const endereco = pagina.url();
+  const busca = pagina.getByRole('searchbox', { name: 'Pesquisar nas rotinas' });
 
-  await botao(pagina, 'Editar itens').click();
-  await visivel(botao(pagina, 'Concluir edição'));
-  assert.deepEqual(await textosSoltos(), []); // nada de "null" embaixo do nome
-  await pagina.getByRole('textbox', { name: 'Texto do item' }).first().fill('Levantar cedo');
+  await abrirNota(pagina, 'Home Office');
+  assert.deepEqual(await textosSoltos(), []); // nada de "null" na tela
+  await pagina.getByRole('textbox', { name: 'Item da lista' }).first().fill('Levantar cedo');
 
-  // Voltar conclui a edição como o botão: grava, tira a linha vazia e fica no app.
+  // Voltar fecha a nota como a seta: grava, tira a linha vazia e fica no app.
   await voltar(pagina);
-  await visivel(botao(pagina, 'Editar itens'));
-  assert.equal(await botao(pagina, 'Concluir edição').count(), 0);
+  await visivel(busca);
+  assert.equal(await pagina.getByRole('textbox', { name: 'Título' }).count(), 0);
   assert.equal(pagina.url(), endereco);
   assert.deepEqual(
     JSON.parse(await lerSalvo(pagina, CHAVE)).rotinas[0].itens.map((i) => i.texto),
@@ -795,40 +874,39 @@ test('rotina: o voltar na edição conclui a edição, sem sair do app, e a tela
   );
   await pagina.waitForFunction(() => window.history.state?.folha !== true, null, ESPERA);
 
-  // Pelo botão, a guarda do voltar também sai.
-  await botao(pagina, 'Editar itens').click();
+  // Pela seta, a guarda do voltar também sai.
+  await abrirNota(pagina, 'Home Office');
   await pagina.waitForFunction(() => window.history.state?.folha === true, null, ESPERA);
-  await botao(pagina, 'Concluir edição').click();
+  await botao(pagina, 'Voltar').click();
   await pagina.waitForFunction(() => window.history.state?.folha !== true, null, ESPERA);
 
-  // Trocar de aba no meio da edição também conclui: o voltar não fica preso a uma rotina fora da tela.
-  await botao(pagina, 'Editar itens').click();
+  // Ir para outra aba com a nota aberta (um aviso tocado, o Painel) também fecha: o voltar não
+  // fica preso a uma nota fora da tela.
+  await abrirNota(pagina, 'Home Office');
   await pagina.waitForFunction(() => window.history.state?.folha === true, null, ESPERA);
-  await pagina.locator('#abas button', { hasText: 'Tarefas' }).click();
+  await pagina.evaluate(() =>
+    document.dispatchEvent(new CustomEvent('foco:ir-para-aba', { detail: 'tarefas' })),
+  );
   await pagina.waitForFunction(() => window.history.state?.folha !== true, null, ESPERA);
   await pagina.locator('#abas button', { hasText: 'Rotinas' }).click();
-  await visivel(botao(pagina, 'Editar itens'));
-  assert.equal(await botao(pagina, 'Concluir edição').count(), 0);
+  await visivel(busca);
+  assert.equal(await pagina.getByRole('textbox', { name: 'Título' }).count(), 0);
   assert.deepEqual(erros, []);
 });
 
-test('rotina: fazer uma cópia (sem as marcas do dia) e mover a rotina na faixa', async (t) => {
+test('rotina: fazer uma cópia (sem as marcas do dia) e arrastar o cartão para mudar a ordem', async (t) => {
   const { pagina, erros } = await abrir(t);
-  const nomes = async () => (await pagina.locator('.faixa .chip').allTextContents()).slice(0, -1); // o último é "Nova rotina"
-  const menu = async (rotulo) => {
-    await botao(pagina, 'Opções da rotina').click();
-    await botao(pagina, rotulo).click();
-    await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
-  };
+  const nomes = () => pagina.locator('.notas .nota-cartao-titulo').allTextContents();
 
   await criarRotinaDaManha(pagina);
   await pagina.getByRole('checkbox', { name: /Levantar/ }).click();
-  await visivel(pagina.getByText('1 de 4 hoje'));
+  await marcados(pagina, 1);
 
-  await menu('Fazer uma cópia');
-  await visivel(pagina.getByRole('heading', { name: 'Manhã (cópia)' }));
-  await visivel(pagina.getByText('0 de 4 hoje')); // a cópia nasce sem marcas
-  assert.deepEqual(await nomes(), ['Manhã', 'Manhã (cópia)']);
+  // A cópia entra logo depois da original e já abre.
+  await botao(pagina, 'Opções da rotina').click();
+  await botao(pagina, 'Fazer uma cópia').click();
+  await pagina.waitForFunction(() => document.querySelector('.nota-titulo')?.value === 'Manhã (cópia)');
+  await marcados(pagina, 0); // a cópia nasce sem marcas
   const [original, copia] = JSON.parse(await lerSalvo(pagina, CHAVE)).rotinas;
   assert.deepEqual(
     copia.itens.map((i) => [i.tipo, i.texto]),
@@ -839,19 +917,27 @@ test('rotina: fazer uma cópia (sem as marcas do dia) e mover a rotina na faixa'
     false,
   );
 
-  await menu('Mover para a esquerda');
+  // Segurar e arrastar o cartão muda a ordem das rotinas.
+  await botao(pagina, 'Voltar').click();
+  assert.deepEqual(await nomes(), ['Manhã', 'Manhã (cópia)']);
+  const de = await botao(pagina, 'Manhã (cópia)').boundingBox();
+  const para = await botao(pagina, 'Manhã').boundingBox();
+  await pagina.mouse.move(de.x + de.width / 2, de.y + de.height / 2);
+  await pagina.mouse.down();
+  await pagina.locator('.arrastando').waitFor(ESPERA);
+  await pagina.mouse.move(de.x + de.width / 2, para.y + para.height * 0.3, { steps: 12 });
+  await pagina.mouse.up();
+  await pagina.waitForFunction(() => !document.querySelector('.arrastando'), null, ESPERA);
   assert.deepEqual(await nomes(), ['Manhã (cópia)', 'Manhã']);
-  await botao(pagina, 'Opções da rotina').click();
-  assert.equal(await botao(pagina, 'Mover para a esquerda').isDisabled(), true);
-  await pagina.keyboard.press('Escape');
+  await botao(pagina, 'Cancelar a seleção').click(); // segurar também selecionou o cartão
 
   // A original continua com a marca de hoje.
-  await pagina.locator('.faixa .chip', { hasText: /^Manhã$/ }).click();
-  await visivel(pagina.getByText('1 de 4 hoje'));
+  await abrirNota(pagina, 'Manhã');
+  assert.equal(await pagina.getByRole('checkbox', { name: /Levantar/ }).getAttribute('aria-checked'), 'true');
   assert.deepEqual(erros, []);
 });
 
-test('rotina do dia: os dias escolhidos no menu; ao virar o dia abre a rotina do dia, sem desfazer a troca à mão', async (t) => {
+test('rotina do dia: os dias escolhidos no menu; ao virar o dia ela vai para o Painel e para o alto', async (t) => {
   // Dados da versão 5, sem dias: nada muda sozinho. O relógio começa na sexta, 13/11/2026.
   const salvo = JSON.stringify({
     versao: 5,
@@ -866,7 +952,18 @@ test('rotina do dia: os dias escolhidos no menu; ao virar o dia abre a rotina do
     salvo,
     preparar: (contexto) => contexto.clock.install({ time: new Date('2026-11-13T12:00:00-03:00') }),
   });
-  const aberta = (nome) => visivel(pagina.getByRole('heading', { name: nome, exact: true }));
+  const ativa = (id) =>
+    pagina.waitForFunction(
+      ([chave, esperada]) => JSON.parse(localStorage.getItem(chave)).rotinaAtiva === esperada,
+      [CHAVE, id],
+      ESPERA,
+    );
+  const primeira = (nome) =>
+    pagina.waitForFunction(
+      (esperado) => document.querySelector('.notas .nota-cartao-titulo')?.textContent === esperado,
+      nome,
+      ESPERA,
+    );
   const rotinasSalvas = async () => JSON.parse(await lerSalvo(pagina, CHAVE)).rotinas;
   const abrirDias = async (rotulo) => {
     await botao(pagina, 'Opções da rotina').click();
@@ -877,20 +974,25 @@ test('rotina do dia: os dias escolhidos no menu; ao virar o dia abre a rotina do
     await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
   };
 
-  // Sem dias, a rotina aberta continua a mesma, e abrir o app não regrava os dados.
-  await aberta('Folga');
+  // Sem dias, a rotina do Painel continua a mesma, e abrir o app não regrava os dados.
+  await visivel(botao(pagina, 'Folga'));
   assert.equal(await lerSalvo(pagina, CHAVE), salvo);
 
   // Folga: sábado e domingo, pelo atalho.
+  await abrirNota(pagina, 'Folga');
   await abrirDias('Dias da semana');
   await botao(pagina, 'Sáb e dom').click();
   assert.equal(await botao(pagina, 'Sábado').getAttribute('aria-pressed'), 'true');
   assert.equal(await botao(pagina, 'Segunda').getAttribute('aria-pressed'), 'false');
   await salvarDias();
-  await visivel(pagina.getByText('0 de 1 hoje · sáb e dom'));
+  await botao(pagina, 'Opções da rotina').click();
+  await visivel(botao(pagina, 'Dias da semana: sáb e dom'));
+  await pagina.keyboard.press('Escape');
+  await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
+  await botao(pagina, 'Voltar').click();
 
   // Semana: de segunda a sexta e mais o sábado, que sai da Folga.
-  await pagina.locator('.faixa .chip', { hasText: 'Semana' }).click();
+  await abrirNota(pagina, 'Semana');
   await abrirDias('Dias da semana');
   await botao(pagina, 'Seg a sex').click();
   await botao(pagina, 'Sábado').click();
@@ -902,23 +1004,31 @@ test('rotina do dia: os dias escolhidos no menu; ao virar o dia abre a rotina do
   await botao(pagina, 'Opções da rotina').click();
   await visivel(botao(pagina, 'Dias da semana: seg, ter, qua, qui, sex e sáb'));
   await pagina.keyboard.press('Escape');
+  await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
+  await botao(pagina, 'Voltar').click();
+  await primeira('Semana'); // sexta: a rotina do dia vem primeiro na lista
 
-  // Troca à mão na sexta: recarregar no mesmo dia não volta para a rotina do dia.
-  await pagina.locator('.faixa .chip', { hasText: 'Folga' }).click();
-  await aberta('Folga');
+  // Abrir a Folga na sexta faz dela a do Painel; recarregar no mesmo dia não volta para a do dia.
+  await abrirNota(pagina, 'Folga');
+  await botao(pagina, 'Voltar').click();
+  await ativa('folga');
   await recarregar(pagina);
-  await aberta('Folga');
+  await visivel(botao(pagina, 'Folga'));
+  await ativa('folga');
 
-  // Virou para sábado com o app aberto: abre a Semana. No domingo, a Folga.
+  // Virou para sábado com o app aberto: a Semana vai para o Painel e fica no alto. No domingo, a Folga.
   await pagina.clock.fastForward('24:00:00');
-  await aberta('Semana');
+  await ativa('semana');
+  await primeira('Semana');
   await pagina.clock.fastForward('24:00:00');
-  await aberta('Folga');
+  await ativa('folga');
+  await primeira('Folga');
   assert.equal(JSON.parse(await lerSalvo(pagina, CHAVE)).rotinaDoDiaEm, '2026-11-15');
 
   // A cópia nasce sem dias: o domingo continua só com a Folga.
+  await abrirNota(pagina, 'Folga');
   await abrirDias('Fazer uma cópia');
-  await aberta('Folga (cópia)');
+  await pagina.waitForFunction(() => document.querySelector('.nota-titulo')?.value === 'Folga (cópia)');
   assert.deepEqual(
     (await rotinasSalvas()).map((r) => r.diasDaSemana),
     [[1, 2, 3, 4, 5, 6], [0], []],
@@ -928,44 +1038,46 @@ test('rotina do dia: os dias escolhidos no menu; ao virar o dia abre a rotina do
 
 test('rotina: a caixa da seção marca e desmarca o bloco inteiro, e o desfazer volta o bloco de uma vez', async (t) => {
   const { pagina, erros } = await abrir(t);
-  const itens = (area) => pagina.locator(`${area} .rotina-texto`).allTextContents();
-  const secoes = (area) => pagina.locator(`${area} .secao-nome`).allTextContents();
-  const desfazer = botao(pagina, 'Desfazer a última marca');
+  const itens = (area) => textosDaNota(pagina, area);
+  const secoes = (area) => textosDaNota(pagina, area, 'secao');
+  const desfazer = botao(pagina, 'Desfazer mudança');
 
   await criarRotinaDaManha(pagina);
   await pagina.getByRole('checkbox', { name: /Beber água/ }).click();
-  await visivel(pagina.getByText('1 de 4 hoje'));
+  await marcados(pagina, 1);
 
   // Marcar a seção leva de uma vez os dois itens que faltavam nela.
   await pagina.getByRole('checkbox', { name: 'Marcar a seção ACORDAR', exact: true }).click();
-  await visivel(pagina.getByText('3 de 4 hoje'));
-  assert.deepEqual(await secoes('.area-pendentes'), ['SAIR']);
-  assert.deepEqual(await itens('.area-marcados'), ['Levantar', 'Beber água', 'Arrumar a cama']);
+  await marcados(pagina, 3);
+  assert.deepEqual(await secoes('.nota-pendentes'), ['SAIR']);
+  assert.deepEqual(await itens('.nota-lista-marcados'), ['Levantar', 'Beber água', 'Arrumar a cama']);
 
   // Um desfazer volta o bloco marcado de uma vez; o seguinte volta o item marcado antes.
   await desfazer.click();
-  await visivel(pagina.getByText('1 de 4 hoje'));
-  assert.deepEqual(await itens('.area-marcados'), ['Beber água']);
+  await marcados(pagina, 1);
+  assert.deepEqual(await itens('.nota-lista-marcados'), ['Beber água']);
   await desfazer.click();
-  await visivel(pagina.getByText('0 de 4 hoje'));
-  assert.equal(await desfazer.isVisible(), false);
+  await marcados(pagina, 0);
+  assert.equal(await pagina.locator('.nota-marcados').count(), 0);
 
   // Na área de marcados, a caixa da seção devolve o bloco inteiro.
   await pagina.getByRole('checkbox', { name: 'Marcar a seção ACORDAR', exact: true }).click();
-  await visivel(pagina.getByText('3 de 4 hoje'));
+  await marcados(pagina, 3);
   await pagina.getByRole('checkbox', { name: 'Desmarcar a seção ACORDAR' }).click();
-  await visivel(pagina.getByText('0 de 4 hoje'));
-  assert.deepEqual(await itens('.area-pendentes'), [
+  await marcados(pagina, 0);
+  assert.deepEqual(await itens('.nota-pendentes'), [
     'Levantar',
     'Beber água',
     'Arrumar a cama',
     'Pegar a chave',
   ]);
 
-  // Tudo marcado: a área de cima dá o recado.
+  // Tudo marcado: na área de cima fica só "Item da lista", como no Keep.
   await pagina.getByRole('checkbox', { name: 'Marcar a seção ACORDAR', exact: true }).click();
   await pagina.getByRole('checkbox', { name: 'Marcar a seção SAIR', exact: true }).click();
-  await visivel(pagina.getByText('Rotina concluída'));
+  await marcados(pagina, 4);
+  assert.equal(await pagina.locator('.nota-pendentes .nota-linha').count(), 0);
+  await visivel(botao(pagina, 'Item da lista'));
   assert.deepEqual(erros, []);
 });
 
@@ -1767,7 +1879,8 @@ test('painel: anel da rotina, hábitos e tarefas de hoje; marca e conclui ali e 
   assert.equal(await pagina.locator('#fab').getAttribute('aria-label'), 'Nova tarefa');
   await botao(pagina, 'Ver rotina completa').click();
   await esperarTitulo(pagina, 'Rotinas - Foco');
-  await visivel(pagina.getByText('1 de 4 hoje'));
+  await visivel(pagina.getByRole('textbox', { name: 'Título' })); // abre a nota da rotina
+  assert.equal(await pagina.getByRole('checkbox', { name: /Levantar/ }).getAttribute('aria-checked'), 'true');
   assert.deepEqual(erros, []);
 });
 
@@ -2768,6 +2881,8 @@ test('voltar com texto não salvo na rotina pergunta antes de descartar', async 
   const folhas = () => pagina.locator('dialog[open]').count();
 
   await botao(pagina, 'Nova rotina').click();
+  await botao(pagina, 'Mais opções').click();
+  await botao(pagina, 'Editar como texto').click();
   await pagina.getByLabel('Itens').fill('texto que não foi salvo');
 
   // Primeiro voltar: a edição continua aberta e aparece a pergunta.
@@ -2784,12 +2899,15 @@ test('voltar com texto não salvo na rotina pergunta antes de descartar', async 
   await voltar(pagina);
   await botao(pagina, 'Descartar').click();
   await pagina.waitForFunction(() => document.querySelectorAll('dialog').length === 0, null, ESPERA);
+  // O voltar seguinte fecha a nota, que ficou em branco e é descartada.
+  await voltar(pagina);
   await visivel(pagina.getByText('Nenhuma rotina ainda'));
 
   // A conta do histórico fechou: um voltar a mais não reabre nem quebra nada.
   await botao(pagina, 'Nova rotina').click();
   await voltar(pagina);
-  await pagina.waitForFunction(() => document.querySelectorAll('dialog').length === 0, null, ESPERA);
+  await visivel(pagina.getByText('Nenhuma rotina ainda'));
+  assert.equal(await pagina.locator('dialog').count(), 0);
   assert.deepEqual(erros, []);
 });
 
@@ -2800,28 +2918,26 @@ test('fechar uma folha e abrir outra em seguida não tira o app do lugar', async
   const noApp = () =>
     pagina.evaluate(() => location.pathname === '/' && Boolean(document.getElementById('abas')));
 
-  await botao(pagina, 'Nova rotina').click();
-  await pagina.getByLabel('Nome').fill('Manhã');
-  await pagina.getByLabel('Itens').fill('Acordar');
-  await botao(pagina, 'Salvar').click();
+  await criarRotinaPeloTexto(pagina, 'Manhã', 'Acordar');
 
   for (let volta = 0; volta < 3; volta += 1) {
-    await botao(pagina, 'Opções da rotina').click();
+    await botao(pagina, 'Mais opções').click();
     await botao(pagina, 'Editar como texto').click(); // fecha o menu e abre a edição
-    await visivel(pagina.getByText('Editar rotina', { exact: true }));
+    await visivel(pagina.getByRole('heading', { name: 'Editar como texto' }));
     await botao(pagina, 'Salvar').click();
     await pagina.waitForFunction(() => document.querySelectorAll('dialog').length === 0, null, ESPERA);
   }
   await pagina.waitForTimeout(200); // dá tempo de qualquer volta indevida acontecer
   assert.equal(await noApp(), true);
-  await visivel(pagina.getByText('0 de 1 hoje'));
+  await visivel(pagina.getByRole('checkbox', { name: 'Acordar' }));
 
-  // Com tudo fechado não sobra entrada de guarda: o voltar seguinte fecha uma folha nova, e só ela.
-  await botao(pagina, 'Opções da rotina').click();
+  // Sem folha aberta sobra só a guarda da nota: o voltar seguinte fecha a folha nova, e só ela.
+  await botao(pagina, 'Mais opções').click();
   await visivel(botao(pagina, 'Editar como texto'));
   await voltar(pagina);
   await pagina.waitForFunction(() => document.querySelectorAll('dialog').length === 0, null, ESPERA);
   assert.equal(await noApp(), true);
+  await visivel(pagina.getByRole('checkbox', { name: 'Acordar' }));
   assert.deepEqual(erros, []);
 });
 
@@ -2870,7 +2986,9 @@ test('deslizar o dedo para o lado troca de aba e para nas pontas', async (t) => 
 
 test('trocar de aba não tira o botão + do lugar, nem por um quadro (Chrome do Android)', async (t) => {
   // Regressão: a animação de entrada desloca o conteúdo 28 px para a direita. Sem o corte na raiz
-  // da página, o Chrome do Android alarga a janela de layout e o + pula por uns 200 ms.
+  // da página, o Chrome do Android alarga a janela de layout e o + pula por uns 200 ms. O + fica
+  // preso ao canto de baixo à direita e, na lista de notas das Rotinas, é maior (o do Keep): o
+  // que não pode mudar é esse canto.
   const { pagina, erros } = await abrir(t, { celular: true });
   await visivel(pagina.getByText('Nenhuma rotina ainda'));
   // Todas as abas da barra, da esquerda para a direita e de volta: as duas direções da animação.
@@ -2884,7 +3002,7 @@ test('trocar de aba não tira o botão + do lugar, nem por um quadro (Chrome do 
       const anotar = () => {
         if (fab.hidden) return;
         const r = fab.getBoundingClientRect();
-        vistas.add(`${Math.round(r.left)},${Math.round(r.top)}`);
+        vistas.add(`${Math.round(r.right)},${Math.round(r.bottom)}`);
       };
       anotar();
       [...document.querySelectorAll('#abas button')].find((b) => b.textContent.trim() === nome).click();
@@ -2897,32 +3015,30 @@ test('trocar de aba não tira o botão + do lugar, nem por um quadro (Chrome do 
       }
       return [...vistas];
     }, destino);
-    assert.equal(posicoes.length, 1, `indo para ${destino}, o + passou por ${posicoes.join(' | ')}`);
+    assert.equal(posicoes.length, 1, `indo para ${destino}, o canto do + passou por ${posicoes.join(' | ')}`);
   }
   assert.deepEqual(erros, []);
 });
 
-test('deslizar sobre a faixa de rotinas rola a faixa e não troca de aba', async (t) => {
-  const nomes = ['Home office', 'Presencial', 'Fim de semana', 'Viagem', 'Férias', 'Plantão'];
+test('deslizar na nota aberta não troca de aba; na lista de notas, troca', async (t) => {
   const salvo = JSON.stringify({
     versao: 2,
-    rotinas: nomes.map((nome, i) => ({
-      id: `r${i}`,
-      nome,
-      itens: [{ id: `i${i}`, tipo: 'item', texto: 'Acordar', hora: null }],
-    })),
+    rotinas: [
+      { id: 'r', nome: 'Home office', itens: [{ id: 'i', tipo: 'item', texto: 'Acordar', hora: null }] },
+    ],
   });
   const { pagina, erros } = await abrir(t, { salvo, toque: true });
 
-  const faixa = pagina.locator('.faixa');
-  await visivel(faixa);
-  const caixa = await faixa.boundingBox();
-  const y = caixa.y + caixa.height / 2;
-  await deslizar(pagina, [400, y], [120, y]);
-  await pagina.waitForFunction(() => document.querySelector('.faixa').scrollLeft > 0, null, ESPERA);
+  // A nota ocupa a tela, como no Keep: o dedo para o lado não leva a outra aba.
+  await abrirNota(pagina, 'Home office');
+  await deslizar(pagina, [400, 500], [120, 500]);
+  await pagina.waitForTimeout(300);
   assert.equal(await pagina.title(), 'Rotinas - Foco');
+  await visivel(pagina.getByRole('textbox', { name: 'Título' }));
 
-  // O mesmo gesto fora da faixa troca de aba: de Rotinas para a da direita, Tarefas.
+  // Na lista de notas o mesmo gesto troca de aba: de Rotinas para a da direita, Tarefas.
+  await botao(pagina, 'Voltar').click();
+  await visivel(pagina.getByRole('searchbox', { name: 'Pesquisar nas rotinas' }));
   await deslizar(pagina, [400, 600], [120, 600]);
   await esperarTitulo(pagina, 'Tarefas - Foco');
   assert.deepEqual(erros, []);
@@ -2933,6 +3049,9 @@ test('deslizar sobre a faixa de rotinas rola a faixa e não troca de aba', async
 test('barras do sistema: o topo e a barra de abas respeitam a área segura', async (t) => {
   const { pagina, erros } = await abrir(t);
   await visivel(pagina.getByText('Nenhuma rotina ainda'));
+  // Na lista de notas das Rotinas a busca é o topo, como no Keep; o topo do app fica nas outras.
+  await pagina.locator('#abas button', { hasText: 'Hábitos' }).click();
+  await visivel(pagina.locator('.topo'));
 
   const medir = () =>
     pagina.evaluate(() => ({
@@ -2955,6 +3074,11 @@ test('barras do sistema: o topo e a barra de abas respeitam a área segura', asy
   assert.equal(depois.alturaDoTopo, antes.alturaDoTopo + 40);
   assert.ok(depois.inicioDoTitulo >= 40, `o título começa em ${depois.inicioDoTitulo}, sob a barra`);
   assert.equal(depois.alturaDasAbas, antes.alturaDasAbas + 24);
+
+  // A busca, no lugar do topo, também começa abaixo da barra de status.
+  await pagina.locator('#abas button', { hasText: 'Rotinas' }).click();
+  const busca = await pagina.locator('.notas-topo').boundingBox();
+  assert.ok(busca.y >= 40, `a busca começa em ${busca.y}, sob a barra`);
   assert.deepEqual(erros, []);
 });
 
@@ -3053,6 +3177,9 @@ test('hábito com dias da semana: fora deles o dia vira folga sem gravar nada', 
 test('título grande: encolhe ao rolar a lista e volta ao subir', async (t) => {
   const { pagina } = await abrir(t);
   await visivel(pagina.getByText('Nenhuma rotina ainda'));
+  // O título fica no topo do app, que a lista de notas das Rotinas troca pela busca (como no Keep).
+  await pagina.locator('#abas button', { hasText: 'Hábitos' }).click();
+  await visivel(pagina.locator('.topo'));
 
   const escalaDoTitulo = (rolagem) =>
     pagina.evaluate(async (y) => {

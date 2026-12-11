@@ -22,7 +22,8 @@ export function registroAposItem(habito, atual, marcou, outrosMarcados) {
 }
 
 // Para comparar nomes: sem acentos, sem diferença de maiúsculas, espaços simples.
-const normalizar = (texto) =>
+// A busca da aba Rotinas compara do mesmo jeito.
+export const normalizar = (texto) =>
   texto
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
