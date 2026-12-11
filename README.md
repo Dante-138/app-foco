@@ -12,10 +12,14 @@ rotinas do dia, hábitos e tarefas com prazo.
   ligado a um hábito: marcar o item marca o hábito no dia. Cada rotina pode ter dias da semana
   (menu da rotina, "Dias da semana"): ao virar o dia, o app abre a rotina do dia, e trocar à mão
   depois disso vale até o dia seguinte.
-- **Hábitos**: grade com um hábito por linha e um dia por coluna (feito, não feito, pulado),
-  além de hábitos numéricos com meta diária. O anel mostra a pontuação do hábito, e a edição
-  mostra as sequências. Um filtro esconde os já resolvidos no dia e os arquivados. Segurar um
-  dia abre a folha dele: o estado (feito, folga ou vazio; quantidade, no numérico) e uma nota.
+- **Hábitos**: igual ao Loop Habit Tracker. Grade com um hábito por linha e um dia por coluna
+  (feito, não feito, pulado), além de hábitos mensuráveis com meta diária; o anel mostra a
+  pontuação. No topo, o + (pergunta o tipo: sim ou não, ou mensurável), o filtro (ocultar
+  arquivado, ocultar marcado e ordenar por nome, cor, pontuação ou status) e o ⋮ (Ajustes).
+  Segurar o nome seleciona (editar, mudar cor, arquivar, excluir) e, sem soltar, arrasta para
+  mudar a ordem. O toque no nome abre a tela do hábito: visão geral, estabilidade, histórico,
+  calendário (com edição dos dias), correntes mais longas e frequência. Segurar um dia abre a
+  folha dele: o estado (feito, folga ou vazio; quantidade, no mensurável) e uma nota.
   Férias e feriados (em Ajustes) deixam todos os hábitos de folga nos dias da pausa: a sequência
   não quebra e a pontuação não cai.
 - **Tarefas**: listas com prazo e horário, agrupadas em Atrasadas, Hoje, Amanhã, datas e Sem data,
@@ -316,6 +320,8 @@ www/js/nucleo/          lógica pura: roda sem navegador, não toca DOM nem arma
   repeticao.js          tarefas que se repetem: próxima data
   lembretes.js          plano de notificações das tarefas com prazo
   habito-calculo.js     leitura de números, metas, pontuação, sequências e filtros
+  habito-graficos.js    dados dos gráficos da tela do hábito (períodos, calendário, frequência)
+  habito-ordem.js       ordem da lista de hábitos (nome, cor, pontuação, status)
   gesto.js              deslize do dedo para trocar de aba
   painel.js             resumo do dia para a aba Painel
   datas.js              datas no fuso local
@@ -327,6 +333,7 @@ www/js/                 interface: monta o DOM e chama o núcleo
   store.js              único módulo de dados que acessa o armazenamento
   ui.js                 elementos, ícones e folhas
   rotinas.js, habitos.js, tarefas.js
+  habito-tela.js, habito-edicao.js   tela do hábito e edição, no jeito do Loop
   lembretes.js          agenda as notificações pelo plugin do Capacitor
   ajustes.js, tema.js, tema-inicial.js
 
