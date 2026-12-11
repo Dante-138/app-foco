@@ -179,6 +179,15 @@ export function removerCalendario(id) {
   redesenharPainel();
 }
 
+// ------------------------------------------------------------ calendário
+
+// Para o calendário do mês: os eventos guardados e os calendários (só id e nome, nunca o
+// endereço). Lê o cache; não pede nada à rede.
+export const agendaGuardada = () => ({
+  eventos: rede.cache.agenda.eventos,
+  calendarios: rede.calendarios.map(({ id, nome }) => ({ id, nome })),
+});
+
 // ----------------------------------------------------------------- painel
 
 // O que o Painel mostra: a linha do clima (ou null) e a agenda de hoje e de amanhã.

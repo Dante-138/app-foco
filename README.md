@@ -44,6 +44,12 @@ rotinas do dia, hábitos e tarefas com prazo.
   calendários cadastrados em Ajustes (link iCal do Google Calendar ou do Blackboard, até cinco) e
   uma linha com o clima de São Paulo, pelo [Open-Meteo](https://open-meteo.com). Os dois nascem
   desligados. O que foi lido fica guardado: sem rede, o Painel mostra a última leitura.
+- **Calendário**: tocar na data do Painel abre o mês, com a semana começando no domingo. Cada
+  dia mostra marcas pequenas: os eventos da agenda (na cor do calendário), as tarefas com data,
+  o nome da rotina daquele dia da semana e, até hoje, um anel com a parte dos hábitos feitos.
+  Tocar num dia lista embaixo os eventos e as tarefas em ordem de horário, a rotina e os
+  hábitos; dá para concluir a tarefa ali e tocar nela para abrir. Os eventos vêm da última
+  leitura da agenda, sem chamada de rede nova.
 - **Gestos**: deslizar o dedo para o lado troca de aba, na ordem da barra: Painel, Hábitos,
   Rotinas, Tarefas. O app abre na última aba usada; na primeira vez, em Rotinas.
 - **Tema**: escuro (padrão), claro ou o do sistema, em Ajustes.

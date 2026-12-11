@@ -167,7 +167,7 @@ function camposDeRepeticao(tarefa) {
   };
 }
 
-function editarTarefa(tarefa) {
+export function editarTarefa(tarefa) {
   const naEstrela = estado.listaAtiva === ESTRELA;
   const listaPadrao = tarefa?.listaId ?? (naEstrela ? estado.listas[0].id : estado.listaAtiva);
 

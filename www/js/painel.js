@@ -1,8 +1,8 @@
 // Aba Painel: o dia numa tela só, com pouco texto. Clima e agenda (quando ligados em Ajustes),
 // rotina aberta (anel, o item do horário atual e os próximos), hábitos, sequências em risco e
 // tarefas de hoje. Marca item da rotina, hábito e tarefa ali mesmo; o resto leva para a aba de
-// cada coisa. Não guarda nada próprio: lê os mesmos dados das abas, e a agenda e o clima de
-// js/agenda.js.
+// cada coisa; a data abre o calendário do mês (js/calendario.js). Não guarda nada próprio: lê
+// os mesmos dados das abas, e a agenda e o clima de js/agenda.js.
 
 import { estado, marcasDeHoje } from './store.js';
 import { agoraLocal, hoje } from './nucleo/datas.js';
@@ -14,6 +14,7 @@ import { rotinas, alternarItemDaRotina } from './rotinas.js';
 import { marcarHabitoHoje } from './habitos.js';
 import { tarefas, concluirTarefa } from './tarefas.js';
 import { agendaEClimaDoDia } from './agenda.js';
+import { abrirCalendario } from './calendario.js';
 
 const fmtDia = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -271,7 +272,13 @@ function render(raiz) {
   // e o replaceChildren do navegador escreveria a palavra "null" na tela: só entra o que é
   // elemento.
   const blocos = [
-    h('p', { class: 'painel-data' }, fmtDia.format(new Date())),
+    // A data abre o calendário do mês.
+    h(
+      'button',
+      { type: 'button', class: 'painel-data cal-abrir', 'aria-haspopup': 'dialog', onclick: abrirCalendario },
+      fmtDia.format(new Date()),
+      icone('baixo', { tam: 18 }),
+    ),
     clima ? h('p', { class: 'painel-data' }, clima) : null,
     blocoDaAgenda(agenda),
     blocoDaRotina(rotina, resumo.rotina),
