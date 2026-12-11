@@ -1,7 +1,7 @@
 // Aba Rotinas, como o Google Keep: cada rotina é uma nota de lista. A aba mostra as notas em
-// cartões, com a busca no alto; tocar no cartão abre a nota (rotina-nota.js), segurar seleciona e
-// arrastar muda a ordem. O + cria uma nota nova. As marcas valem para o dia corrente e zeram
-// sozinhas no dia seguinte.
+// cartões, com a busca no alto, no lugar do topo do app; tocar no cartão abre a nota
+// (rotina-nota.js), segurar seleciona e arrastar muda a ordem. O + cria uma nota nova. As marcas
+// valem para o dia corrente e zeram sozinhas no dia seguinte.
 
 import { estado, salvar, marcasDeHoje } from './store.js';
 import { uid } from './nucleo/ids.js';
@@ -12,6 +12,7 @@ import { combinaComABusca, emOrdemDeCartoes, previa } from './nucleo/nota-lista.
 import { alternarMarca, copiarRotina, desfazerUltimaMarca, excluirRotinas } from './rotina-acoes.js';
 import { abrirNota, desenharNota, fecharNota, notaAberta } from './rotina-nota.js';
 import { iconeDaRotina } from './rotina-icones.js';
+import { abrirAjustes } from './ajustes.js';
 import { h, icone, aoSegurar, estadoVazio, guardarVoltar, redesenhar, reordenavel } from './ui.js';
 
 const conteudo = () => document.getElementById('conteudo');
@@ -67,7 +68,18 @@ function barraDeBusca() {
     limpar.hidden = !termo;
     aplicarBusca();
   });
-  return h('div', { class: 'notas-topo busca-notas' }, campo, limpar);
+  // A busca é o topo da aba, como no Keep: o título e a engrenagem do topo do app somem nesta tela
+  // (rotinas.css), e os Ajustes ficam à direita da busca, onde o Keep põe a conta.
+  return h(
+    'div',
+    { class: 'notas-topo busca-notas' },
+    h('div', { class: 'busca-pilula' }, campo, limpar),
+    h(
+      'button',
+      { type: 'button', class: 'botao-icone busca-ajustes', 'aria-label': 'Ajustes', onclick: abrirAjustes },
+      icone('ajustes'),
+    ),
+  );
 }
 
 // ------------------------------------------------------------- seleção

@@ -1,6 +1,17 @@
 /* Aba Rotinas como o Google Keep: a lista de notas em cartões (busca no alto, "Fixadas", prévia
    com caixas e recuo) e a nota de lista aberta em tela cheia (js/rotinas.js e js/rotina-nota.js).
-   As cores vêm das variáveis do app.css: o tema escuro e o claro valem aqui também. */
+   As cores vêm das variáveis do app.css: o tema escuro e o claro valem aqui também. A exceção é o
+   + da lista de notas, no azul do Keep no tema escuro. */
+
+:root {
+  --nota-fab-fundo: #244ea3;
+  --nota-fab-texto: #d6e3ff;
+}
+
+:root[data-tema='claro'] {
+  --nota-fab-fundo: var(--fab-fundo);
+  --nota-fab-texto: var(--fab-texto);
+}
 
 /* ------------------------------------------------------------ lista de notas */
 
@@ -19,6 +30,73 @@
   border-radius: 28px;
   background: var(--toque);
   box-shadow: 0 -4px 0 var(--fundo); /* cobre o que rola por trás, acima da barra */
+}
+
+/* A busca do Keep: a pílula e, à direita dela, os Ajustes (onde o Keep põe a conta). */
+.busca-notas {
+  padding: 0;
+  border-radius: 0;
+  background: var(--fundo);
+}
+
+.busca-pilula {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: 56px;
+  padding: 0 4px 0 20px;
+  border-radius: 28px;
+  background: var(--toque);
+}
+
+.busca-ajustes {
+  display: none;
+  width: 48px;
+  height: 48px;
+  color: var(--texto-2);
+}
+
+/* Na lista de notas a busca é o topo, como no Keep: o topo do app (título e engrenagem) some, e o
+   + vira o quadrado grande do Keep. Sem :has() (WebView antiga), fica o topo do app, com a
+   engrenagem dele, e a da busca não aparece. */
+@supports selector(:has(*)) {
+  body:has(.notas-topo) .topo {
+    display: none;
+  }
+
+  .busca-ajustes {
+    display: grid;
+  }
+
+  body:has(.notas-topo) .notas-topo {
+    top: var(--topo-seguro);
+    margin-top: calc(var(--topo-seguro) + 8px);
+  }
+
+  /* Cobre a faixa da barra de status acima da busca: o que rola não aparece por trás dela. */
+  .notas-topo::before {
+    content: '';
+    position: absolute;
+    left: -12px;
+    right: -12px;
+    bottom: 100%;
+    height: calc(var(--topo-seguro) + 8px);
+    background: var(--fundo);
+    pointer-events: none;
+  }
+
+  body:has(.notas-topo) #fab {
+    width: 80px;
+    height: 80px;
+    border-radius: 24px;
+    background: var(--nota-fab-fundo);
+    color: var(--nota-fab-texto);
+  }
+
+  body:has(.notas-topo) #conteudo {
+    padding-bottom: 112px; /* o último cartão rola para cima do + */
+  }
 }
 
 .busca-campo {
