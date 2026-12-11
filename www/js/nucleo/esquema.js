@@ -64,7 +64,7 @@ export const LIMITES = Object.freeze({
   nomeLista: 40,
   tituloTarefa: 200,
   notasTarefa: 2000,
-  notaHabito: 300,
+  notaHabito: 5000, // notas do Loop chegam a 3,4 mil caracteres: ler os dados não pode cortar
   nomePausa: 40,
 });
 

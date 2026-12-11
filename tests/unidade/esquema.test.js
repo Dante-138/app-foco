@@ -744,6 +744,16 @@ test('lembretes: só o valor falso desliga; qualquer outro vale o padrão, ligad
   assert.equal(limpar({ lembretes: false }).estado.lembretes, false);
 });
 
+test('notas dos hábitos: uma nota longa como as do Loop (3.414 caracteres) fica inteira', () => {
+  const longa = 'Registro do dia. '.repeat(201).slice(0, 3414);
+  const { estado, avisos } = limpar({
+    habitos: [{ id: 'h', nome: 'H', cor: 'azul', tipo: 'simnao' }],
+    notasHabito: { h: { '2026-11-10': longa } },
+  });
+  assert.equal(estado.notasHabito.h['2026-11-10'], longa.trim());
+  assert.equal(avisos.length, 0);
+});
+
 test('notas dos hábitos: só de hábito existente, com data real e texto; vazia some sem aviso', () => {
   const { estado, avisos } = limpar({
     habitos: [{ id: 'h', nome: 'H', cor: 'azul', tipo: 'simnao' }],
