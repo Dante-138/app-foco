@@ -42,6 +42,19 @@ function linhaParaItem(linha) {
   return { tipo: 'item', texto: texto.slice(0, LIMITES.textoItem).trim(), hora: null };
 }
 
+// Uma linha da nota, como na lista do Google Keep: o texto aparece inteiro, com o horário no
+// começo, e não numa coluna à parte. Os avisos e o Painel continuam lendo o horário guardado.
+export const textoDaLinha = (item) => (item.hora ? `${item.hora} ${item.texto}` : item.texto);
+
+// O caminho de volta, para a linha editada na nota: um horário no começo ("8:00 Acordar") vira o
+// horário do item e o resto, o texto, sem mais nada mudar (quem limpa é o fim da edição).
+// Sem horário válido, o texto fica inteiro e o item fica sem horário.
+export function lerLinha(texto) {
+  const m = texto.match(HORARIO);
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return { hora: null, texto };
+  return { hora: `${m[1].padStart(2, '0')}:${m[2]}`, texto: m[3] };
+}
+
 // Reaproveita o id de quem manteve o mesmo texto, para a edição não apagar
 // as marcas de hoje nem a ligação com um hábito. Mudar só o horário de um item
 // preserva as duas coisas; mudar o texto faz dele um item novo, sem ligação.

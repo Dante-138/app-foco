@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { textoParaItens, itensParaTexto } from '../../www/js/nucleo/rotina-texto.js';
+import { lerLinha, textoDaLinha, textoParaItens, itensParaTexto } from '../../www/js/nucleo/rotina-texto.js';
 import { LIMITES } from '../../www/js/nucleo/esquema.js';
 
 // Gerador de ids previsível: n1, n2, n3...
@@ -173,4 +173,18 @@ test('itensParaTexto separa as seções com linha em branco', () => {
 test('texto -> itens -> texto -> itens mantém o conteúdo', () => {
   const itens = ler('- [ ] 7:00 Café\n# TARDE\n- Estudar\n25:00 Hora inválida\n-5 graus');
   assert.deepEqual(semId(ler(itensParaTexto(itens))), semId(itens));
+});
+
+test('linha da nota: o horário aparece no começo do texto, como foi digitado', () => {
+  assert.equal(textoDaLinha({ texto: 'Acordar', hora: '08:00' }), '08:00 Acordar');
+  assert.equal(textoDaLinha({ texto: 'Arrumar a cama', hora: null }), 'Arrumar a cama');
+});
+
+test('linha editada na nota: horário no começo vira o horário do item; o resto fica como está', () => {
+  assert.deepEqual(lerLinha('8:00 Acordar'), { hora: '08:00', texto: 'Acordar' });
+  assert.deepEqual(lerLinha('23:59 - Dormir '), { hora: '23:59', texto: '- Dormir ' });
+  // Sem texto depois do horário, horário inválido ou horário no meio: tudo é texto.
+  for (const texto of ['8:00', '8:00 ', '24:00 Tarde', '7:60 Cedo', 'Sair 8:00', '', 'Ler']) {
+    assert.deepEqual(lerLinha(texto), { hora: null, texto });
+  }
 });
