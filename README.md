@@ -7,11 +7,13 @@ rotinas do dia, hábitos e tarefas com prazo.
 
 ## O que tem hoje
 
-- **Rotinas**: checklists do dia com seções e horários. As marcas zeram sozinhas no dia seguinte.
-  O item marcado desce para o fim da seção, e um botão desfaz a última marca. Um item pode ser
-  ligado a um hábito: marcar o item marca o hábito no dia. Cada rotina pode ter dias da semana
-  (menu da rotina, "Dias da semana"): ao virar o dia, o app abre a rotina do dia, e trocar à mão
-  depois disso vale até o dia seguinte.
+- **Rotinas**: como as notas de lista do Google Keep. A aba mostra as rotinas em cartões, com a
+  busca no alto; tocar abre a nota, segurar seleciona e arrastar muda a ordem. Na nota, cada
+  linha se edita no lugar, a alça arrasta para cima e para baixo e, para os lados, muda o recuo
+  (item principal e subitem), e a barra de baixo desfaz e refaz. As marcas zeram sozinhas no dia
+  seguinte, e o item marcado desce para "N itens marcados". Um item pode ser ligado a um hábito:
+  marcar o item marca o hábito no dia. Cada rotina pode ter dias da semana (menu da nota, "Dias
+  da semana"): ao virar o dia, a rotina do dia vai para o Painel e para o alto da lista.
 - **Hábitos**: grade com um hábito por linha e um dia por coluna (feito, não feito, pulado),
   além de hábitos numéricos com meta diária. O anel mostra a pontuação do hábito, e a edição
   mostra as sequências. Um filtro esconde os já resolvidos no dia e os arquivados. Segurar um
@@ -350,6 +352,8 @@ www/js/nucleo/          lógica pura: roda sem navegador, não toca DOM nem arma
   migracao.js           atualização de dados de versões anteriores
   rotina-texto.js       conversão entre o texto do editor e os itens da rotina
   rotina-ordem.js       ordem de exibição dos itens (marcados no fim) e o desfazer
+  nota-lista.js         a rotina como nota do Keep: recuo, prévia do cartão e busca
+  historico.js          desfazer e refazer da nota aberta
   ligacao.js            item de rotina ligado a hábito
   prazos.js             ordenação e agrupamento das tarefas por prazo
   repeticao.js          tarefas que se repetem: próxima data
