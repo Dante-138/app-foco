@@ -243,3 +243,35 @@ test('calendário: no navegador, sem o plugin, tarefas, rotina e hábitos aparec
   assert.equal(await lerSalvo(pagina, CHAVE_REDE), null);
   assert.deepEqual(erros, []);
 });
+
+test('calendário: o "Desfazer" de uma tarefa concluída ali fica na folha e volta para a página ao fechar', async (t) => {
+  const { pagina, erros } = await abrir(t, {
+    salvo,
+    preparar: (contexto) => contexto.clock.install({ time: AGORA }),
+  });
+  await pagina.getByRole('button', { name: /16 de novembro/i }).click();
+  const folha = pagina.getByRole('dialog');
+  await pagina.getByRole('button', { name: /^18 de novembro/ }).click();
+  const concluir = pagina.getByRole('checkbox', { name: 'Concluir: Comprar presente' });
+  const feita = async () =>
+    JSON.parse(await lerSalvo(pagina, CHAVE)).tarefas.find((x) => x.id === 't2').feita;
+
+  // Com a folha modal aberta, o resto da página fica inerte: o aviso tem de estar dentro dela.
+  await concluir.click();
+  assert.equal(await feita(), true);
+  await botao(folha, 'Desfazer').click();
+  await visivel(concluir);
+  assert.equal(await feita(), false);
+
+  // Fechar a folha com o aviso na tela: ele volta para a página e o "Desfazer" segue valendo.
+  await concluir.click();
+  await visivel(botao(folha, 'Desfazer'));
+  await pagina.keyboard.press('Escape');
+  await pagina.waitForFunction(() => !document.querySelector('dialog'));
+  await botao(pagina, 'Desfazer').click();
+  await pagina.waitForFunction(
+    (chave) => JSON.parse(localStorage.getItem(chave)).tarefas.find((x) => x.id === 't2').feita === false,
+    CHAVE,
+  );
+  assert.deepEqual(erros, []);
+});
