@@ -14,6 +14,7 @@ import { abrirAjustes } from './ajustes.js';
 import { agendarSincronia, ligarNotificacoes } from './lembretes.js';
 import { atualizarAgendaEClima } from './agenda.js';
 import { registrarOffline } from './offline.js';
+import { atualizar } from './atualizador.js';
 
 // Cada aba expõe: id, titulo, rotuloAdicionar, render(raiz), aoAdicionar() e, se quiser,
 // flutuante(): devolve { icone, rotulo, acao } para o botão flutuante menor, ou null; e
@@ -230,3 +231,7 @@ aplicarTema(); // tema-inicial.js já definiu o tema; aqui acerta a cor da barra
 
 if (problemaDeCarga === PROBLEMA.VERSAO_MAIS_NOVA) bloquear();
 else iniciar();
+
+// No APK, depois de abrir: confirma que este código subiu e procura versão nova. Também com o app
+// bloqueado, porque é por aqui que chega a versão que entende os dados gravados.
+atualizar();

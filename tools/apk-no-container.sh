@@ -28,8 +28,16 @@ if [ ! -f "$ASSINATURA" ]; then
 fi
 
 # Copia só o que o Gradle usa e compila no disco do container: compilar direto
-# na pasta montada do Windows é muito mais lento.
+# na pasta montada do Windows é muito mais lento. Os plugins nativos são os que o
+# "cap sync" ligou em android/capacitor.settings.gradle, cada um pela pasta do pacote
+# em node_modules: um plugin novo (de qualquer escopo) entra sem mexer aqui.
 echo "== Copiando o projeto para o container"
+mapfile -t PLUGINS < <(sed -n "s#.*new File('\.\./\(node_modules/\(@[^/]*/\)\{0,1\}[^/']*\).*#\1#p" \
+  /fonte/android/capacitor.settings.gradle | sort -u)
+if [ "${#PLUGINS[@]}" -eq 0 ]; then
+  echo "Nenhum plugin em android/capacitor.settings.gradle. Rode \"npx cap sync android\"." >&2
+  exit 1
+fi
 mkdir -p /obra
 tar -C /fonte \
   --exclude='android/.gradle' \
@@ -37,7 +45,7 @@ tar -C /fonte \
   --exclude='android/app/build' \
   --exclude='android/capacitor-cordova-android-plugins/build' \
   --exclude='android/local.properties' \
-  -cf - android node_modules/@capacitor capacitor.config.json \
+  -cf - android "${PLUGINS[@]}" capacitor.config.json \
   | tar -C /obra -xf -
 
 cd /obra/android
