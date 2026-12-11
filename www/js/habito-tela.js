@@ -26,6 +26,7 @@ import {
   primeiroDia,
   quadradoDoDia,
   rotuloDaFrequencia,
+  rotuloDoMesNaFrequencia,
   rotuloDoPeriodo,
   semanasDesde,
   semanasDoCalendario,
@@ -168,7 +169,8 @@ function rotulosDoEixo(colunas, periodo) {
     .filter(Boolean);
 }
 
-// Área que rola para o lado, começando no fim (o mais recente). A posição sobrevive ao redesenho.
+// Área que rola para o lado, começando no fim (o mais recente). A posição sobrevive ao redesenho; nos
+// gráficos a chave leva o período, então trocar o período volta para o mais recente, como no Loop.
 const rolaX = (chave, ...filhos) => h('div', { class: 'rola-x', 'data-chave': chave }, ...filhos);
 
 function linhasDeGrade(largura, alturaUtil, quantas) {
@@ -207,7 +209,7 @@ function estabilidade(habito, registro, dia, redesenhar) {
   return secaoComSeletor(
     'Estabilidade',
     botao,
-    h('div', { class: 'grafico-caixa' }, rolaX('estabilidade', grafico), escala),
+    h('div', { class: 'grafico-caixa' }, rolaX(`estabilidade:${periodo}`, grafico), escala),
   );
 }
 
@@ -240,7 +242,7 @@ function barras(habito, registro, dia, redesenhar) {
   return secaoComSeletor(
     'Histórico',
     botao,
-    h('div', { class: 'grafico-caixa' }, rolaX('historico', grafico)),
+    h('div', { class: 'grafico-caixa' }, rolaX(`historico:${periodo}`, grafico)),
   );
 }
 
@@ -359,7 +361,7 @@ function frequenciaDe(habito, registro, dia) {
     { class: 'frequencia', style: { '--colunas': String(meses.length) } },
     meses.map((mes) => {
       const valores = porMes[mes] ?? [0, 0, 0, 0, 0, 0, 0];
-      const [ano, numeroDoMes] = mes.split('-').map(Number);
+      const [nomeDoMes, ano] = rotuloDoMesNaFrequencia(mes);
       return h(
         'div',
         { class: 'frequencia-coluna' },
@@ -376,12 +378,7 @@ function frequenciaDe(habito, registro, dia) {
               : null,
           );
         }),
-        h(
-          'span',
-          { class: 'frequencia-mes' },
-          MESES_CURTOS[numeroDoMes - 1],
-          numeroDoMes === 1 ? h('small', {}, String(ano)) : null,
-        ),
+        h('span', { class: 'frequencia-mes' }, nomeDoMes, ano ? h('small', {}, ano) : null),
       );
     }),
   );
@@ -456,7 +453,7 @@ export function abrirTelaDoHabito(habito, acoes) {
           [
             {
               rotulo: habito.arquivado ? 'Desarquivar' : 'Arquivar',
-              acao: () => acoes.arquivar(habito, desenhar),
+              acao: () => acoes.arquivar(habito, fechar),
             },
             { rotulo: 'Excluir', acao: () => acoes.excluir(habito, fechar) },
           ],

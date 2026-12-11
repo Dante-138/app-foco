@@ -131,6 +131,13 @@ export function escalaDaFrequencia(habito, valor, { mes, posicao, maior }) {
   return limite > 0 ? Math.min(1, Math.max(0, valor) / limite) : 0;
 }
 
+// Rótulo de um mês 'AAAA-MM' embaixo da grade de frequência: [mês abreviado, ano]. Como no Loop, o
+// ano aparece só embaixo de fevereiro; nos outros meses fica vazio.
+export function rotuloDoMesNaFrequencia(mes) {
+  const [ano, numero] = mes.split('-').map(Number);
+  return [MESES_CURTOS[numero - 1], numero === 2 ? String(ano) : ''];
+}
+
 // Colunas do calendário: "semanas" semanas de segunda a domingo, a última com "hoje".
 // Cada coluna: { dias: [7 dias], rotulo }. O rótulo, como no Loop, é o mês abreviado na primeira
 // semana de cada mês e, na semana seguinte à do rótulo do mês, o ano, quando ele muda.

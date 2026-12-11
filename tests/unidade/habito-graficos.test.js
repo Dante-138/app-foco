@@ -16,6 +16,7 @@ import {
   primeiroDia,
   quadradoDoDia,
   rotuloDaFrequencia,
+  rotuloDoMesNaFrequencia,
   rotuloDoPeriodo,
   semanasDesde,
   semanasDoCalendario,
@@ -200,6 +201,12 @@ test('rotuloDaFrequencia: todo dia ou os dias de segunda a domingo', () => {
   assert.equal(rotuloDaFrequencia([0, 1, 2, 3, 4, 5, 6]), 'Todo dia');
   assert.equal(rotuloDaFrequencia([0, 1, 3, 5]), 'seg., qua., sex. e dom.');
   assert.equal(rotuloDaFrequencia([6]), 'sáb.');
+});
+
+test('rotuloDoMesNaFrequencia: o mês abreviado e, como no Loop, o ano só embaixo de fevereiro', () => {
+  assert.deepEqual(rotuloDoMesNaFrequencia('2026-02'), ['fev.', '2026']);
+  assert.deepEqual(rotuloDoMesNaFrequencia('2027-01'), ['jan.', '']);
+  assert.deepEqual(rotuloDoMesNaFrequencia('2026-12'), ['dez.', '']);
 });
 
 test('porcentagem: arredonda e, com sinal, usa o sinal de menos', () => {
