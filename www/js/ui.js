@@ -619,16 +619,14 @@ export function aoSegurar(elemento, acao) {
 //   alvos     (linha) => seletor das linhas que podem ficar logo abaixo dela (a seção só passa
 //             para antes de outra seção); sem ele, qualquer linha.
 //   fim       () => elemento antes do qual a linha fica quando vai para o fim da lista.
-//   deLado    a linha também segue o dedo para os lados (o recuo da nota do Keep), e aoSoltar
-//             recebe um terceiro valor, o quanto o dedo andou para o lado (px, positivo para a
-//             direita). Com ele, aoSoltar é chamado também quando a ordem não mudou, se o dedo
-//             andou para o lado pelo menos LADO_MINIMO.
+//   lados     a linha acompanha o dedo também para os lados (até LADO_MAXIMO px), e aoSoltar é
+//             chamado mesmo sem mudar a ordem, com um terceiro argumento { dx, mudou }: quanto o
+//             dedo andou para o lado e se a ordem mudou (na aba Tarefas, vira subtarefa).
+const LADO_MAXIMO = 48;
 const FOLGA_DO_DEDO = 10; // px que o dedo pode tremer enquanto segura
 const BORDA_QUE_ROLA = 56; // px perto da borda da área rolável em que a lista rola sozinha
 const ASSENTAR_MS = 160; // a linha solta desliza do dedo para o lugar dela
 const ABRIR_LUGAR_MS = 180; // as outras linhas deslizam para abrir o lugar
-const LADO_MINIMO = 24; // px para o lado que contam como mudar o recuo
-const LADO_MAXIMO = 64; // px que a linha anda para o lado na tela, seguindo o dedo
 let fimDoUltimoArraste = -Infinity;
 let emArraste = false; // do levantar até a linha assentar
 
@@ -674,7 +672,7 @@ function deslizarLinhas(linhas, mudar) {
 
 export function reordenavel(
   elemento,
-  { linhas, pega, aoSoltar, imediato = false, chave = 'id', junto, alvos, fim, deLado = false },
+  { linhas, pega, aoSoltar, imediato = false, chave = 'id', junto, alvos, fim, lados = false },
 ) {
   let espera = null;
   let inicio = null;
@@ -708,8 +706,7 @@ export function reordenavel(
     const ponteiro = inicio.ponteiro; // só o dedo que levantou a linha move e solta; outro dedo não
     let dedoY = inicio.y;
     const dedoX0 = inicio.x;
-    let dedoX = inicio.x;
-    const lado = () => (deLado ? dedoX - dedoX0 : 0);
+    let dedoX = dedoX0;
     let deslocamento = 0; // translateY da linha levantada
     const pegaY = inicio.y - linha.getBoundingClientRect().top; // onde o dedo pegou a linha
     let quadro = null;
@@ -720,8 +717,11 @@ export function reordenavel(
     const seguirDedo = () => {
       const naLista = linha.getBoundingClientRect().top - deslocamento;
       deslocamento = dedoY - pegaY - naLista;
-      const x = Math.max(-LADO_MAXIMO, Math.min(LADO_MAXIMO, lado()));
-      linha.style.transform = `translate(${x}px, ${deslocamento}px)`;
+      linha.style.transform = `translateY(${deslocamento}px)`;
+      if (lados) {
+        const lado = Math.min(Math.max(dedoX - dedoX0, -LADO_MAXIMO), LADO_MAXIMO);
+        linha.style.translate = `${lado}px 0`;
+      }
     };
 
     // O lugar é antes da primeira linha (entre os alvos) cujo meio está abaixo do dedo; sem
@@ -775,8 +775,8 @@ export function reordenavel(
         fimDoUltimoArraste = performance.now();
       };
       const solta = deslocamento;
-      const soltaX = Math.max(-LADO_MAXIMO, Math.min(LADO_MAXIMO, lado()));
       linha.style.transform = '';
+      linha.style.translate = '';
       // O sistema tomou o gesto (pointercancel): a linha volta para onde estava e nada grava.
       if (e.type === 'pointercancel') {
         lugar.pai.insertBefore(linha, lugar.proxima);
@@ -786,21 +786,20 @@ export function reordenavel(
       const depois = ids();
       const id = linha.dataset[chave];
       const mudou = depois.join('\n') !== antes;
-      const paraOLado = Math.abs(lado()) >= LADO_MINIMO ? lado() : 0;
       // Sem mudança à vista, a linha volta já ao lugar exato de antes, antes de assentar: entre as
       // escondidas (o bloco da seção) ela pode ter parado do outro lado delas, e nada redesenha a
       // tela. As escondidas não ocupam espaço, então o deslocamento da soltura continua valendo.
       if (!mudou) lugar.pai.insertBefore(linha, lugar.proxima);
       const gravar = () => {
         concluir();
-        if (mudou || paraOLado) aoSoltar(depois, id, paraOLado);
+        if (mudou || lados) aoSoltar(depois, id, { dx: dedoX - dedoX0, mudou });
       };
-      if (semMovimento() || (Math.abs(solta) < 1 && Math.abs(soltaX) < 1)) {
+      if (semMovimento() || Math.abs(solta) < 1) {
         gravar();
         return;
       }
       // A linha desliza do dedo para o lugar; a gravação (que redesenha a tela) vem depois.
-      linha.animate([{ transform: `translate(${soltaX}px, ${solta}px)` }, { transform: 'none' }], {
+      linha.animate([{ transform: `translateY(${solta}px)` }, { transform: 'none' }], {
         duration: ASSENTAR_MS,
         easing: CURVA_DO_ARRASTE,
       });

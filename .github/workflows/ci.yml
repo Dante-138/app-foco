@@ -109,6 +109,12 @@ jobs:
         if: github.event_name == 'pull_request'
         run: node tools/dados-de-demonstracao.mjs
 
+      # Sem momento nem parte nativa: o app de PR roda o código do PR e nunca troca para o pacote
+      # da main publicado no GitHub Pages (tools/carimbar-build.mjs).
+      - name: Carimbar o APK de PR sem atualização pela internet
+        if: github.event_name == 'pull_request'
+        run: node tools/carimbar-build.mjs --sem-atualizacao
+
       - name: Compilar o APK de PR
         if: github.event_name == 'pull_request'
         working-directory: android

@@ -562,6 +562,8 @@ function avisarSePerdeu(rotina, antes, id) {
   });
 }
 
+const LADO_MINIMO = 24; // px para o lado que contam como mudar o recuo
+
 // O arraste mora no #conteudo, que é o mesmo em todas as abas: liga uma vez só. Só a alça
 // arrasta, já no primeiro toque: no resto da linha o dedo rola a lista e edita o texto.
 let arrasteLigado = false;
@@ -573,11 +575,15 @@ function ligarArraste() {
     pega: '.alca',
     chave: 'linha',
     imediato: true,
-    deLado: true,
+    lados: true,
     junto: (linha) => (linha.classList.contains('secao') ? subitensDe(linha) : []),
     alvos: (linha) => (linha.classList.contains('secao') ? '.nota-linha.secao' : null),
     fim: () => document.querySelector('.nota-pendentes > .nota-adicionar'),
-    aoSoltar,
+    // Para o lado só conta a partir de LADO_MINIMO px: menos que isso é o dedo tremendo.
+    aoSoltar: (depois, id, { dx, mudou }) => {
+      const lado = Math.abs(dx) >= LADO_MINIMO ? dx : 0;
+      if (mudou || lado) aoSoltar(depois, id, lado);
+    },
   });
 }
 

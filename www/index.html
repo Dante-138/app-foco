@@ -3,13 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <!--
-      Política de segurança: só scripts, estilos e fontes do próprio app, nenhuma conexão
-      de rede e nenhuma atribuição de HTML em texto (Trusted Types). A única política de
+      Política de segurança: só scripts, estilos e fontes do próprio app, nenhuma atribuição de
+      HTML em texto (Trusted Types) e uma única conexão de rede: o anúncio de versão nova no
+      GitHub Pages, que o APK lê para se atualizar (js/atualizador.js). A única política de
       Trusted Types, foco-sw, só aceita o service worker do app (js/offline.js).
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types foco-sw"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src https://dante-138.github.io; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types foco-sw"
     />
     <!-- interactive-widget=resizes-content: o teclado encolhe a página, e as folhas de edição sobem junto -->
     <meta
@@ -24,6 +25,7 @@
     <!-- Síncrono e antes do CSS: define o tema antes do primeiro desenho -->
     <script src="js/tema-inicial.js"></script>
     <link rel="stylesheet" href="css/app.css" />
+    <link rel="stylesheet" href="css/tarefas.css" />
     <link rel="stylesheet" href="css/rotinas.css" />
   </head>
   <body>

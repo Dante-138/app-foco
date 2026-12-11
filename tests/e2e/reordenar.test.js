@@ -112,8 +112,7 @@ test('tarefas: segurar e arrastar muda a ordem e liga a Minha ordem, com Desfaze
   assert.deepEqual(await titulos(), ['Comprar caderno', 'Prova', 'Ler o livro', 'Trabalho']);
 
   // A opção aparece marcada no menu de ordem.
-  await botao(pagina, 'Opções da lista').click();
-  await botao(pagina, 'Ordenar por: Minha ordem').click();
+  await botao(pagina, 'Mudar ordem de classificação').click();
   assert.equal(await botao(pagina, 'Minha ordem').getAttribute('aria-current'), 'true');
   assert.deepEqual(erros, []);
 });
