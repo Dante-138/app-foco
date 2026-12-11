@@ -1,7 +1,7 @@
 // Testes por propriedade do calendário do mês (ver propriedades.test.js para a ideia geral).
 // A grade tem de cobrir o mês inteiro em semanas de domingo a sábado, para qualquer mês; e o
-// que cada dia tem sai de dados quaisquer no formato do app sem exceção, em ordem de horário e
-// com a fração dos hábitos entre 0 e 1.
+// que cada dia tem sai de dados quaisquer no formato do app sem exceção, em ordem de horário,
+// com a rotina daquele dia da semana e a fração igual à parte dos hábitos listados que foi feita.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,6 +18,12 @@ const mes = fc
 // Dias em volta de novembro de 2026, para os dados caírem perto do dia pedido.
 const BASE = '2026-11-01';
 const dia = fc.integer({ min: 0, max: 60 }).map((n) => somaDias(BASE, n));
+// Metade das vezes, numa semana só: assim o dia pedido costuma ter registro de hábito (com os
+// 61 dias acima, quase nunca tinha, e a fração saía sempre 0).
+const diaPerto = fc.oneof(
+  fc.integer({ min: 14, max: 20 }).map((n) => somaDias(BASE, n)),
+  dia,
+);
 const hora = fc.option(
   fc
     .tuple(fc.integer({ min: 0, max: 23 }), fc.integer({ min: 0, max: 59 }))
@@ -52,7 +58,7 @@ const dados = fc.record({
   ),
   registros: fc.dictionary(
     fc.constantFrom('h1', 'h2', 'h3', 'h4'),
-    fc.dictionary(dia, fc.oneof(fc.constantFrom('feito', 'pulado'), fc.integer({ min: 0, max: 6 }))),
+    fc.dictionary(diaPerto, fc.oneof(fc.constantFrom('feito', 'pulado'), fc.integer({ min: 0, max: 6 }))),
   ),
   pausas: fc.array(
     fc.tuple(dia, dia).map(([a, b]) => ({ id: 'p', nome: 'Pausa', de: a <= b ? a : b, ate: a <= b ? b : a })),
@@ -96,9 +102,9 @@ test('propriedade: somar meses em dois passos dá o mesmo que somar de uma vez',
 
 const chave = (item) => [item.hora ?? '', item.tipo === 'evento' ? 0 : 1];
 
-test('propriedade: o dia sai de qualquer dado do app, em ordem de horário e com a fração entre 0 e 1', () => {
+test('propriedade: o dia sai de qualquer dado do app, em ordem de horário, com a rotina e a fração do dia', () => {
   fc.assert(
-    fc.property(dados, dia, dia, (d, pedido, hoje) => {
+    fc.property(dados, diaPerto, diaPerto, (d, pedido, hoje) => {
       const resultado = doDia(d, pedido, hoje);
       // Em ordem: hora (sem hora primeiro) e, na mesma hora, o evento antes da tarefa.
       resultado.agenda.slice(1).forEach((item, i) => {
@@ -111,11 +117,19 @@ test('propriedade: o dia sai de qualquer dado do app, em ordem de horário e com
       const calendarios = new Set(d.calendarios.map((c) => c.id));
       const eventos = d.eventos.filter((e) => e.dia === pedido && calendarios.has(e.calendarioId)).length;
       assert.equal(resultado.agenda.filter((item) => item.tipo === 'evento').length, eventos);
-      // Arquivado nunca conta; a fração só existe até hoje e com algum hábito.
+      // A rotina é a primeira da faixa que abre nesse dia da semana.
+      const rotina = d.rotinas.find((r) => r.diasDaSemana.includes(deIso(pedido).getDay()));
+      assert.deepEqual(resultado.rotina, rotina ? { id: rotina.id, nome: rotina.nome } : null);
+      // Arquivado nunca conta; a fração só existe até hoje e com algum hábito, e é a parte dos
+      // hábitos listados no dia que foi feita.
       const arquivados = new Set(d.habitos.filter((h) => h.arquivado).map((h) => h.id));
       assert.ok(resultado.habitos.every((h) => !arquivados.has(h.id)));
       if (pedido > hoje || !resultado.habitos.length) assert.equal(resultado.fracao, null);
-      else assert.ok(resultado.fracao >= 0 && resultado.fracao <= 1);
+      else {
+        const feitos = resultado.habitos.filter((h) => h.feito).length;
+        assert.equal(resultado.fracao, feitos / resultado.habitos.length);
+        assert.ok(resultado.fracao >= 0 && resultado.fracao <= 1);
+      }
     }),
     OPCOES,
   );

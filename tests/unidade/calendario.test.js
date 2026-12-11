@@ -8,6 +8,7 @@ import {
   mesDe,
   somaMeses,
 } from '../../www/js/nucleo/calendario.js';
+import { corValida } from '../../www/js/nucleo/paleta.js';
 import { MAXIMO_DE_CALENDARIOS } from '../../www/js/nucleo/rede.js';
 
 const HOJE = '2026-11-16'; // segunda-feira
@@ -81,6 +82,8 @@ test('grade: semanas de domingo a sábado, com os dias dos meses vizinhos nas po
 test('eventos: só do dia, com o nome e a cor do calendário pela posição dele na lista', () => {
   assert.equal(CORES_DOS_CALENDARIOS.length, MAXIMO_DE_CALENDARIOS);
   assert.equal(new Set(CORES_DOS_CALENDARIOS).size, CORES_DOS_CALENDARIOS.length);
+  // Cada cor é uma chave da paleta dos hábitos: a tela usa a variável --cor-<chave> do CSS.
+  assert.ok(CORES_DOS_CALENDARIOS.every(corValida));
   const calendarios = ['a', 'b', 'c', 'd', 'e', 'f'].map(calendario);
   const eventos = [
     { calendarioId: 'b', titulo: 'Do segundo', dia: HOJE, hora: '09:00' },
