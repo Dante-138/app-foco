@@ -1,0 +1,530 @@
+/* Aba Rotinas como o Google Keep: a lista de notas em cartões (busca no alto, "Fixadas", prévia
+   com caixas e recuo) e a nota de lista aberta em tela cheia (js/rotinas.js e js/rotina-nota.js).
+   As cores vêm das variáveis do app.css: o tema escuro e o claro valem aqui também. A exceção é o
+   + da lista de notas, no azul do Keep no tema escuro. */
+
+:root {
+  --nota-fab-fundo: #244ea3;
+  --nota-fab-texto: #d6e3ff;
+}
+
+:root[data-tema='claro'] {
+  --nota-fab-fundo: var(--fab-fundo);
+  --nota-fab-texto: var(--fab-texto);
+}
+
+/* ------------------------------------------------------------ lista de notas */
+
+/* Alto da lista: a barra de busca arredondada do Keep ou, com cartões selecionados, a barra de
+   ação da seleção. As duas têm a mesma altura: trocar uma pela outra não mexe nos cartões. */
+.notas-topo {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 56px;
+  margin: 4px 12px 4px;
+  padding: 0 4px 0 20px;
+  border-radius: 28px;
+  background: var(--toque);
+  box-shadow: 0 -4px 0 var(--fundo); /* cobre o que rola por trás, acima da barra */
+}
+
+/* A busca do Keep: a pílula e, à direita dela, os Ajustes (onde o Keep põe a conta). */
+.busca-notas {
+  padding: 0;
+  border-radius: 0;
+  background: var(--fundo);
+}
+
+.busca-pilula {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: 56px;
+  padding: 0 4px 0 20px;
+  border-radius: 28px;
+  background: var(--toque);
+}
+
+.busca-ajustes {
+  display: none;
+  width: 48px;
+  height: 48px;
+  color: var(--texto-2);
+}
+
+/* Na lista de notas a busca é o topo, como no Keep: o topo do app (título e engrenagem) some, e o
+   + vira o quadrado grande do Keep. Sem :has() (WebView antiga), fica o topo do app, com a
+   engrenagem dele, e a da busca não aparece. */
+@supports selector(:has(*)) {
+  body:has(.notas-topo) .topo {
+    display: none;
+  }
+
+  .busca-ajustes {
+    display: grid;
+  }
+
+  body:has(.notas-topo) .notas-topo {
+    top: var(--topo-seguro);
+    margin-top: calc(var(--topo-seguro) + 8px);
+  }
+
+  /* Cobre a faixa da barra de status acima da busca: o que rola não aparece por trás dela. */
+  .notas-topo::before {
+    content: '';
+    position: absolute;
+    left: -12px;
+    right: -12px;
+    bottom: 100%;
+    height: calc(var(--topo-seguro) + 8px);
+    background: var(--fundo);
+    pointer-events: none;
+  }
+
+  body:has(.notas-topo) #fab {
+    width: 80px;
+    height: 80px;
+    border-radius: 24px;
+    background: var(--nota-fab-fundo);
+    color: var(--nota-fab-texto);
+  }
+
+  body:has(.notas-topo) #conteudo {
+    padding-bottom: 112px; /* o último cartão rola para cima do + */
+  }
+}
+
+.busca-campo {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--texto);
+  font: inherit;
+  outline: none;
+  appearance: none;
+}
+
+.busca-campo::placeholder {
+  color: var(--texto-2);
+}
+
+.busca-campo::-webkit-search-cancel-button {
+  display: none; /* o × da barra é o botão "Limpar a pesquisa" */
+}
+
+.selecao-notas {
+  padding-left: 4px;
+  background: var(--acento-fundo);
+  color: var(--sobre-acento);
+}
+
+.selecao-notas .botao-icone {
+  width: 48px;
+  height: 48px;
+  color: inherit;
+}
+
+.selecao-conta {
+  padding-left: 4px;
+  font-size: 20px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.notas-grupo {
+  margin: 16px 24px 8px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--texto-2);
+}
+
+.notas {
+  display: grid;
+  gap: 8px;
+  padding: 0 8px;
+}
+
+/* Cartão: largura total, como o Keep em uma coluna. */
+.nota-toque {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--linha);
+  border-radius: 12px;
+  background: var(--sup-1);
+  text-align: left;
+  /* Segurar seleciona e arrasta: não seleciona texto nem chama o menu do sistema. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform var(--aperto-solta) var(--mola-solta);
+}
+
+.nota-toque:active {
+  transform: scale(0.98);
+  transition-duration: var(--aperto-entra);
+  transition-timing-function: ease-out;
+}
+
+.nota-cartao.selecionada .nota-toque {
+  border-color: var(--texto);
+  box-shadow: inset 0 0 0 1px var(--texto);
+}
+
+.nota-cartao-titulo {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.nota-previa {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.previa-linha {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+/* O subitem recua, como no Keep. */
+.previa-linha[data-nivel='1'] {
+  padding-left: 18px;
+}
+
+.previa-caixa {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  margin-top: 4px;
+  border: 1.5px solid var(--texto-2);
+  border-radius: 2px;
+  color: var(--texto-2);
+}
+
+.previa-texto {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.previa-linha.feita .previa-texto {
+  color: var(--texto-2);
+  text-decoration: line-through;
+}
+
+.nota-previa-mais {
+  padding-left: 18px;
+  line-height: 20px;
+  color: var(--texto-2);
+}
+
+.nota-cartao-marcados {
+  margin-top: 10px;
+  padding-left: 4px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--texto-2);
+}
+
+/* O marcador "Rotinas" embaixo do cartão. */
+.nota-marcador {
+  margin-top: 12px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--toque);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.notas-nada {
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--texto-2);
+}
+
+/* O cartão levantado fica por cima dos outros e segue o dedo (o translate vem do ui.js). */
+.notas > li.arrastando {
+  position: relative;
+  z-index: 3;
+}
+
+.notas > li.arrastando .nota-toque {
+  background: var(--sup-2);
+  box-shadow: 0 6px 18px var(--sombra);
+  transform: none;
+}
+
+/* -------------------------------------------------------------- nota aberta */
+
+/* Tela cheia, como a nota do Keep: some o topo do app, a barra de abas e o botão +. */
+body.nota-aberta :is(.topo, .abas, #fab, #fab-secundario) {
+  display: none !important;
+}
+
+body.nota-aberta #conteudo {
+  padding-bottom: 0;
+}
+
+.nota-tela {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  background: var(--fundo);
+}
+
+.nota-topo {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(var(--topo-seguro) + 6px) 12px 6px 4px;
+  background: var(--fundo);
+}
+
+.nota-topo .botao-icone {
+  width: 48px;
+  height: 48px;
+  color: var(--texto);
+}
+
+/* Botões de tom do Keep: quadrado arredondado com fundo, no alto e na barra de baixo. */
+.nota-botao {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  background: var(--toque);
+  color: var(--texto);
+  transition: transform var(--aperto-solta) var(--mola-solta);
+}
+
+.nota-botao:active {
+  transform: scale(0.92);
+  transition-duration: var(--aperto-entra);
+}
+
+.nota-cabeca {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 4px 4px 8px 20px;
+}
+
+.nota-cabeca .botao-icone {
+  width: 48px;
+  height: 48px;
+}
+
+/* Os campos crescem com o texto (field-sizing; onde não há, o código ajusta a altura). */
+.nota-titulo,
+.nota-texto {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--texto);
+  font: inherit;
+  resize: none;
+  outline: none;
+  overflow: hidden;
+  field-sizing: content;
+}
+
+.nota-titulo {
+  padding: 10px 0;
+  font-size: 22px;
+  line-height: 28px;
+}
+
+.nota-titulo::placeholder {
+  color: var(--texto-2);
+}
+
+/* Linha da nota: alça, caixa, texto e, com o cursor nela, o ×. Cada peça tocável tem 48 px. O
+   subitem anda 38 px para a direita, o recuo do Keep. */
+.nota-linha {
+  display: flex;
+  align-items: flex-start;
+  min-height: 48px;
+}
+
+.nota-linha[data-nivel='1'] {
+  padding-left: 38px;
+}
+
+.nota-linha .alca {
+  width: 48px;
+  height: 48px;
+  margin-left: 0;
+  color: var(--texto-2);
+}
+
+.nota-linha .alca.vazia {
+  cursor: default;
+}
+
+.nota-caixa {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+}
+
+.nota-caixa .caixa {
+  width: 20px;
+  height: 20px;
+  border-radius: 3px;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+
+.nota-caixa.feito .caixa {
+  color: var(--texto-2);
+}
+
+.nota-texto {
+  padding: 13px 4px 13px 6px;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.nota-linha.marcada .nota-texto {
+  color: var(--texto-3);
+  text-decoration: line-through;
+}
+
+.nota-linha .elo {
+  align-self: center;
+  padding-left: 4px;
+}
+
+.nota-apagar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  color: var(--texto-2);
+  visibility: hidden;
+}
+
+.nota-linha:focus-within .nota-apagar {
+  visibility: visible;
+}
+
+.nota-adicionar-botao {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+  min-height: 48px;
+  padding-left: 62px; /* o + na coluna das caixas */
+  color: var(--texto-2);
+}
+
+/* A linha levantada fica por cima das outras e segue o dedo, também para os lados (recuo). */
+.nota-pendentes > li.arrastando {
+  position: relative;
+  z-index: 3;
+  border-radius: 8px;
+  background: var(--sup-2);
+  box-shadow: 0 6px 18px var(--sombra);
+}
+
+/* Área "N itens marcados": recolhível, com os itens riscados e esmaecidos. */
+.nota-marcados {
+  margin-top: 4px;
+  border-top: 1px solid var(--linha);
+}
+
+.nota-marcados-topo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px 0 62px; /* a seta na coluna das caixas */
+  font-size: 15px;
+  color: var(--texto-2);
+}
+
+.nota-marcados-topo.pulsa {
+  animation: contador-pulso 0.45s ease-out;
+}
+
+/* Marcar: a caixa preenche com um pulo e o visto se desenha; a linha sai e chega na outra área. */
+.nota-caixa.marcando .caixa {
+  animation: marca-concluiu 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+
+.nota-caixa.marcando.feito .caixa path {
+  stroke-dasharray: 21;
+  animation: desenhar-visto 0.28s ease-out 0.04s both;
+}
+
+.nota-linha.chegou {
+  animation: chegar 0.3s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nota-caixa.marcando .caixa,
+  .nota-caixa.marcando.feito .caixa path,
+  .nota-linha.chegou,
+  .nota-marcados-topo.pulsa {
+    animation: none;
+  }
+}
+
+/* Barra de baixo do Keep: adicionar à esquerda, desfazer e refazer no meio, ⋮ à direita. */
+.nota-barra {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding: 8px 12px calc(8px + var(--base-segura));
+  background: var(--fundo);
+}
+
+.nota-barra-meio {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.nota-barra-meio .botao-icone {
+  width: 48px;
+  height: 48px;
+  color: var(--texto);
+}
