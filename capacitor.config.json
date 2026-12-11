@@ -7,6 +7,14 @@
     "LocalNotifications": {
       "smallIcon": "ic_stat_foco",
       "iconColor": "#8AB4F8"
+    },
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "statsUrl": "",
+      "appReadyTimeout": 10000,
+      "autoDeleteFailed": true,
+      "autoDeletePrevious": true,
+      "resetWhenUpdate": true
     }
   }
 }
