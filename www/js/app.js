@@ -17,8 +17,9 @@ import { atualizar } from './atualizador.js';
 import { iniciarSincronia, sincroDisponivel } from './sincronia-drive.js';
 
 // Cada aba expõe: id, titulo, rotuloAdicionar, render(raiz), aoAdicionar() e, se quiser,
-// flutuante(): devolve { icone, rotulo, acao } para o botão flutuante menor, ou null; e
-// aoSair(): o que fazer quando a pessoa deixa a aba.
+// flutuante(): devolve { icone, rotulo, acao } para o botão flutuante menor, ou null;
+// aoSair(): o que fazer quando a pessoa deixa a aba; acoesDoTopo(): os botões da barra do topo
+// no lugar do botão de Ajustes (a aba Hábitos, como o Loop); e semBotaoAdicionar: sem o +.
 // Ordem da barra de abas e do deslize. O app abre na última aba usada; na primeira vez, em
 // Rotinas (a aba padrão do estado inicial, em nucleo/estado.js), esteja ela onde estiver na barra.
 const ABAS = [painel, habitos, rotinas, tarefas];
@@ -30,6 +31,7 @@ const fabSecundario = document.getElementById('fab-secundario');
 let acaoSecundaria = null;
 const nav = document.getElementById('abas');
 const botaoAjustes = document.getElementById('ajustes');
+const acoesDoTopo = document.getElementById('acoes-topo');
 
 const abaAtual = () => ABAS.find((a) => a.id === estado.aba) ?? ABAS[0];
 
@@ -39,7 +41,12 @@ function desenhar({ manterRolagem = false } = {}) {
 
   titulo.textContent = aba.titulo;
   document.title = `${aba.titulo} - Foco`;
+  document.body.dataset.aba = aba.id;
   fab.setAttribute('aria-label', aba.rotuloAdicionar);
+  fab.hidden = aba.semBotaoAdicionar === true;
+  const acoes = aba.acoesDoTopo?.() ?? null;
+  acoesDoTopo.replaceChildren(...(acoes ?? []));
+  botaoAjustes.hidden = acoes !== null;
   aba.render(conteudo);
   conteudo.scrollTop = manterRolagem ? rolagem : 0;
 

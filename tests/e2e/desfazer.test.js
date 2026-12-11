@@ -36,16 +36,16 @@ test('desfazer: concluir e excluir tarefa e excluir hábito voltam como estavam'
   // Excluir um hábito com histórico: Desfazer devolve o hábito e os registros.
   await botao(pagina, 'Hábitos').click();
   await botao(pagina, 'Novo hábito').click();
+  await botao(pagina, 'Sim ou não').click();
   await pagina.getByLabel('Nome').fill('Leitura');
   await botao(pagina, 'Salvar').click();
   await pagina.locator('.cel').last().click();
   const antes = await salvo();
   assert.equal(Object.keys(antes.registros).length, 1);
-  await pagina
-    .getByRole('button', { name: /Leitura/ })
-    .first()
-    .click();
-  await botao(pagina, 'Excluir').click();
+  // Como no Loop: a tela do hábito, o ⋮ da barra dela e Excluir.
+  await botao(pagina, 'Leitura').click();
+  await pagina.getByRole('dialog', { name: 'Leitura' }).getByRole('button', { name: 'Mais opções' }).click();
+  await pagina.getByRole('menuitem', { name: 'Excluir' }).click();
   await pagina.locator('dialog[open]').last().getByRole('button', { name: 'Excluir', exact: true }).click();
   await visivel(pagina.getByText('Hábito excluído'));
   assert.deepEqual((await salvo()).habitos, []);
