@@ -1276,7 +1276,7 @@ test('hábitos: arquivar tira da grade sem apagar; o filtro mostra e dá para de
 
 // ------------------------------------------------------------------- tarefas
 
-test('tarefas: ordenar por data, estrela, título e criação; a escolha vale para todas as listas', async (t) => {
+test('tarefas: ordenar por Minha ordem, data, estrela e título; a escolha vale para todas as listas', async (t) => {
   const tarefa = (id, titulo, extra) => ({
     id,
     listaId: 'l',
@@ -1305,8 +1305,7 @@ test('tarefas: ordenar por data, estrela, título e criação; a escolha vale pa
   const { pagina, erros } = await abrir(t, { salvo });
   const titulos = () => pagina.locator('.tarefa-titulo').allTextContents();
   const ordenarPor = async (rotulo) => {
-    await botao(pagina, 'Opções da lista').click();
-    await pagina.getByRole('button', { name: /^Ordenar por:/ }).click();
+    await botao(pagina, 'Mudar ordem de classificação').click();
     await botao(pagina, rotulo).click();
     await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
   };
@@ -1318,18 +1317,16 @@ test('tarefas: ordenar por data, estrela, título e criação; a escolha vale pa
   await ordenarPor('Título');
   assert.deepEqual(await titulos(), ['abacaxi', 'Maçã', 'Zebra']);
   assert.equal(await pagina.getByRole('heading', { name: 'Sem data' }).count(), 0); // lista única, sem grupos
-  await visivel(pagina.getByText(/5 de jan\. de 2030/)); // sem o grupo, a data vai na linha
+  await visivel(pagina.getByText('5 de jan. de 2030', { exact: true })); // o chip da data, com o ano
 
-  await ordenarPor('Com estrela primeiro');
+  await ordenarPor('Marcadas com estrela recentemente');
   assert.deepEqual(await titulos(), ['abacaxi', 'Maçã', 'Zebra']);
-  await ordenarPor('Mais recentes primeiro');
-  assert.deepEqual(await titulos(), ['Maçã', 'abacaxi', 'Zebra']);
+  await ordenarPor('Minha ordem');
+  assert.deepEqual(await titulos(), ['Zebra', 'abacaxi', 'Maçã']); // a ordem guardada
 
   // A opção escolhida aparece marcada no menu e fica salva.
-  await botao(pagina, 'Opções da lista').click();
-  await visivel(botao(pagina, 'Ordenar por: Mais recentes primeiro'));
-  await botao(pagina, 'Ordenar por: Mais recentes primeiro').click();
-  assert.equal(await botao(pagina, 'Mais recentes primeiro').getAttribute('aria-current'), 'true');
+  await botao(pagina, 'Mudar ordem de classificação').click();
+  assert.equal(await botao(pagina, 'Minha ordem').getAttribute('aria-current'), 'true');
   assert.equal(await botao(pagina, 'Data').getAttribute('aria-current'), null);
   await botao(pagina, 'Data').click();
   await visivel(pagina.getByRole('heading', { name: 'Sem data' }));
@@ -1337,7 +1334,7 @@ test('tarefas: ordenar por data, estrela, título e criação; a escolha vale pa
 
   // A visão "com estrela" tem o mesmo menu de ordem.
   await botao(pagina, 'Com estrela').click();
-  await botao(pagina, 'Ordenar por').click();
+  await botao(pagina, 'Mudar ordem de classificação').click();
   await visivel(botao(pagina, 'Título'));
   assert.deepEqual(erros, []);
 });
@@ -1389,8 +1386,10 @@ test('tarefa com horário: aparece na linha, ordena o dia pelo relógio e vale p
   const criar = async (titulo, { hoje = false, hora } = {}) => {
     await botao(pagina, 'Nova tarefa').click();
     await pagina.getByLabel('Título').fill(titulo);
+    await botao(pagina, 'Definir data/hora').click();
     if (hoje) await botao(pagina, 'Hoje').click();
     if (hora) await pagina.locator('dialog[open] input[type=time]').fill(hora);
+    await botao(pagina, 'Concluído').click();
     await botao(pagina, 'Salvar').click();
     await visivel(pagina.getByText(titulo));
   };
@@ -1407,8 +1406,8 @@ test('tarefa com horário: aparece na linha, ordena o dia pelo relógio e vale p
     'Reunião da tarde',
     'Sem horário',
   ]);
-  await visivel(pagina.getByText('07:15', { exact: true }));
-  await visivel(pagina.getByText('14:30', { exact: true }));
+  await visivel(pagina.getByText('Hoje, 07:15', { exact: true }));
+  await visivel(pagina.getByText('Hoje, 14:30', { exact: true }));
 
   const salvas = JSON.parse(await lerSalvo(pagina, CHAVE)).tarefas;
   assert.deepEqual(
@@ -1420,10 +1419,10 @@ test('tarefa com horário: aparece na linha, ordena o dia pelo relógio e vale p
     ],
   );
 
-  // "Sem data" na edição tira também o horário.
+  // Tirar a data na tarefa aberta tira também o horário.
   await pagina.locator('.tarefa-corpo', { hasText: 'Reunião da tarde' }).click();
-  await botao(pagina, 'Sem data').click();
-  await botao(pagina, 'Salvar').click();
+  await botao(pagina, 'Remover data/hora').click();
+  await botao(pagina, 'Voltar').click();
   await visivel(pagina.getByRole('heading', { name: 'Sem data' }));
   const reuniao = JSON.parse(await lerSalvo(pagina, CHAVE)).tarefas.find(
     (x) => x.titulo === 'Reunião da tarde',
@@ -1440,20 +1439,26 @@ test('tarefa que se repete: ao concluir, a próxima ocorrência aparece na data 
   await botao(pagina, 'Tarefas').click();
   await botao(pagina, 'Nova tarefa').click();
   await pagina.getByLabel('Título').fill('Regar as plantas');
+  await botao(pagina, 'Definir data/hora').click();
   assert.equal(await pagina.getByLabel('A cada').isVisible(), false); // só aparece quando repete
   await pagina.getByLabel('Repetir').selectOption('semana');
   await pagina.getByLabel('A cada').fill('2');
+  await botao(pagina, 'Concluído').click();
   await botao(pagina, 'Salvar').click();
 
-  // Repetição sem data começa hoje, e a linha diz de quanto em quanto tempo.
+  // Repetição sem data começa hoje; o chip da data leva o ícone da repetição.
   await visivel(pagina.getByRole('heading', { name: 'Hoje', exact: true }));
-  await visivel(pagina.getByText('repete a cada 2 semanas'));
+  assert.equal(await pagina.locator('.tarefa-data .icone').count(), 1);
   const [original] = await salvas();
   assert.deepEqual(original.repeticao, { cada: 2, unidade: 'semana' });
 
   await pagina.getByRole('checkbox', { name: 'Concluir: Regar as plantas' }).click();
   await visivel(botao(pagina, 'Concluídas (1)'));
-  await visivel(pagina.getByText('1 pendente', { exact: true }));
+  await pagina.waitForFunction(
+    () => document.querySelectorAll('.tasks li.tarefa:not(.feita)').length === 1,
+    null,
+    ESPERA,
+  );
   assert.equal(await pagina.getByRole('heading', { name: 'Hoje', exact: true }).count(), 0);
 
   const depois = await salvas();
@@ -1466,16 +1471,17 @@ test('tarefa que se repete: ao concluir, a próxima ocorrência aparece na data 
   assert.equal(dias(original.prazo, proxima.prazo), 14);
   assert.notEqual(proxima.id, feita.id);
 
-  // Tirar a data na edição tira também a repetição.
+  // Na tarefa aberta a repetição aparece por extenso; tirar a data tira também a repetição.
   await pagina.locator('.tarefa-corpo', { hasText: 'Regar as plantas' }).first().click();
-  await botao(pagina, 'Sem data').click();
-  await botao(pagina, 'Salvar').click();
+  await visivel(pagina.getByText('Repete a cada 2 semanas'));
+  await botao(pagina, 'Remover data/hora').click();
+  await botao(pagina, 'Voltar').click();
   await visivel(pagina.getByRole('heading', { name: 'Sem data' }));
   assert.equal((await salvas()).find((x) => !x.feita).repeticao, null);
   assert.deepEqual(erros, []);
 });
 
-test('tarefas: mover a lista para os lados muda a ordem na faixa do topo', async (t) => {
+test('tarefas: segurar a aba e mover a lista para os lados muda a ordem das abas', async (t) => {
   const salvo = JSON.stringify({
     versao: 4,
     aba: 'tarefas',
@@ -1487,10 +1493,11 @@ test('tarefas: mover a lista para os lados muda a ordem na faixa do topo', async
     listaAtiva: 'b',
   });
   const { pagina, erros } = await abrir(t, { salvo });
-  // Os chips do meio são as listas: o primeiro é a estrela e o último é "Nova lista".
-  const ordem = async () => (await pagina.locator('.faixa .chip').allTextContents()).slice(1, -1);
+  // As abas do meio são as listas: a primeira é a estrela e a última é "Nova lista".
+  const ordem = () => pagina.locator('.tasks-aba:not(.estrela, .nova) .tasks-aba-nome').allTextContents();
+  const segurar = (lista) => botao(pagina, lista).click({ delay: 800 });
   const mover = async (rotulo) => {
-    await botao(pagina, 'Opções da lista').click();
+    await segurar('Faculdade');
     await botao(pagina, rotulo).click();
     await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
   };
@@ -1500,13 +1507,13 @@ test('tarefas: mover a lista para os lados muda a ordem na faixa do topo', async
   assert.deepEqual(await ordem(), ['Faculdade', 'Trabalho', 'Contas']);
 
   // Na ponta, a opção daquele lado fica desativada.
-  await botao(pagina, 'Opções da lista').click();
+  await segurar('Faculdade');
   assert.equal(await botao(pagina, 'Mover para a esquerda').isDisabled(), true);
   await botao(pagina, 'Mover para a direita').click();
   await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
   await mover('Mover para a direita');
   assert.deepEqual(await ordem(), ['Trabalho', 'Contas', 'Faculdade']);
-  await botao(pagina, 'Opções da lista').click();
+  await segurar('Faculdade');
   assert.equal(await botao(pagina, 'Mover para a direita').isDisabled(), true);
 
   assert.deepEqual(
@@ -1535,8 +1542,8 @@ test('tarefas: segurar o nome de uma lista abre o menu dela, sem trocar de lista
     listaAtiva: 'a',
   });
   const { pagina, erros } = await abrir(t, { salvo });
-  const ordem = async () => (await pagina.locator('.faixa .chip').allTextContents()).slice(1, -1);
-  const chip = (nome) => pagina.locator('.faixa .chip', { hasText: nome });
+  const ordem = () => pagina.locator('.tasks-aba:not(.estrela, .nova) .tasks-aba-nome').allTextContents();
+  const chip = (nome) => pagina.locator('.tasks-aba', { hasText: nome });
   const menuFechado = () => pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
 
   // Segurar "Contas", que não é a lista aberta: o menu é o dela.
@@ -1548,7 +1555,7 @@ test('tarefas: segurar o nome de uma lista abre o menu dela, sem trocar de lista
 
   // A lista aberta continua a mesma: segurar não é abrir.
   await visivel(pagina.getByRole('heading', { name: 'Trabalho' }));
-  assert.equal(await chip('Trabalho').getAttribute('class'), 'chip ativo');
+  assert.equal(await chip('Trabalho').getAttribute('class'), 'tasks-aba ativa');
 
   // O toque curto continua só abrindo a lista, sem menu.
   await chip('Faculdade').click();
@@ -1592,21 +1599,21 @@ test('tarefas: excluir concluídas apaga só as concluídas da lista, depois de 
   const titulosSalvos = async () => JSON.parse(await lerSalvo(pagina, CHAVE)).tarefas.map((x) => x.titulo);
 
   // Cancelar não apaga nada.
-  await botao(pagina, 'Opções da lista').click();
-  await botao(pagina, 'Excluir concluídas').click();
+  await botao(pagina, 'Mais opções').click();
+  await botao(pagina, 'Excluir todas as tarefas concluídas').click();
   await visivel(pagina.getByText('Excluir as 2 tarefas concluídas da lista "Faculdade"?'));
   await botao(pagina, 'Cancelar').click();
   await visivel(botao(pagina, 'Concluídas (2)'));
 
-  await botao(pagina, 'Opções da lista').click();
-  await botao(pagina, 'Excluir concluídas').click();
+  await botao(pagina, 'Mais opções').click();
+  await botao(pagina, 'Excluir todas as tarefas concluídas').click();
   await botao(pagina, 'Excluir').click();
   await pagina.waitForFunction(() => !document.querySelector('.concluidas-topo'), null, ESPERA);
   assert.deepEqual(await titulosSalvos(), ['Pendente da faculdade', 'Feita pessoal']);
 
   // Sem concluídas na lista, a opção fica desativada.
-  await botao(pagina, 'Opções da lista').click();
-  assert.equal(await botao(pagina, 'Excluir concluídas').isDisabled(), true);
+  await botao(pagina, 'Mais opções').click();
+  assert.equal(await botao(pagina, 'Excluir todas as tarefas concluídas').isDisabled(), true);
   assert.deepEqual(erros, []);
 });
 
@@ -1616,11 +1623,12 @@ test('tarefa: cria com prazo de hoje, marca estrela, conclui e reabre', async (t
   await botao(pagina, 'Tarefas').click();
   await botao(pagina, 'Nova tarefa').click();
   await pagina.getByLabel('Título').fill('Estudar para a prova');
+  await botao(pagina, 'Definir data/hora').click();
   await botao(pagina, 'Hoje').click();
+  await botao(pagina, 'Concluído').click();
   await botao(pagina, 'Salvar').click();
 
   await visivel(pagina.getByRole('heading', { name: 'Hoje', exact: true }));
-  await visivel(pagina.getByText('1 pendente', { exact: true }));
 
   await botao(pagina, 'Estrela: Estudar para a prova').click();
   await botao(pagina, 'Com estrela').click();
@@ -1628,11 +1636,12 @@ test('tarefa: cria com prazo de hoje, marca estrela, conclui e reabre', async (t
   await botao(pagina, 'Minhas tarefas').click();
 
   await pagina.getByRole('checkbox', { name: 'Concluir: Estudar para a prova' }).click();
-  await visivel(pagina.getByText('0 pendentes', { exact: true }));
+  await visivel(pagina.getByText('Tudo concluído'));
   await botao(pagina, 'Concluídas (1)').click();
 
   await pagina.getByRole('checkbox', { name: 'Reabrir: Estudar para a prova' }).click();
-  await visivel(pagina.getByText('1 pendente', { exact: true }));
+  await visivel(pagina.getByRole('heading', { name: 'Hoje', exact: true }));
+  assert.equal(await pagina.getByText('Tudo concluído').count(), 0);
   assert.deepEqual(erros, []);
 });
 
@@ -1643,7 +1652,7 @@ test('tarefa: ao concluir, a linha mostra a marca e o risco antes de sair da lis
   await botao(pagina, 'Nova tarefa').click();
   await pagina.getByLabel('Título').fill('Pagar o boleto');
   await botao(pagina, 'Salvar').click();
-  await visivel(pagina.getByText('1 pendente', { exact: true }));
+  await visivel(pagina.getByText('Pagar o boleto'));
 
   // O toque e a leitura acontecem no mesmo passo, para ver a tela logo depois do toque.
   const logoDepois = await pagina.evaluate((chave) => {
@@ -1665,7 +1674,7 @@ test('tarefa: ao concluir, a linha mostra a marca e o risco antes de sair da lis
   });
 
   // Depois da animação a lista é redesenhada e a tarefa passa para as concluídas.
-  await visivel(pagina.getByText('0 pendentes', { exact: true }));
+  await visivel(pagina.getByText('Tudo concluído'));
   await visivel(botao(pagina, 'Concluídas (1)'));
   assert.equal(await pagina.locator('.tarefa.concluindo').count(), 0);
   assert.deepEqual(erros, []);
@@ -1762,63 +1771,65 @@ test('painel: anel da rotina, hábitos e tarefas de hoje; marca e conclui ali e 
   assert.deepEqual(erros, []);
 });
 
-test('subtarefas: criar, marcar, editar e remover na folha da tarefa; a repetição leva todas por fazer', async (t) => {
+test('subtarefas: criar, marcar, editar e remover na tarefa aberta; na lista ficam recuadas; a repetição leva todas por fazer', async (t) => {
   const { pagina, erros } = await abrir(t);
   const tarefas = async () => JSON.parse(await lerSalvo(pagina, CHAVE)).tarefas;
   const resumo = (tarefa) => tarefa.subtarefas.map((s) => [s.titulo, s.feita]);
   const nova = pagina.getByLabel('Nova subtarefa');
-  const salvar = async () => {
-    await botao(pagina, 'Salvar').click();
+  const abrirTarefa = () =>
+    pagina.locator('li.tarefa:not(.subtarefa) .tarefa-corpo', { hasText: 'Viagem' }).first().click();
+  const voltarParaALista = async () => {
+    await botao(pagina, 'Voltar').click();
     await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
   };
-  const abrirTarefa = () => pagina.locator('.tarefa-corpo', { hasText: 'Viagem' }).first().click();
+  const naLista = () => pagina.locator('.tasks li.subtarefa .tarefa-titulo').allTextContents();
 
   await botao(pagina, 'Tarefas').click();
   await botao(pagina, 'Nova tarefa').click();
   await pagina.getByLabel('Título').fill('Viagem');
-  // Enter acrescenta a subtarefa sem salvar a tarefa; o botão também; e o texto ainda no campo entra ao salvar.
+  await botao(pagina, 'Salvar').click();
+
+  // Enter acrescenta e deixa o campo pronto para a próxima; o texto ainda no campo entra ao voltar.
+  await abrirTarefa();
+  await botao(pagina, 'Adicionar subtarefas').click();
   await nova.fill('Comprar passagem');
   await nova.press('Enter');
-  await visivel(pagina.getByRole('heading', { name: 'Nova tarefa' }));
   await nova.fill('Reservar hotel');
-  await botao(pagina, 'Adicionar').click();
+  await nova.press('Enter');
   await nova.fill('  Fazer a mala  ');
-  await salvar();
-  await visivel(pagina.getByText('0 de 3 subtarefas'));
+  await voltarParaALista();
+  assert.deepEqual(await naLista(), ['Comprar passagem', 'Reservar hotel', 'Fazer a mala']);
   assert.deepEqual(resumo((await tarefas())[0]), [
     ['Comprar passagem', false],
     ['Reservar hotel', false],
     ['Fazer a mala', false],
   ]);
 
-  // Na folha: marcar uma, corrigir o texto de outra e remover a terceira.
+  // Na tarefa aberta: marcar uma, corrigir o texto de outra e remover a terceira. Vale na hora.
   await abrirTarefa();
   await pagina.getByRole('checkbox', { name: 'Subtarefa feita: Comprar passagem' }).click();
-  await pagina.locator('dialog[open] .subtarefas input').nth(1).fill('Reservar o hotel');
+  await pagina.locator('dialog[open] input[aria-label="Subtarefa"]').nth(1).fill('Reservar o hotel');
   await botao(pagina, 'Remover a subtarefa Fazer a mala').click();
-  await salvar();
-  await visivel(pagina.getByText('1 de 2 subtarefas'));
+  await voltarParaALista();
   assert.deepEqual(resumo((await tarefas())[0]), [
     ['Comprar passagem', true],
     ['Reservar o hotel', false],
   ]);
-
-  // Cancelar não grava o que foi mexido na lista.
-  await abrirTarefa();
-  await pagina.getByRole('checkbox', { name: 'Subtarefa feita: Reservar o hotel' }).click();
-  await botao(pagina, 'Cancelar').click();
-  await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
-  assert.deepEqual(resumo((await tarefas())[0]), [
-    ['Comprar passagem', true],
-    ['Reservar o hotel', false],
-  ]);
+  // A feita sai da lista; a por fazer fica recuada sob a mãe.
+  assert.deepEqual(await naLista(), ['Reservar o hotel']);
 
   // Tarefa que repete: ao concluir, a próxima ocorrência leva as subtarefas, todas por fazer.
   await abrirTarefa();
+  await botao(pagina, 'Adicionar data/hora').click();
   await pagina.getByLabel('Repetir').selectOption('dia');
-  await salvar();
+  await botao(pagina, 'Concluído').click();
+  await voltarParaALista();
   await pagina.getByRole('checkbox', { name: 'Concluir: Viagem' }).click();
-  await visivel(pagina.getByText('0 de 2 subtarefas'));
+  await pagina.waitForFunction(
+    () => document.querySelectorAll('.tasks li.subtarefa').length === 2,
+    null,
+    ESPERA,
+  );
   const [concluida, proxima] = await tarefas();
   assert.deepEqual([concluida.feita, proxima.feita], [true, false]);
   assert.deepEqual(resumo(concluida), [
@@ -1834,6 +1845,18 @@ test('subtarefas: criar, marcar, editar e remover na folha da tarefa; a repetiç
     proxima.subtarefas.some((s) => idsDaConcluida.has(s.id)),
     false,
   );
+
+  // Concluir a subtarefa pela lista: sai das pendentes e fica marcada na tarefa.
+  await pagina.getByRole('checkbox', { name: 'Concluir: Reservar o hotel' }).click();
+  await pagina.waitForFunction(
+    () => document.querySelectorAll('.tasks li.subtarefa').length === 1,
+    null,
+    ESPERA,
+  );
+  assert.deepEqual(resumo((await tarefas())[1]), [
+    ['Comprar passagem', false],
+    ['Reservar o hotel', true],
+  ]);
   assert.deepEqual(erros, []);
 });
 
@@ -2034,8 +2057,10 @@ test('lembretes: a primeira tarefa com data pede a permissão e agenda o aviso; 
   await botao(pagina, 'Tarefas').click();
   await botao(pagina, 'Nova tarefa').click();
   await pagina.getByLabel('Título').fill('Reunião');
+  await botao(pagina, 'Definir data/hora').click();
   await botao(pagina, 'Amanhã').click();
   await pagina.locator('dialog[open] input[type=time]').fill('14:30');
+  await botao(pagina, 'Concluído').click();
   await botao(pagina, 'Salvar').click();
   await pendentes(1);
 
@@ -2059,7 +2084,7 @@ test('lembretes: a primeira tarefa com data pede a permissão e agenda o aviso; 
   await botao(pagina, 'Nova tarefa').click();
   await pagina.getByLabel('Título').fill('Sem data');
   await botao(pagina, 'Salvar').click();
-  await visivel(pagina.getByText('2 pendentes', { exact: true }));
+  await visivel(pagina.locator('.tarefa-titulo', { hasText: 'Sem data' }));
 
   await pagina.getByRole('checkbox', { name: 'Concluir: Reunião' }).click();
   await pendentes(0);
@@ -2105,18 +2130,17 @@ test('prazos: conta mensal com aviso antecipado, contagem regressiva e atrasada 
     );
   const linha = (titulo) => pagina.locator('.tarefa', { hasText: titulo });
 
-  // Contagem regressiva na pendente; a atrasada fica em vermelho, com a data dela e há quanto venceu.
-  await visivel(linha('Renovar a matrícula').getByText('em 12 dias'));
-  const atrasada = linha('Devolver o livro').locator('.tarefa-sub.atrasada');
-  assert.match(await atrasada.textContent(), /10 de nov.*venceu há 4 dias/);
+  // Na linha, a data em um chip, como no Google Tasks; a atrasada fica em vermelho, sem mudar de data.
+  await visivel(linha('Renovar a matrícula').locator('.tarefa-data', { hasText: 'qui., 26 de nov.' }));
+  const atrasada = linha('Devolver o livro').locator('.tarefa-data.atrasada');
+  assert.equal(await atrasada.textContent(), 'ter., 10 de nov.');
   assert.equal((await tarefas()).find((x) => x.id === 'velha').prazo, '2026-11-10');
 
-  // Conta mensal pelo atalho da tarefa nova: o título digitado vai junto.
-  await botao(pagina, 'Nova tarefa').click();
-  await pagina.getByLabel('Título').fill('Luz');
-  await botao(pagina, 'Conta mensal').click();
+  // Conta mensal pelo menu da lista.
+  await botao(pagina, 'Mais opções').click();
+  await botao(pagina, 'Nova conta mensal').click();
   await visivel(pagina.getByRole('heading', { name: 'Nova conta mensal' }));
-  assert.equal(await pagina.getByLabel('Nome').inputValue(), 'Luz');
+  await pagina.getByLabel('Nome').fill('Luz');
   assert.equal(await pagina.getByLabel('Dia do vencimento').inputValue(), '14'); // o dia de hoje
   await pagina.getByLabel('Valor (opcional)').fill('cento e vinte');
   await botao(pagina, 'Salvar').click();
@@ -2126,7 +2150,7 @@ test('prazos: conta mensal com aviso antecipado, contagem regressiva e atrasada 
   await botao(pagina, 'Salvar').click();
 
   const titulo = 'Luz - R$ 120,00';
-  await visivel(linha(titulo).getByText('em 6 dias, repete todo mês'));
+  await visivel(linha(titulo).locator('.tarefa-data', { hasText: 'sex., 20 de nov.' }).locator('.icone'));
   const conta = (await tarefas()).find((x) => x.titulo === titulo);
   assert.deepEqual(
     [conta.prazo, conta.repeticao, conta.avisos, conta.listaId],
@@ -2143,30 +2167,33 @@ test('prazos: conta mensal com aviso antecipado, contagem regressiva e atrasada 
   const proxima = (await tarefas()).find((x) => x.titulo === titulo && !x.feita);
   assert.deepEqual([proxima.prazo, proxima.avisos], ['2026-12-20', [1, 3]]);
 
-  // Aviso antecipado em qualquer tarefa, pelo formulário; "Sem data" tira os avisos.
+  // Aviso antecipado em qualquer tarefa, na data/hora da tarefa aberta; tirar a data tira os avisos.
   await linha('Renovar a matrícula').locator('.tarefa-corpo').click();
+  await botao(pagina, 'Mudar data/hora').click();
   await botao(pagina, 'Avisar 7 dias antes').click();
   await botao(pagina, 'Avisar 1 dia antes').click();
   assert.equal(await botao(pagina, 'Avisar 7 dias antes').getAttribute('aria-pressed'), 'true');
-  await botao(pagina, 'Salvar').click();
+  await botao(pagina, 'Concluído').click();
+  await visivel(pagina.getByText('Avisa 1 e 7 dias antes'));
+  await botao(pagina, 'Voltar').click();
   await agendados('Renovar a matrícula', ['19/11 09:00', '25/11 09:00', '26/11 09:00', '27/11 09:00']);
   assert.deepEqual((await tarefas()).find((x) => x.id === 'longe').avisos, [1, 7]);
 
   await linha('Renovar a matrícula').locator('.tarefa-corpo').click();
-  await botao(pagina, 'Sem data').click();
-  assert.equal(await botao(pagina, 'Avisar 7 dias antes').getAttribute('aria-pressed'), 'false');
-  await botao(pagina, 'Salvar').click();
+  await botao(pagina, 'Remover data/hora').click();
+  await visivel(botao(pagina, 'Adicionar data/hora'));
+  await botao(pagina, 'Voltar').click();
   await agendados('Renovar a matrícula', []);
   const semData = (await tarefas()).find((x) => x.id === 'longe');
   assert.deepEqual([semData.prazo, semData.avisos], [null, []]);
 
-  // A conta também nasce pelo menu da lista.
-  await botao(pagina, 'Opções da lista').click();
+  // Outra conta, sem valor no título.
+  await botao(pagina, 'Mais opções').click();
   await botao(pagina, 'Nova conta mensal').click();
   await pagina.getByLabel('Nome').fill('Internet');
   await pagina.getByLabel('Dia do vencimento').fill('5');
   await botao(pagina, 'Salvar').click();
-  await visivel(linha('Internet').getByText('em 21 dias, repete todo mês')); // 05/12, sem valor no título
+  await visivel(linha('Internet').locator('.tarefa-data', { hasText: 'sáb., 5 de dez.' })); // 05/12
   assert.deepEqual(erros, []);
 });
 
@@ -2270,7 +2297,9 @@ test('lembretes: com 60 tarefas atrasadas, o lembrete que só passou da hora nã
   // sumir da tela só quando a tarefa for concluída.
   await botao(pagina, 'Nova tarefa').click();
   await pagina.getByLabel('Título').fill('Comprar pão');
+  await botao(pagina, 'Definir data/hora').click();
   await botao(pagina, 'Amanhã').click();
+  await botao(pagina, 'Concluído').click();
   await botao(pagina, 'Salvar').click();
   await agendado('Comprar pão');
   assert.deepEqual((await titulos()).sort(), ['Comprar pão', 'Reunião']);

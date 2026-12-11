@@ -12,7 +12,9 @@ test('desfazer: concluir e excluir tarefa e excluir hábito voltam como estavam'
   await botao(pagina, 'Tarefas').click();
   await botao(pagina, 'Nova tarefa').click();
   await pagina.getByLabel('Título').fill('Regar as plantas');
+  await botao(pagina, 'Definir data/hora').click();
   await pagina.getByLabel('Repetir').selectOption('semana');
+  await botao(pagina, 'Concluído').click();
   await botao(pagina, 'Salvar').click();
   const [original] = (await salvo()).tarefas;
   await pagina.getByRole('checkbox', { name: 'Concluir: Regar as plantas' }).click();
@@ -22,10 +24,10 @@ test('desfazer: concluir e excluir tarefa e excluir hábito voltam como estavam'
   assert.deepEqual((await salvo()).tarefas, [original]);
   await visivel(pagina.getByRole('checkbox', { name: 'Concluir: Regar as plantas' }));
 
-  // Excluir a tarefa: Desfazer devolve igual.
+  // Excluir a tarefa (na tarefa aberta, sem perguntar, como no Google Tasks): Desfazer devolve igual.
   await pagina.getByText('Regar as plantas').click();
+  await pagina.locator('dialog[open]').getByRole('button', { name: 'Mais opções' }).click();
   await botao(pagina, 'Excluir').click();
-  await pagina.locator('dialog[open]').last().getByRole('button', { name: 'Excluir', exact: true }).click();
   await visivel(pagina.getByText('Tarefa excluída'));
   assert.deepEqual((await salvo()).tarefas, []);
   await botao(pagina, 'Desfazer').click();

@@ -1,0 +1,774 @@
+/* Aba Tarefas no desenho do Google Tasks. Cores e medidas tiradas dos prints do app no celular
+   (tema escuro). As regras daqui valem só dentro da aba (.tasks) e das folhas dela (.tasks-folha,
+   .tarefa-tela); as linhas do Painel usam as mesmas classes de tarefa e não mudam.
+   As variáveis --t-* ficam no :root porque as folhas abrem fora do .tasks (no fim do body); só as
+   regras deste arquivo as usam. */
+
+:root {
+  --t-fundo: #2a2a2d;
+  --t-cartao: #1d1d20;
+  --t-folha: #252528;
+  --t-texto: #e4e4e7;
+  --t-texto-2: #ccccce;
+  --t-apagado: #69696c; /* estrela vazia */
+  --t-desativado: #6e6e71;
+  --t-acento: #94b8ff;
+  --t-sobre-acento: #1b3b7a;
+  --t-fab: #244ea3;
+  --t-sobre-fab: #d6e3ff;
+  --t-bolinha: #404044;
+  --t-divisa: #4d4d52;
+  --t-contorno: #747477;
+  --t-toque: rgba(255, 255, 255, 0.08);
+  --t-perigo: var(--perigo);
+  --t-veu: rgba(0, 0, 0, 0.32); /* o fundo atrás das folhas escurece só um pouco, como no print */
+}
+
+/* Tema claro: sem print do Tasks claro, ficam as cores claras do Foco. */
+:root[data-tema='claro'] {
+  --t-fundo: var(--fundo);
+  --t-cartao: var(--sup-1);
+  --t-folha: var(--sup-2);
+  --t-texto: var(--texto);
+  --t-texto-2: var(--texto-2);
+  --t-apagado: var(--texto-3);
+  --t-desativado: var(--texto-3);
+  --t-acento: var(--acento);
+  --t-sobre-acento: var(--sobre-acento-forte);
+  --t-fab: var(--fab-fundo);
+  --t-sobre-fab: var(--fab-texto);
+  --t-bolinha: var(--linha);
+  --t-divisa: var(--linha);
+  --t-contorno: var(--linha-grupo);
+  --t-toque: rgba(0, 0, 0, 0.06);
+  --t-veu: var(--veu);
+}
+
+/* ------------------------------------------------------------ topo da aba */
+
+/* "Tarefas" no centro, no tamanho de barra, sem o título grande das outras abas. O recuo à
+   esquerda é o do botão de ajustes à direita, para o título ficar no meio da tela. */
+body:has(.tasks) {
+  background: var(--t-fundo);
+}
+
+body:has(.tasks) .topo {
+  padding-left: 52px;
+}
+
+body:has(.tasks) .topo h1 {
+  text-align: center;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--t-texto);
+  animation: none;
+  transform: none;
+}
+
+body:has(.tasks) .topo::after {
+  display: none;
+}
+
+body:has(.tasks) .fab {
+  background: var(--t-fab);
+  color: var(--t-sobre-fab);
+}
+
+/* -------------------------------------------------------- abas das listas */
+
+.faixa.tasks-abas {
+  gap: 0;
+  margin-bottom: 8px;
+  padding: 0;
+  background: var(--t-fundo);
+  border-bottom: 1px solid var(--t-divisa);
+}
+
+.tasks-aba {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 16px;
+  color: var(--t-texto-2);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  white-space: nowrap;
+  /* Segurar o nome abre o menu da lista: não seleciona o texto nem chama o menu do sistema. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.tasks-aba.estrela {
+  justify-content: center;
+  width: 56px;
+  padding: 0;
+}
+
+.tasks-aba-nome {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tasks-aba.ativa {
+  color: var(--t-acento);
+}
+
+/* Sublinhado da aba aberta, da largura do nome, encostado na linha de baixo. */
+.tasks-aba.ativa .tasks-aba-nome::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -14px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: currentColor;
+}
+
+.tasks-bolinha {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--t-bolinha);
+  color: var(--t-texto);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------- cartão da lista */
+
+/* O cabeçalho e os blocos de tarefas formam um cartão só, em segmentos: cantos grandes nas
+   pontas, pequenos onde um encosta no outro. */
+.tasks-cabecalho,
+.tasks-bloco,
+.tasks-concluidas {
+  margin: 0 8px;
+  background: var(--t-cartao);
+  color: var(--t-texto);
+}
+
+.tasks-cabecalho {
+  display: flex;
+  align-items: center;
+  min-height: 60px;
+  padding: 0 8px 0 24px;
+  border-radius: 18px 18px 4px 4px;
+}
+
+.tasks-cabecalho:not(:has(+ .tasks-bloco)) {
+  border-radius: 18px;
+}
+
+.tasks-cabecalho h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.tasks .botao-icone,
+.tasks-folha .botao-icone {
+  width: 48px;
+  height: 48px;
+  color: var(--t-texto-2);
+}
+
+.tasks .botao-icone:active,
+.tasks-folha .botao-icone:active {
+  background: var(--t-toque);
+}
+
+.tasks-bloco {
+  margin-top: 2px;
+  padding-bottom: 4px;
+  border-radius: 4px;
+  overflow-x: clip; /* a linha que desliza para concluir sai pela borda */
+}
+
+.tasks-bloco:not(:has(+ .tasks-bloco)) {
+  border-radius: 4px 4px 18px 18px;
+}
+
+.tasks .grupo-titulo {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 4px 24px 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.tasks-bloco.atrasado .grupo-titulo {
+  color: var(--t-perigo);
+}
+
+/* ------------------------------------------------------------- linhas */
+
+.tasks .tarefa {
+  position: relative;
+  min-height: 48px;
+}
+
+.tasks .tarefa-check {
+  width: 48px;
+  margin-left: 12px;
+  color: var(--t-acento);
+}
+
+.tasks .tarefa-check .circulo {
+  width: 20px;
+  height: 20px;
+  border-color: var(--t-texto-2);
+}
+
+.tasks .tarefa-corpo {
+  gap: 2px;
+  margin-left: 4px;
+  padding: 12px 0;
+  justify-items: start;
+}
+
+.tasks .tarefa-titulo {
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--t-texto);
+}
+
+.tasks .tarefa-detalhes {
+  max-width: 100%;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--t-texto-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Chip da data, embaixo do título; vermelho na pendente atrasada. */
+.tasks .tarefa-data,
+.tasks-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--t-contorno);
+  border-radius: 8px;
+  color: var(--t-texto-2);
+  font-size: 14px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tasks .tarefa-data {
+  min-height: 28px;
+  margin-top: 6px;
+  padding: 0 8px;
+}
+
+.tasks .tarefa-data.atrasada,
+.tasks-chip.atrasada {
+  border-color: currentColor;
+  color: var(--t-perigo);
+}
+
+/* O mesmo chip dentro das folhas e da tarefa aberta: toque muda, o X tira. A área de toque
+   passa da borda do chip para chegar aos 48 px. */
+.tasks-chip {
+  justify-self: start;
+  align-self: flex-start;
+}
+
+.tasks-chip-texto {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 4px 0 12px;
+}
+
+.tasks-chip-x {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  min-height: 32px;
+}
+
+.tasks-chip-texto::after,
+.tasks-chip-x::after {
+  content: '';
+  position: absolute;
+  inset: -8px 0;
+}
+
+.tasks .tarefa-estrela {
+  margin-right: 12px;
+  color: var(--t-apagado);
+}
+
+.tasks .tarefa-estrela.ativa {
+  color: var(--t-acento);
+}
+
+/* Subtarefa: recuada sob a mãe, sem estrela. */
+.tasks .tarefa.subtarefa {
+  padding-left: 40px;
+  padding-right: 60px;
+}
+
+.tasks .tarefa.feita .tarefa-titulo,
+.tasks .tarefa.concluindo .tarefa-titulo {
+  color: var(--t-texto-2);
+}
+
+.tasks .tarefa.arrastando {
+  border-radius: 10px;
+  background: var(--t-folha);
+}
+
+/* Deslizar para concluir: a linha anda com o dedo e o fundo azul com a marca aparece atrás. */
+.tasks .tarefa.deslizando {
+  transform: translateX(var(--deslize, 0px));
+  background: var(--t-cartao);
+}
+
+.tasks .tarefa.soltando {
+  transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.tasks .tarefa-fundo {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 100%;
+  display: flex;
+  align-items: center;
+  width: var(--deslize, 0px);
+  padding-left: 24px;
+  overflow: hidden;
+  background: var(--t-fab);
+  color: var(--t-sobre-fab);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tasks .tarefa.soltando {
+    transition: none;
+  }
+}
+
+/* --------------------------------------------------------- concluídas */
+
+.tasks-concluidas {
+  margin-top: 8px;
+  border-radius: 18px;
+  overflow-x: clip;
+}
+
+.tasks .concluidas-topo {
+  min-height: 68px;
+  padding: 0 24px 0 28px;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+  color: var(--t-texto);
+}
+
+.tasks-concluidas ul {
+  padding-bottom: 8px;
+}
+
+.tasks .concluidas-topo .icone {
+  color: var(--t-texto-2);
+}
+
+.tasks .sem-conteudo {
+  color: var(--t-texto-2);
+}
+
+/* ----------------------------------------------------------- folhas */
+
+dialog.folha.tasks-folha {
+  border-radius: 28px 28px 0 0;
+  background: var(--t-folha);
+  color: var(--t-texto);
+}
+
+/* O reserva cobre WebViews antigas, em que ::backdrop não herda as variáveis. */
+dialog.folha.tasks-folha::backdrop {
+  background: var(--t-veu, rgba(0, 0, 0, 0.32));
+}
+
+/* Com uma folha aberta, o botão + some, como no Tasks (lá a folha o cobre; aqui ele fica acima
+   da barra de abas e apareceria através do véu, sobrando acima da folha baixa). */
+body:has(dialog.tasks-folha[open]) .fab {
+  visibility: hidden;
+}
+
+.tasks-folha .folha-dentro {
+  gap: 0;
+  padding: 0 0 calc(8px + var(--base-segura));
+}
+
+.tasks-opcoes-corpo {
+  display: grid;
+  padding: 16px 0 8px;
+}
+
+.tasks-opcoes-titulo {
+  padding: 12px 24px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--t-texto-2);
+}
+
+.tasks-opcao {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 24px;
+  text-align: left;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--t-texto);
+}
+
+.tasks-opcao:active {
+  background: var(--t-toque);
+}
+
+.tasks-opcao:disabled {
+  opacity: 1;
+  color: var(--t-desativado);
+}
+
+.tasks-opcao-marca {
+  flex: none;
+  display: grid;
+  width: 40px;
+  color: var(--t-texto-2);
+}
+
+.tasks-opcao-texto {
+  display: grid;
+}
+
+.tasks-opcao-texto small {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.tasks-texto-botao {
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 24px;
+  color: var(--t-acento);
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.tasks-texto-botao:active {
+  background: var(--t-toque);
+}
+
+.tasks-texto-botao:disabled {
+  opacity: 1;
+  color: var(--t-desativado);
+}
+
+/* Nova tarefa */
+.tasks-nova-corpo {
+  display: grid;
+  padding-top: 8px;
+}
+
+.tasks-nova-titulo,
+.tasks-nova-detalhes,
+.tarefa-tela-titulo,
+.tarefa-tela-notas,
+.tarefa-tela-sub-texto {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--t-texto);
+  font: inherit;
+  caret-color: var(--t-acento);
+  resize: none;
+  field-sizing: content;
+}
+
+.tasks-nova-titulo:focus,
+.tasks-nova-detalhes:focus,
+.tarefa-tela-titulo:focus,
+.tarefa-tela-notas:focus,
+.tarefa-tela-sub-texto:focus {
+  outline: none;
+}
+
+.tasks-nova-titulo::placeholder,
+.tasks-nova-detalhes::placeholder,
+.tarefa-tela-notas::placeholder,
+.tarefa-tela-sub-texto::placeholder {
+  color: var(--t-texto-2);
+}
+
+.tasks-nova-titulo {
+  padding: 12px 24px;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.tasks-nova-detalhes {
+  padding: 0 24px 8px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.tasks-nova-chips:not(:empty) {
+  display: flex;
+  padding: 4px 24px 4px;
+}
+
+.tasks-nova-barra {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 12px 0 10px;
+}
+
+.tasks-nova-barra .espaco {
+  flex: 1;
+}
+
+.tasks-nova-estrela.ativa,
+.tarefa-tela-estrela.ativa {
+  color: var(--t-acento);
+}
+
+/* Definir data/hora */
+.tasks-data-corpo {
+  display: grid;
+  gap: 16px;
+  padding: 16px 16px 0;
+}
+
+.tasks-data-corpo .grupo-campos {
+  background: var(--t-cartao);
+}
+
+.tasks-data-corpo .tasks-opcoes-titulo {
+  padding: 8px 8px 0;
+}
+
+.tasks-data-botoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ------------------------------------------------------- tarefa aberta */
+
+/* Tela cheia, por cima das abas: o cartão com a tarefa e, embaixo dele, "Marcar como concluída". */
+dialog.folha.tarefa-tela {
+  width: 100%;
+  max-width: var(--largura-max);
+  height: 100dvh;
+  max-height: none;
+  margin: 0 auto;
+  border-radius: 0;
+  background: var(--t-fundo);
+  overflow: hidden;
+}
+
+dialog.folha.tarefa-tela[open] {
+  animation: tarefa-tela-entra 240ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+dialog.folha.tarefa-tela::backdrop {
+  background: var(--t-fundo, #2a2a2d);
+}
+
+@keyframes tarefa-tela-entra {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.folha.tarefa-tela[open] {
+    animation: none;
+  }
+}
+
+.tarefa-tela .folha-dentro {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: var(--topo-seguro) 0 0;
+}
+
+.tarefa-tela-dentro {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.tarefa-tela-cartao {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0 24px;
+  border-radius: 28px;
+  background: var(--t-cartao);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.tarefa-tela-barra {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 0 0 8px;
+}
+
+.tarefa-tela-barra .espaco {
+  flex: 1;
+}
+
+.tarefa-tela-lista {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  padding: 0 20px;
+  color: var(--t-acento);
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.tarefa-tela-titulo {
+  padding: 8px 20px;
+  font-size: 24px;
+  line-height: 32px;
+}
+
+.tarefa-tela-linha {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 12px 20px;
+  color: var(--t-texto-2);
+}
+
+.tarefa-tela-linha > .icone {
+  flex: none;
+}
+
+.tarefa-tela-linha > div {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.tarefa-tela-notas {
+  min-height: 24px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.tarefa-tela-convite {
+  min-height: 48px;
+  margin: -12px 0;
+  text-align: left;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--t-texto-2);
+}
+
+.tarefa-tela-dica {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--t-texto-2);
+}
+
+.tarefa-tela-subs {
+  display: grid;
+  margin: -12px 0 0 -12px;
+}
+
+.tarefa-tela-sub {
+  display: flex;
+  align-items: center;
+}
+
+.tarefa-tela-sub .tarefa-check {
+  width: 48px;
+  height: 48px;
+  margin-left: -12px;
+  color: var(--t-acento);
+}
+
+.tarefa-tela-sub .tarefa-check .circulo {
+  width: 20px;
+  height: 20px;
+  border-color: var(--t-texto-2);
+}
+
+.tarefa-tela-sub.feita .tarefa-tela-sub-texto {
+  color: var(--t-texto-2);
+  text-decoration: line-through;
+}
+
+.tarefa-tela-sub-texto {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.tarefa-tela-rodape {
+  display: flex;
+  justify-content: flex-end;
+  padding: 16px 20px calc(12px + var(--base-segura));
+}
+
+.tarefa-tela-concluir {
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: 24px;
+  background: var(--t-acento);
+  color: var(--t-sobre-acento);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+}
+
+.tarefa-tela-concluir:active {
+  filter: brightness(1.1);
+}
