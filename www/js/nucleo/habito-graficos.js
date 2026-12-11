@@ -178,3 +178,35 @@ export function quadradoDoDia(habito, registro, dia, { hoje, pausas }) {
   if (valor === 'pulado' || (valor === undefined && !valeNoDia(habito, dia, pausas))) return 'pulado';
   return 'nao';
 }
+
+// Rótulo de uma coluna no eixo de baixo dos gráficos de estabilidade e histórico, em duas linhas:
+// [cima, baixo]. Como no Loop: o dia do mês, ou o mês abreviado quando o período começa um mês, e o
+// ano embaixo de janeiro. A primeira coluna (a mais antiga) mostra sempre o mês e o ano.
+export function rotuloDoPeriodo(inicio, periodo, { primeiro = false } = {}) {
+  const [ano, mes, dia] = inicio.split('-').map(Number);
+  if (periodo === 'ano') return [String(ano), ''];
+  let comecaOMes = true; // mês e trimestre
+  if (periodo === 'dia') comecaOMes = dia === 1;
+  else if (periodo === 'semana') comecaOMes = dia <= 7;
+  const cima = primeiro || comecaOMes ? MESES_CURTOS[mes - 1] : String(dia);
+  const baixo = primeiro || (comecaOMes && mes === 1) ? String(ano) : '';
+  return [cima, baixo];
+}
+
+// Frequência na tela do hábito: "Todo dia" ou os dias, de segunda a domingo ("seg., qua. e sex.").
+export function rotuloDaFrequencia(diasDaSemana) {
+  if (diasDaSemana.length === 7) return 'Todo dia';
+  const nomes = [...diasDaSemana]
+    .map((d) => (d + 6) % 7)
+    .sort((a, b) => a - b)
+    .map((i) => DIAS_CURTOS[i]);
+  return nomes.length === 1 ? nomes[0] : `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}`;
+}
+
+// Porcentagem arredondada, como a visão geral do Loop: "25%"; com sinal, "+3%" ou "−1%" (sinal de
+// menos de verdade, não o hífen).
+export function porcentagem(fracao, { sinal = false } = {}) {
+  const inteiro = Math.round(fracao * 100);
+  if (!sinal) return `${inteiro}%`;
+  return inteiro < 0 ? `\u2212${-inteiro}%` : `+${inteiro}%`;
+}

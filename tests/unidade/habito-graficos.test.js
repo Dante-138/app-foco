@@ -12,8 +12,11 @@ import {
   mesesEntre,
   periodosDoHistorico,
   porPeriodo,
+  porcentagem,
   primeiroDia,
   quadradoDoDia,
+  rotuloDaFrequencia,
+  rotuloDoPeriodo,
   semanasDesde,
   semanasDoCalendario,
 } from '../../www/js/nucleo/habito-graficos.js';
@@ -179,4 +182,29 @@ test('quadradoDoDia: futuro, feito, parcial, folga e não feito', () => {
   assert.equal(quadrado(copos, '2026-12-01', agua), 'feito');
   assert.equal(quadrado(copos, '2026-12-03', agua), 'parcial');
   assert.equal(quadrado(copos, '2026-12-04', agua), 'nao');
+});
+
+test('rotuloDoPeriodo: dia do mês, o mês no começo dele e o ano embaixo de janeiro', () => {
+  assert.deepEqual(rotuloDoPeriodo('2026-08-10', 'semana', { primeiro: true }), ['ago.', '2026']);
+  assert.deepEqual(rotuloDoPeriodo('2026-08-17', 'semana'), ['17', '']);
+  assert.deepEqual(rotuloDoPeriodo('2026-09-07', 'semana'), ['set.', '']);
+  assert.deepEqual(rotuloDoPeriodo('2027-01-04', 'semana'), ['jan.', '2027']);
+  assert.deepEqual(rotuloDoPeriodo('2026-12-01', 'dia'), ['dez.', '']);
+  assert.deepEqual(rotuloDoPeriodo('2026-12-02', 'dia'), ['2', '']);
+  assert.deepEqual(rotuloDoPeriodo('2026-11-01', 'mes'), ['nov.', '']);
+  assert.deepEqual(rotuloDoPeriodo('2027-01-01', 'trimestre'), ['jan.', '2027']);
+  assert.deepEqual(rotuloDoPeriodo('2026-01-01', 'ano'), ['2026', '']);
+});
+
+test('rotuloDaFrequencia: todo dia ou os dias de segunda a domingo', () => {
+  assert.equal(rotuloDaFrequencia([0, 1, 2, 3, 4, 5, 6]), 'Todo dia');
+  assert.equal(rotuloDaFrequencia([0, 1, 3, 5]), 'seg., qua., sex. e dom.');
+  assert.equal(rotuloDaFrequencia([6]), 'sáb.');
+});
+
+test('porcentagem: arredonda e, com sinal, usa o sinal de menos', () => {
+  assert.equal(porcentagem(0.254), '25%');
+  assert.equal(porcentagem(-0.012, { sinal: true }), '\u22121%');
+  assert.equal(porcentagem(0.03, { sinal: true }), '+3%');
+  assert.equal(porcentagem(0, { sinal: true }), '+0%');
 });
