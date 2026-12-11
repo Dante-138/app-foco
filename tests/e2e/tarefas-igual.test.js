@@ -35,18 +35,42 @@ async function deslizar(pagina, de, para) {
   await cdp.detach();
 }
 
-// Segura o meio da linha até ela soltar (classe arrastando), leva o dedo dx px para o lado e solta.
-async function arrastarDeLado(pagina, linha, dx) {
+// Segura o meio da linha até ela soltar (classe arrastando), leva o ponteiro dx px para o lado e
+// até a altura "y" da tela (sem "y", na mesma altura) e solta.
+async function arrastarDeLado(pagina, linha, dx, y) {
   const caixa = await linha.locator('.tarefa-corpo').boundingBox();
   const x = caixa.x + caixa.width / 2;
-  const y = caixa.y + caixa.height / 2;
-  await pagina.mouse.move(x, y);
+  const y0 = caixa.y + caixa.height / 2;
+  await pagina.mouse.move(x, y0);
   await pagina.mouse.down();
   await pagina.locator('.arrastando').waitFor(ESPERA);
-  await pagina.mouse.move(x + dx, y, { steps: 8 });
+  await pagina.mouse.move(x + dx, y ?? y0, { steps: 8 });
   await pagina.mouse.up();
   await pagina.waitForFunction(() => !document.querySelector('.arrastando'), null, ESPERA);
 }
+
+// O mesmo arraste para o lado com um dedo de verdade (pela interface de depuração do Chrome):
+// segura até a linha soltar, anda dx px em passos e tira o dedo.
+async function arrastarDeLadoComDedo(pagina, linha, dx) {
+  const caixa = await linha.locator('.tarefa-corpo').boundingBox();
+  const x = caixa.x + caixa.width / 2;
+  const y = caixa.y + caixa.height / 2;
+  const cdp = await pagina.context().newCDPSession(pagina);
+  const dedo = (px) => [{ x: px, y }];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: dedo(x) });
+  await pagina.locator('.arrastando').waitFor(ESPERA);
+  for (let passo = 1; passo <= 8; passo++) {
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: dedo(x + (dx * passo) / 8),
+    });
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+  await pagina.waitForFunction(() => !document.querySelector('.arrastando'), null, ESPERA);
+}
+
+const titulosNaTela = (pagina) => pagina.locator('.tasks li.tarefa .tarefa-titulo').allTextContents();
 
 // Data de hoje mais n dias, no fuso dos testes.
 function dia(n = 0) {
@@ -367,5 +391,216 @@ test('arrastar para a direita vira subtarefa da tarefa de cima; para a esquerda 
     ['Comprar passagem', []],
     ['Renovar o passaporte', []],
   ]);
+  assert.deepEqual(erros, []);
+});
+
+test('arrastar para o lado com o dedo: vira subtarefa sem concluir a linha nem trocar de aba', async (t) => {
+  const salvo = JSON.stringify({
+    versao: 11,
+    aba: 'tarefas',
+    listas: [{ id: 'p', nome: 'Minhas tarefas' }],
+    listaAtiva: 'p',
+    ordemTarefas: 'manual',
+    tarefas: [tarefa('a', 'p', 'Viagem'), tarefa('b', 'p', 'Comprar passagem')],
+  });
+  const { pagina, erros } = await abrir(t, { salvo, celular: true });
+  const linha = (titulo) => pagina.locator('.tasks li.tarefa', { hasText: titulo });
+
+  await arrastarDeLadoComDedo(pagina, linha('Comprar passagem'), 60);
+  await visivel(pagina.locator('li.subtarefa', { hasText: 'Comprar passagem' }));
+  const [mae, ...resto] = await salvas(pagina);
+  assert.deepEqual(
+    [mae.titulo, mae.feita, mae.subtarefas.map((s) => [s.titulo, s.feita]), resto.length],
+    ['Viagem', false, [['Comprar passagem', false]], 0],
+  );
+  assert.equal(await pagina.title(), 'Tarefas - Foco');
+  assert.equal(await pagina.locator('.deslizando').count(), 0);
+  assert.deepEqual(erros, []);
+});
+
+test('trocar de nível arrastando tem Desfazer: a tarefa volta com o id e a data de criação dela', async (t) => {
+  const salvo = JSON.stringify({
+    versao: 11,
+    aba: 'tarefas',
+    listas: [{ id: 'p', nome: 'Minhas tarefas' }],
+    listaAtiva: 'p',
+    ordemTarefas: 'manual',
+    tarefas: [
+      tarefa('a', 'p', 'Viagem', { subtarefas: [{ id: 's1', titulo: 'Hotel', feita: false }] }),
+      tarefa('b', 'p', 'Comprar passagem', { criadaEm: 7 }),
+    ],
+  });
+  const { pagina, erros } = await abrir(t, { salvo });
+  const linha = (titulo) => pagina.locator('.tasks li.tarefa', { hasText: titulo });
+  const resumo = async () =>
+    (await salvas(pagina)).map((x) => [x.id, x.titulo, x.criadaEm, x.subtarefas.map((s) => s.id)]);
+  const original = [
+    ['a', 'Viagem', 1, ['s1']],
+    ['b', 'Comprar passagem', 7, []],
+  ];
+
+  // Tarefa que vira subtarefa: o Desfazer traz de volta a mesma tarefa.
+  await arrastarDeLado(pagina, linha('Comprar passagem'), 60);
+  await visivel(pagina.getByText('Tarefa virou subtarefa'));
+  assert.equal((await salvas(pagina)).length, 1);
+  await botao(pagina, 'Desfazer').click();
+  await pagina.waitForFunction(
+    () => document.querySelectorAll('.tasks li.subtarefa').length === 1,
+    null,
+    ESPERA,
+  );
+  assert.deepEqual(await resumo(), original);
+  assert.deepEqual(await titulosNaTela(pagina), ['Viagem', 'Hotel', 'Comprar passagem']);
+
+  // Subtarefa que vira tarefa: o Desfazer devolve a subtarefa à mãe, com o id dela.
+  await arrastarDeLado(pagina, pagina.locator('li.subtarefa', { hasText: 'Hotel' }), -60);
+  await visivel(pagina.getByText('Subtarefa virou tarefa'));
+  assert.equal((await salvas(pagina)).length, 3);
+  await botao(pagina, 'Desfazer').click();
+  await visivel(pagina.locator('li.subtarefa', { hasText: 'Hotel' }));
+  assert.deepEqual(await resumo(), original);
+  assert.deepEqual(erros, []);
+});
+
+test('tarefa com data solta à direita em outra ordem: liga a Minha ordem, com Desfazer', async (t) => {
+  const salvo = JSON.stringify({
+    versao: 11,
+    aba: 'tarefas',
+    listas: [{ id: 'p', nome: 'Minhas tarefas' }],
+    listaAtiva: 'p',
+    ordemTarefas: 'titulo',
+    tarefas: [
+      tarefa('a', 'p', 'Água'),
+      tarefa('b', 'p', 'Banco'),
+      tarefa('c', 'p', 'Conserto', { prazo: '2030-01-10' }),
+    ],
+  });
+  const { pagina, erros } = await abrir(t, { salvo });
+  const linha = (titulo) => pagina.locator('.tasks li.tarefa', { hasText: titulo });
+
+  // Sobe "Conserto" para logo abaixo de "Água" e solta à direita: não cabe numa subtarefa
+  // (tem data), mas a ordem mudou e a lista passa para a Minha ordem.
+  const agua = await linha('Água').boundingBox();
+  await arrastarDeLado(pagina, linha('Conserto'), 60, agua.y + agua.height * 0.9);
+  await visivel(
+    pagina.getByText(
+      'Só vira subtarefa a tarefa sem data, detalhes, estrela e subtarefas. Lista em Minha ordem.',
+    ),
+  );
+  let salvo2 = JSON.parse(await lerSalvo(pagina, CHAVE));
+  assert.equal(salvo2.ordemTarefas, 'manual');
+  assert.deepEqual(
+    salvo2.tarefas.map((x) => x.id),
+    ['a', 'c', 'b'],
+  );
+
+  // Desfazer devolve a ordem guardada e a regra de antes.
+  await botao(pagina, 'Desfazer').click();
+  await pagina.waitForFunction(
+    () => [...document.querySelectorAll('.tasks .tarefa-titulo')].at(-1)?.textContent === 'Conserto',
+    null,
+    ESPERA,
+  );
+  salvo2 = JSON.parse(await lerSalvo(pagina, CHAVE));
+  assert.equal(salvo2.ordemTarefas, 'titulo');
+  assert.deepEqual(
+    salvo2.tarefas.map((x) => x.id),
+    ['a', 'b', 'c'],
+  );
+  assert.deepEqual(erros, []);
+});
+
+test('subtarefa solta sob uma tarefa que já está cheia volta para debaixo da mãe dela', async (t) => {
+  const feitas = Array.from({ length: 30 }, (_, i) => ({ id: `f${i}`, titulo: `Feita ${i}`, feita: true }));
+  const salvo = JSON.stringify({
+    versao: 11,
+    aba: 'tarefas',
+    listas: [{ id: 'p', nome: 'Minhas tarefas' }],
+    listaAtiva: 'p',
+    ordemTarefas: 'manual',
+    tarefas: [
+      tarefa('a', 'p', 'Viagem', { subtarefas: [{ id: 's1', titulo: 'Passagem', feita: false }] }),
+      tarefa('b', 'p', 'Mudança', { subtarefas: feitas }),
+    ],
+  });
+  const { pagina, erros } = await abrir(t, { salvo });
+  const antes = await lerSalvo(pagina, CHAVE);
+  const mudanca = await pagina.locator('.tasks li.tarefa', { hasText: 'Mudança' }).boundingBox();
+
+  // Leva a subtarefa para baixo de "Mudança", que já tem o máximo de subtarefas.
+  await arrastarDeLado(
+    pagina,
+    pagina.locator('li.subtarefa', { hasText: 'Passagem' }),
+    0,
+    mudanca.y + mudanca.height + 20,
+  );
+  await visivel(pagina.getByText('Essa tarefa já tem o máximo de subtarefas.'));
+  // Nada gravado, e a linha volta para debaixo de "Viagem".
+  assert.equal(await lerSalvo(pagina, CHAVE), antes);
+  assert.deepEqual(await titulosNaTela(pagina), ['Viagem', 'Passagem', 'Mudança']);
+  assert.equal(await pagina.locator('li.subtarefa', { hasText: 'Passagem' }).getAttribute('data-mae'), 'a');
+  assert.deepEqual(erros, []);
+});
+
+test('ordenar: quem usava "Mais recentes primeiro" a vê marcada no fim do menu até trocar', async (t) => {
+  const salvo = JSON.stringify({
+    versao: 11,
+    aba: 'tarefas',
+    listas: [{ id: 'p', nome: 'Minhas tarefas' }],
+    listaAtiva: 'p',
+    ordemTarefas: 'criacao',
+    tarefas: [tarefa('a', 'p', 'Antiga', { criadaEm: 1 }), tarefa('b', 'p', 'Nova', { criadaEm: 2 })],
+  });
+  const { pagina, erros } = await abrir(t, { salvo });
+  const opcoes = () =>
+    pagina
+      .locator('dialog[open] .tasks-opcao')
+      .evaluateAll((todas) => todas.map((o) => [o.textContent, o.getAttribute('aria-current') === 'true']));
+
+  await visivel(pagina.getByText('Antiga'));
+  assert.deepEqual(await titulosNaTela(pagina), ['Nova', 'Antiga']);
+  await botao(pagina, 'Mudar ordem de classificação').click();
+  assert.deepEqual(await opcoes(), [
+    ['Minha ordem', false],
+    ['Data', false],
+    ['Marcadas com estrela recentemente', false],
+    ['Título', false],
+    ['Mais recentes primeiro', true],
+  ]);
+
+  // Trocada por outra, ela sai do menu, como no Tasks.
+  await botao(pagina, 'Título').click();
+  await fechada(pagina);
+  assert.deepEqual(await titulosNaTela(pagina), ['Antiga', 'Nova']);
+  await botao(pagina, 'Mudar ordem de classificação').click();
+  assert.deepEqual(await opcoes(), [
+    ['Minha ordem', false],
+    ['Data', false],
+    ['Marcadas com estrela recentemente', false],
+    ['Título', true],
+  ]);
+  assert.deepEqual(erros, []);
+});
+
+test('folhas como no Tasks: o fundo escurece pouco e o botão + some enquanto a folha está aberta', async (t) => {
+  const { pagina, erros } = await abrir(t, { celular: true });
+  const fundo = () =>
+    pagina.evaluate(() => ({
+      veu: getComputedStyle(document.querySelector('dialog[open]'), '::backdrop').backgroundColor,
+      mais: getComputedStyle(document.querySelector('.fab')).visibility,
+    }));
+
+  await botao(pagina, 'Tarefas').click();
+  await botao(pagina, 'Nova tarefa').click();
+  assert.deepEqual(await fundo(), { veu: 'rgba(0, 0, 0, 0.32)', mais: 'hidden' });
+  await pagina.keyboard.press('Escape');
+  await fechada(pagina);
+  assert.equal(
+    await pagina.evaluate(() => getComputedStyle(document.querySelector('.fab')).visibility),
+    'visible',
+  );
+
+  await botao(pagina, 'Mudar ordem de classificação').click();
+  assert.deepEqual(await fundo(), { veu: 'rgba(0, 0, 0, 0.32)', mais: 'hidden' });
   assert.deepEqual(erros, []);
 });

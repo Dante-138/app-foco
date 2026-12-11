@@ -1,6 +1,8 @@
 /* Aba Tarefas no desenho do Google Tasks. Cores e medidas tiradas dos prints do app no celular
-   (tema escuro). Tudo aqui vale só dentro da aba (.tasks) e das folhas dela (.tasks-folha,
-   .tarefa-tela); as linhas do Painel usam as mesmas classes de tarefa e não mudam. */
+   (tema escuro). As regras daqui valem só dentro da aba (.tasks) e das folhas dela (.tasks-folha,
+   .tarefa-tela); as linhas do Painel usam as mesmas classes de tarefa e não mudam.
+   As variáveis --t-* ficam no :root porque as folhas abrem fora do .tasks (no fim do body); só as
+   regras deste arquivo as usam. */
 
 :root {
   --t-fundo: #2a2a2d;
@@ -19,6 +21,7 @@
   --t-contorno: #747477;
   --t-toque: rgba(255, 255, 255, 0.08);
   --t-perigo: var(--perigo);
+  --t-veu: rgba(0, 0, 0, 0.32); /* o fundo atrás das folhas escurece só um pouco, como no print */
 }
 
 /* Tema claro: sem print do Tasks claro, ficam as cores claras do Foco. */
@@ -38,6 +41,7 @@
   --t-divisa: var(--linha);
   --t-contorno: var(--linha-grupo);
   --t-toque: rgba(0, 0, 0, 0.06);
+  --t-veu: var(--veu);
 }
 
 /* ------------------------------------------------------------ topo da aba */
@@ -282,6 +286,38 @@ body:has(.tasks) .fab {
   color: var(--t-perigo);
 }
 
+/* O mesmo chip dentro das folhas e da tarefa aberta: toque muda, o X tira. A área de toque
+   passa da borda do chip para chegar aos 48 px. */
+.tasks-chip {
+  justify-self: start;
+  align-self: flex-start;
+}
+
+.tasks-chip-texto {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 4px 0 12px;
+}
+
+.tasks-chip-x {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  min-height: 32px;
+}
+
+.tasks-chip-texto::after,
+.tasks-chip-x::after {
+  content: '';
+  position: absolute;
+  inset: -8px 0;
+}
+
 .tasks .tarefa-estrela {
   margin-right: 12px;
   color: var(--t-apagado);
@@ -374,6 +410,17 @@ dialog.folha.tasks-folha {
   color: var(--t-texto);
 }
 
+/* O reserva cobre WebViews antigas, em que ::backdrop não herda as variáveis. */
+dialog.folha.tasks-folha::backdrop {
+  background: var(--t-veu, rgba(0, 0, 0, 0.32));
+}
+
+/* Com uma folha aberta, o botão + some, como no Tasks (lá a folha o cobre; aqui ele fica acima
+   da barra de abas e apareceria através do véu, sobrando acima da folha baixa). */
+body:has(dialog.tasks-folha[open]) .fab {
+  visibility: hidden;
+}
+
 .tasks-folha .folha-dentro {
   gap: 0;
   padding: 0 0 calc(8px + var(--base-segura));
@@ -445,38 +492,6 @@ dialog.folha.tasks-folha {
 .tasks-texto-botao:disabled {
   opacity: 1;
   color: var(--t-desativado);
-}
-
-/* Chip com a data dentro das folhas e da tarefa aberta: toque muda, o X tira. A área de toque
-   passa da borda do chip para chegar aos 48 px. */
-.tasks-chip {
-  justify-self: start;
-  align-self: flex-start;
-}
-
-.tasks-chip-texto,
-.tasks-chip-x {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-}
-
-.tasks-chip-texto {
-  padding: 0 4px 0 12px;
-}
-
-.tasks-chip-x {
-  justify-content: center;
-  width: 32px;
-}
-
-.tasks-chip-texto::after,
-.tasks-chip-x::after {
-  content: '';
-  position: absolute;
-  inset: -8px 0;
 }
 
 /* Nova tarefa */

@@ -145,8 +145,7 @@ async function excluirLista(lista) {
 }
 
 // As ordens do menu "Ordenar por", na ordem do Google Tasks. A ordem por prazo do Tasks não
-// entra: o Foco tem uma data só por tarefa (a "Data"). A antiga "Mais recentes primeiro" segue
-// valendo para quem já a usava, mas não é mais oferecida.
+// entra: o Foco tem uma data só por tarefa (a "Data").
 const ORDENS_DO_MENU = [
   ['manual', 'Minha ordem'],
   ['data', 'Data'],
@@ -154,11 +153,16 @@ const ORDENS_DO_MENU = [
   ['titulo', 'Título'],
 ];
 
+// A antiga "Mais recentes primeiro" (que o Tasks não tem) segue valendo para quem já a usava:
+// aparece no fim, marcada, só enquanto é a escolhida. Trocada por outra, sai do menu.
+const ORDEM_ANTIGA = ['criacao', 'Mais recentes primeiro'];
+
 function escolherOrdem() {
+  const ordens = estado.ordemTarefas === ORDEM_ANTIGA[0] ? [...ORDENS_DO_MENU, ORDEM_ANTIGA] : ORDENS_DO_MENU;
   folhaDeOpcoes({
     titulo: 'Ordenar por',
     comMarca: true,
-    opcoes: ORDENS_DO_MENU.map(([ordem, rotulo]) => ({
+    opcoes: ordens.map(([ordem, rotulo]) => ({
       rotulo,
       atual: estado.ordemTarefas === ordem,
       acao: () => {
@@ -483,9 +487,19 @@ const MOTIVOS = {
 
 const mesmaLista = (a, b) => a.length === b.length && a.every((t, i) => t === b[i]);
 
+// O aviso depois de soltar: o que mudou e, quando a tarefa não pôde virar subtarefa, o porquê.
+// Trocar de nível e ligar a Minha ordem trazem o Desfazer; null quando não há o que desfazer.
+function avisoDoArraste({ trocouDeNivel, eraSubtarefa, ligouMinhaOrdem, motivo }) {
+  if (trocouDeNivel) return eraSubtarefa ? 'Subtarefa virou tarefa' : 'Tarefa virou subtarefa';
+  if (ligouMinhaOrdem) return motivo ? `${MOTIVOS[motivo]} Lista em Minha ordem.` : 'Lista em Minha ordem';
+  return null;
+}
+
 // Soltar uma linha arrastada: muda a ordem e, se o dedo foi para o lado, o nível (tarefa ou
-// subtarefa; regras em nucleo/tarefas-lista.js). Mudar a ordem liga a Minha ordem, como no Google
-// Tasks; nesse caso o aviso traz o Desfazer, que devolve a lista e a regra de antes.
+// subtarefa; regras em nucleo/tarefas-lista.js). Mudar a ordem de uma tarefa liga a Minha ordem,
+// como no Google Tasks. Trocar de nível ou ligar a Minha ordem traz o Desfazer no aviso, que
+// devolve a lista e a regra de antes (a tarefa que virou subtarefa volta com o id e a data de
+// criação dela).
 function aoSoltarLinha(raiz) {
   return (ids, id, { dx, mudou }) => {
     const maeDe = new Map(
@@ -497,19 +511,36 @@ function aoSoltarLinha(raiz) {
       { ordem: ids.map((x) => ({ id: x, mae: maeDe.get(x) })), id, recuo: recuoDoArraste(dx) },
       { gerarId: uid, agora: Date.now() },
     );
-    if (motivo) avisar(MOTIVOS[motivo]);
-    if (mesmaLista(novas, antes.tarefas)) return;
+    const eraSubtarefa = Boolean(maeDe.get(id));
+    const trocouDeNivel = novas.length !== antes.tarefas.length;
     // Só a tarefa que mudou de lugar entre as tarefas liga a Minha ordem; a subtarefa que anda
     // entre as irmãs, ou a linha que só troca de nível, não mexe na regra da lista.
-    const trocouDeNivel = novas.length !== antes.tarefas.length;
-    const ordemManual = mudou && !maeDe.get(id) && !trocouDeNivel;
+    const ligouMinhaOrdem = mudou && !eraSubtarefa && !trocouDeNivel && antes.ordem !== 'manual';
+    if (mesmaLista(novas, antes.tarefas) && !ligouMinhaOrdem) {
+      // Nada a gravar. A linha pode ter ficado onde o dedo soltou (a subtarefa solta sob uma
+      // tarefa que já está cheia): o redesenho a devolve ao lugar dela.
+      if (mudou) redesenhar();
+      if (motivo) avisar(MOTIVOS[motivo]);
+      return;
+    }
     estado.tarefas = novas;
-    if (ordemManual) estado.ordemTarefas = 'manual';
+    if (ligouMinhaOrdem) estado.ordemTarefas = 'manual';
     salvar();
     redesenhar();
-    if (motivo || !ordemManual || antes.ordem === 'manual') return;
-    avisarComDesfazer('Lista em Minha ordem', () => {
-      if (estado.ordemTarefas !== 'manual') return; // trocou a ordem pelo menu nesse meio-tempo
+    const aviso = avisoDoArraste({ trocouDeNivel, eraSubtarefa, ligouMinhaOrdem, motivo });
+    if (!aviso) {
+      if (motivo) avisar(MOTIVOS[motivo]);
+      return;
+    }
+    const depois = { tarefas: novas, quantas: novas.length, ordem: estado.ordemTarefas };
+    avisarComDesfazer(aviso, () => {
+      // Algo mudou a lista ou a regra nesse meio-tempo (uma tarefa nova, a ordem trocada pelo
+      // menu): devolver a lista de antes apagaria isso, então fica como está.
+      const intacta =
+        estado.tarefas === depois.tarefas &&
+        estado.tarefas.length === depois.quantas &&
+        estado.ordemTarefas === depois.ordem;
+      if (!intacta) return;
       estado.tarefas = antes.tarefas;
       estado.ordemTarefas = antes.ordem;
       salvar();
