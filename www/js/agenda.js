@@ -64,8 +64,9 @@ async function buscar(url) {
   throw new Error('redirecionamentos demais');
 }
 
-// Os eventos da semana de um calendário, ou null quando não deu para ler (sem rede, resposta
-// que não é calendário): aí continua valendo o que já estava guardado.
+// Os eventos da janela de um calendário (de 7 dias antes até 42 depois de hoje), ou null quando
+// não deu para ler (sem rede, resposta que não é calendário): aí continua valendo o que já
+// estava guardado.
 async function lerCalendario({ id, url }, dia) {
   try {
     const texto = await buscar(url);

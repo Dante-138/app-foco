@@ -49,8 +49,9 @@ rotinas do dia, hábitos e tarefas com prazo.
   o nome da rotina daquele dia da semana e, até hoje, um anel com a parte dos hábitos feitos.
   Tocar num dia lista embaixo os eventos e as tarefas em ordem de horário, a rotina e os
   hábitos; dá para concluir a tarefa ali e tocar nela para abrir. Os eventos vêm da última
-  leitura da agenda, sem chamada de rede nova, e ela guarda só os 7 dias que começam no dia da
-  leitura: no resto do mês, passado ou futuro, os dias aparecem sem eventos.
+  leitura da agenda, sem chamada de rede nova. A leitura guarda a janela de 7 dias antes de hoje
+  até 42 dias depois (50 dias, com até 300 eventos por calendário): fora dela, os dias aparecem
+  sem eventos. O Painel continua mostrando só hoje e amanhã.
 - **Gestos**: deslizar o dedo para o lado troca de aba, na ordem da barra: Painel, Hábitos,
   Rotinas, Tarefas. O app abre na última aba usada; na primeira vez, em Rotinas.
 - **Tema**: escuro (padrão), claro ou o do sistema, em Ajustes.

@@ -233,12 +233,15 @@ test('sanear eventos: só os de calendário existente e bem formados, até o lim
     { calendarioId: 'c1', titulo: 'Sem hora', dia: '2026-11-16', hora: null },
   ]);
 
-  rede.cache.agenda.eventos = Array.from({ length: 800 }, (_, i) => ({
-    calendarioId: 'c2',
-    titulo: `Evento ${i}`,
-    dia: '2026-11-16',
-    hora: null,
-  }));
+  rede.cache.agenda.eventos = Array.from(
+    { length: MAXIMO_DE_CALENDARIOS * EVENTOS_POR_CALENDARIO + 100 },
+    (_, i) => ({
+      calendarioId: 'c2',
+      titulo: `Evento ${i}`,
+      dia: '2026-11-16',
+      hora: null,
+    }),
+  );
   assert.equal(sanearRede(rede).cache.agenda.eventos.length, MAXIMO_DE_CALENDARIOS * EVENTOS_POR_CALENDARIO);
 
   rede.cache.agenda.eventos = { 0: 'não é lista' };

@@ -64,7 +64,8 @@ export function destinoDoRedirecionamento(resposta, origem) {
 // ----------------------------------------------------------------- formato
 
 export const MAXIMO_DE_CALENDARIOS = 5;
-export const EVENTOS_POR_CALENDARIO = 100;
+// Cabe a janela de 50 dias da agenda (nucleo/agenda.js) com vários eventos por dia.
+export const EVENTOS_POR_CALENDARIO = 300;
 export const LIMITES_DA_REDE = Object.freeze({ id: 64, nomeCalendario: 40, tituloEvento: 200 });
 
 export const VALIDADE_DA_AGENDA_MS = 30 * 60_000;

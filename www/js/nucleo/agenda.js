@@ -5,22 +5,27 @@ import { somaDias } from './datas.js';
 import { lerIcal, pareceIcal } from './ical.js';
 import { EVENTOS_POR_CALENDARIO } from './rede.js';
 
-// O cache guarda uma semana: sem rede, a agenda ainda vale por alguns dias.
-export const DIAS_DA_AGENDA = 7;
+// A janela lida e guardada, para o calendário do mês ter os eventos de cada dia: de 7 dias
+// antes de hoje até 42 dias depois (50 dias contando hoje). O Painel só mostra hoje e amanhã.
+export const DIAS_ANTES_DA_AGENDA = 7;
+export const DIAS_DEPOIS_DA_AGENDA = 42;
+export const DIAS_DA_AGENDA = DIAS_ANTES_DA_AGENDA + 1 + DIAS_DEPOIS_DA_AGENDA;
 
 // texto: o corpo que o calendário respondeu; dia: hoje, 'AAAA-MM-DD'.
-// Devolve os eventos da semana no formato guardado, ou null quando a resposta não é um
+// Devolve os eventos da janela no formato guardado, ou null quando a resposta não é um
 // calendário (página de erro, por exemplo): aí quem chama mantém o que já tinha.
 export function eventosDoCalendario(texto, calendarioId, dia) {
   if (!pareceIcal(texto)) return null;
-  return lerIcal(texto, { de: dia, dias: DIAS_DA_AGENDA, teto: EVENTOS_POR_CALENDARIO }).map(
-    (ocorrencia) => ({
-      calendarioId,
-      titulo: ocorrencia.titulo,
-      dia: ocorrencia.dia,
-      hora: ocorrencia.hora,
-    }),
-  );
+  return lerIcal(texto, {
+    de: somaDias(dia, -DIAS_ANTES_DA_AGENDA),
+    dias: DIAS_DA_AGENDA,
+    teto: EVENTOS_POR_CALENDARIO,
+  }).map((ocorrencia) => ({
+    calendarioId,
+    titulo: ocorrencia.titulo,
+    dia: ocorrencia.dia,
+    hora: ocorrencia.hora,
+  }));
 }
 
 // Troca os eventos de um calendário pelos que acabaram de ser lidos; os dos outros ficam.

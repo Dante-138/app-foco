@@ -2522,6 +2522,8 @@ const ROTAS = {
       ['UID:3', 'SUMMARY:Feriado', 'DTSTART;VALUE=DATE:20261116'],
       ['UID:4', 'SUMMARY:Reunião em UTC', 'DTSTART:20261116T110000Z'], // 8h em São Paulo
       ['UID:5', 'SUMMARY:Semana que vem', 'DTSTART:20261125T100000'],
+      // Daqui a 20 dias: fora do Painel (só hoje e amanhã), mas no calendário do mês.
+      ['UID:7', 'SUMMARY:Prova final', 'DTSTART;VALUE=DATE:20261206'],
     ),
   },
   // O Blackboard manda para outro caminho do mesmo host: o app segue.
@@ -2675,12 +2677,26 @@ test('agenda e clima: nada é pedido à rede até ligar; clima e calendário apa
       ['Faculdade', AGENDA_BLACKBOARD],
     ],
   );
-  assert.equal(rede.cache.agenda.eventos.length, 6);
+  // A janela guardada vai de 7 dias antes a 42 depois de hoje: as 15 aulas de segunda e terça
+  // (9/11 a 22/12) e os 6 eventos soltos, e não só os 6 de hoje e amanhã.
+  const guardados = rede.cache.agenda.eventos;
+  assert.equal(guardados.length, 21);
+  assert.deepEqual(
+    guardados.filter((e) => e.titulo === 'Prova final').map((e) => e.dia),
+    ['2026-12-06'],
+  );
 
   // Recarregar com o cache novo mostra tudo sem chamar a rede de novo.
   await recarregar(pagina);
   await visivel(pagina.getByText('São Paulo · 24° agora · 18° a 27° · chuva 60%'));
   assert.equal((await agendaNaTela(pagina)).length, 6);
+  assert.deepEqual(await chamadasDeRede(pagina), []);
+
+  // O calendário do mês mostra os eventos de além da semana: dezembro, daqui a 20 dias.
+  await pagina.getByRole('button', { name: /16 de novembro/i }).click();
+  const folha = pagina.getByRole('dialog');
+  await botao(folha, 'Próximo mês').click();
+  await visivel(folha.getByRole('button', { name: '6 de dezembro, 1 evento' }));
   assert.deepEqual(await chamadasDeRede(pagina), []);
   assert.deepEqual(erros, []);
 });

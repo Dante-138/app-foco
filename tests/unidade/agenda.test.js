@@ -14,18 +14,48 @@ const GOOGLE = 'https://calendar.google.com/calendar/ical/exemplo/basic.ics';
 const ical = (...linhas) => ['BEGIN:VCALENDAR', ...linhas, 'END:VCALENDAR'].join('\r\n');
 const evento = (...linhas) => ['BEGIN:VEVENT', ...linhas, 'END:VEVENT'].join('\r\n');
 
-test('do iCal para os eventos guardados: a semana a partir de hoje, com o id do calendário', () => {
+test('do iCal para os eventos guardados: de 7 dias antes a 42 depois de hoje, com o id do calendário', () => {
   const texto = ical(
-    evento('SUMMARY:Aula', 'DTSTART:20261102T193000', 'RRULE:FREQ=WEEKLY'),
+    evento('SUMMARY:Aula', 'DTSTART:20261102T193000', 'RRULE:FREQ=WEEKLY;COUNT=3'),
     evento('SUMMARY:Entrega', 'DTSTART;VALUE=DATE:20261117'),
     evento('SUMMARY:Semana que vem', 'DTSTART:20261123T193000'),
-    evento('SUMMARY:Ontem', 'DTSTART:20261115'),
+    evento('SUMMARY:Retrasado', 'DTSTART:20261108'),
   );
-  assert.equal(DIAS_DA_AGENDA, 7);
+  assert.equal(DIAS_DA_AGENDA, 50);
   assert.deepEqual(eventosDoCalendario(texto, 'c1', HOJE), [
+    { calendarioId: 'c1', titulo: 'Aula', dia: '2026-11-09', hora: '19:30' },
     { calendarioId: 'c1', titulo: 'Aula', dia: '2026-11-16', hora: '19:30' },
     { calendarioId: 'c1', titulo: 'Entrega', dia: '2026-11-17', hora: null },
+    { calendarioId: 'c1', titulo: 'Semana que vem', dia: '2026-11-23', hora: '19:30' },
   ]);
+});
+
+test('a janela vai de 9/11 (7 dias antes) a 28/12 (42 depois): um evento daqui a 20 dias entra', () => {
+  const texto = ical(
+    evento('SUMMARY:Daqui a 20 dias', 'DTSTART:20261206T100000'),
+    evento('SUMMARY:Primeiro dia', 'DTSTART:20261109'),
+    evento('SUMMARY:Último dia', 'DTSTART:20261228'),
+    evento('SUMMARY:Antes', 'DTSTART:20261108'),
+    evento('SUMMARY:Depois', 'DTSTART:20261229'),
+  );
+  assert.deepEqual(
+    eventosDoCalendario(texto, 'c1', HOJE).map((e) => [e.titulo, e.dia]),
+    [
+      ['Primeiro dia', '2026-11-09'],
+      ['Daqui a 20 dias', '2026-12-06'],
+      ['Último dia', '2026-12-28'],
+    ],
+  );
+});
+
+test('o teto por calendário aguenta a janela: um evento por dia e vários por dia cabem', () => {
+  const diario = evento('SUMMARY:Diário', 'DTSTART:20261101T080000', 'RRULE:FREQ=DAILY');
+  const tres = ['A', 'B', 'C'].map((n) =>
+    evento(`SUMMARY:${n}`, 'DTSTART:20261101T090000', 'RRULE:FREQ=DAILY'),
+  );
+  assert.equal(eventosDoCalendario(ical(diario), 'c1', HOJE).length, DIAS_DA_AGENDA);
+  assert.equal(eventosDoCalendario(ical(diario, ...tres), 'c1', HOJE).length, 4 * DIAS_DA_AGENDA);
+  assert.ok(4 * DIAS_DA_AGENDA <= EVENTOS_POR_CALENDARIO);
 });
 
 test('o que foi lido do iCal passa pelo saneador do armazenamento sem mudar', () => {
