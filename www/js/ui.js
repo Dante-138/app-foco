@@ -619,6 +619,10 @@ export function aoSegurar(elemento, acao) {
 //   alvos     (linha) => seletor das linhas que podem ficar logo abaixo dela (a seção só passa
 //             para antes de outra seção); sem ele, qualquer linha.
 //   fim       () => elemento antes do qual a linha fica quando vai para o fim da lista.
+//   lados     a linha acompanha o dedo também para os lados (até LADO_MAXIMO px), e aoSoltar é
+//             chamado mesmo sem mudar a ordem, com um terceiro argumento { dx, mudou }: quanto o
+//             dedo andou para o lado e se a ordem mudou (na aba Tarefas, vira subtarefa).
+const LADO_MAXIMO = 48;
 const FOLGA_DO_DEDO = 10; // px que o dedo pode tremer enquanto segura
 const BORDA_QUE_ROLA = 56; // px perto da borda da área rolável em que a lista rola sozinha
 const ASSENTAR_MS = 160; // a linha solta desliza do dedo para o lugar dela
@@ -668,7 +672,7 @@ function deslizarLinhas(linhas, mudar) {
 
 export function reordenavel(
   elemento,
-  { linhas, pega, aoSoltar, imediato = false, chave = 'id', junto, alvos, fim },
+  { linhas, pega, aoSoltar, imediato = false, chave = 'id', junto, alvos, fim, lados = false },
 ) {
   let espera = null;
   let inicio = null;
@@ -701,6 +705,8 @@ export function reordenavel(
     const antes = ids().join('\n');
     const ponteiro = inicio.ponteiro; // só o dedo que levantou a linha move e solta; outro dedo não
     let dedoY = inicio.y;
+    const dedoX0 = inicio.x;
+    let dedoX = dedoX0;
     let deslocamento = 0; // translateY da linha levantada
     const pegaY = inicio.y - linha.getBoundingClientRect().top; // onde o dedo pegou a linha
     let quadro = null;
@@ -712,6 +718,10 @@ export function reordenavel(
       const naLista = linha.getBoundingClientRect().top - deslocamento;
       deslocamento = dedoY - pegaY - naLista;
       linha.style.transform = `translateY(${deslocamento}px)`;
+      if (lados) {
+        const lado = Math.min(Math.max(dedoX - dedoX0, -LADO_MAXIMO), LADO_MAXIMO);
+        linha.style.translate = `${lado}px 0`;
+      }
     };
 
     // O lugar é antes da primeira linha (entre os alvos) cujo meio está abaixo do dedo; sem
@@ -739,6 +749,7 @@ export function reordenavel(
     const mover = (e) => {
       if (e.pointerId !== ponteiro) return;
       dedoY = e.clientY;
+      dedoX = e.clientX;
       posicionar();
     };
     // Com o dedo parado perto da borda, a lista continua rolando, e a linha acompanha.
@@ -765,6 +776,7 @@ export function reordenavel(
       };
       const solta = deslocamento;
       linha.style.transform = '';
+      linha.style.translate = '';
       // O sistema tomou o gesto (pointercancel): a linha volta para onde estava e nada grava.
       if (e.type === 'pointercancel') {
         lugar.pai.insertBefore(linha, lugar.proxima);
@@ -780,7 +792,7 @@ export function reordenavel(
       if (!mudou) lugar.pai.insertBefore(linha, lugar.proxima);
       const gravar = () => {
         concluir();
-        if (mudou) aoSoltar(depois, id);
+        if (mudou || lados) aoSoltar(depois, id, { dx: dedoX - dedoX0, mudou });
       };
       if (semMovimento() || Math.abs(solta) < 1) {
         gravar();
