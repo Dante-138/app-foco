@@ -135,3 +135,67 @@ export function sequencias(habito, registro, dia, pausas = SEM_PAUSAS) {
   const viva = anterior !== null && devidosEntre(habito, anterior, dia, pausas) === 0;
   return { atual: viva ? corrida : 0, melhor };
 }
+
+// Pontuação de cada dia de "de" até "ate", como o gráfico de estabilidade do Loop mostra:
+// [{ dia, valor }], o valor de cada dia igual ao de pontuacao(habito, registro, dia, pausas).
+// A conta anda um dia por vez desde o primeiro registro, em vez de refazer o histórico a cada dia.
+export function serieDePontuacao(habito, registro, { de, ate, pausas = SEM_PAUSAS }) {
+  const serie = [];
+  const primeiro = diasRegistrados(registro, ate)[0];
+  let pontos = 0;
+  for (let d = primeiro && primeiro < de ? primeiro : de; d <= ate; d = somaDias(d, 1)) {
+    const valor = registro[d];
+    const registrado = valor !== undefined && valor !== 'pulado';
+    const doDia = registrado ? pontos * PESO + parteCumprida(habito, valor) * (1 - PESO) : pontos;
+    if (d >= de) serie.push({ dia: d, valor: doDia });
+    // Dia em branco que o hábito pedia pesa nos dias seguintes; o próprio dia ainda não.
+    if (valor !== undefined) pontos = doDia;
+    else if (valeNoDia(habito, d, pausas)) pontos *= PESO;
+  }
+  return serie;
+}
+
+// Visão geral da tela do hábito, como a do Loop: a pontuação de hoje, quanto ela mudou desde 30 e
+// 365 dias atrás e quantas vezes o hábito foi cumprido (o numérico conta os dias que bateram a meta).
+export function visaoGeral(habito, registro, dia, pausas = SEM_PAUSAS) {
+  const hoje = pontuacao(habito, registro, dia, pausas);
+  return {
+    pontuacao: hoje,
+    mes: hoje - pontuacao(habito, registro, somaDias(dia, -30), pausas),
+    ano: hoje - pontuacao(habito, registro, somaDias(dia, -365), pausas),
+    total: diasRegistrados(registro, dia).filter((d) => cumprido(habito, registro[d])).length,
+  };
+}
+
+// Todas as correntes (sequências de dias cumprindo o hábito) até "dia", da mais antiga para a mais
+// nova: [{ inicio, fim, tamanho }], início e fim no primeiro e no último dia cumprido. Mesma regra
+// de sequencias(): o tamanho conta só os dias cumpridos; folga e pausa não quebram nem contam.
+export function correntes(habito, registro, dia, pausas = SEM_PAUSAS) {
+  const lista = [];
+  let corrida = null;
+  let anterior = null;
+  const fechar = () => {
+    if (corrida) lista.push(corrida);
+    corrida = null;
+  };
+  for (const d of diasRegistrados(registro, dia)) {
+    if (anterior !== null && devidosEntre(habito, anterior, d, pausas) > 0) fechar();
+    if (cumprido(habito, registro[d])) {
+      corrida = corrida
+        ? { ...corrida, fim: d, tamanho: corrida.tamanho + 1 }
+        : { inicio: d, fim: d, tamanho: 1 };
+    } else if (registro[d] !== 'pulado') fechar();
+    anterior = d;
+  }
+  fechar();
+  return lista;
+}
+
+// As "correntes mais longas" do Loop: as n maiores (no empate, a mais recente), da mais recente para
+// a mais antiga.
+export function maioresCorrentes(lista, n = 10) {
+  return [...lista]
+    .sort((a, b) => b.tamanho - a.tamanho || b.fim.localeCompare(a.fim))
+    .slice(0, n)
+    .sort((a, b) => b.fim.localeCompare(a.fim));
+}

@@ -99,6 +99,18 @@ async function recarregar(pagina) {
   await pagina.reload();
 }
 
+// Na aba Hábitos, como no Loop, não há o botão de Ajustes: o ⋮ do topo leva a eles.
+async function abrirAjustesDosHabitos(pagina) {
+  await botao(pagina, 'Mais opções').click();
+  await pagina.getByRole('menuitem', { name: 'Ajustes' }).click();
+}
+
+// Edição de um hábito como no Loop: o toque no nome abre a tela do hábito, e o lápis, a edição.
+async function editarHabitoPelaTela(pagina, nome) {
+  await botao(pagina, nome).click();
+  await botao(pagina, 'Editar').click();
+}
+
 async function esperarTema(pagina, esperado) {
   await pagina.waitForFunction((valor) => document.documentElement.dataset.tema === valor, esperado, ESPERA);
 }
@@ -1076,6 +1088,7 @@ test('hábito de sim ou não: o toque alterna feito, folga e não feito', async 
 
   await botao(pagina, 'Hábitos').click();
   await botao(pagina, 'Novo hábito').click();
+  await botao(pagina, 'Sim ou não').click();
   await pagina.getByLabel('Nome').fill('Leitura');
   await botao(pagina, 'Salvar').click();
 
@@ -1095,10 +1108,10 @@ test('hábito numérico: aceita milhar no costume brasileiro e recusa texto que 
 
   await botao(pagina, 'Hábitos').click();
   await botao(pagina, 'Novo hábito').click();
+  await botao(pagina, 'Mensurável').click();
   await pagina.getByLabel('Nome').fill('Passos');
-  await botao(pagina, 'Numérico').click();
   await pagina.getByLabel('Unidade').fill('passos');
-  await pagina.getByLabel('Meta por dia').fill('10.000');
+  await pagina.getByLabel('Meta').fill('10.000');
   await botao(pagina, 'Salvar').click();
 
   await botao(pagina, 'Passos, hoje: 0 passos').click();
@@ -1123,6 +1136,7 @@ test('hábito: cumprir destaca a célula e o anel; as outras marcas só dão o p
 
   await botao(pagina, 'Hábitos').click();
   await botao(pagina, 'Novo hábito').click();
+  await botao(pagina, 'Sim ou não').click();
   await pagina.getByLabel('Nome').fill('Leitura');
   await botao(pagina, 'Salvar').click();
 
@@ -1146,7 +1160,7 @@ test('hábito: cumprir destaca a célula e o anel; as outras marcas só dão o p
   assert.deepEqual(erros, []);
 });
 
-test('hábito: a edição mostra a pontuação e as sequências, e o anel acompanha', async (t) => {
+test('hábito: a tela do hábito mostra a pontuação e as correntes, e o anel acompanha', async (t) => {
   const { pagina, erros } = await abrir(t);
   const tracoDoAnel = () =>
     pagina.evaluate(() =>
@@ -1157,6 +1171,7 @@ test('hábito: a edição mostra a pontuação e as sequências, e o anel acompa
 
   await botao(pagina, 'Hábitos').click();
   await botao(pagina, 'Novo hábito').click();
+  await botao(pagina, 'Sim ou não').click();
   await pagina.getByLabel('Nome').fill('Leitura');
   await botao(pagina, 'Salvar').click();
   await visivel(botao(pagina, 'Leitura, hoje: não feito'));
@@ -1171,11 +1186,16 @@ test('hábito: a edição mostra a pontuação e as sequências, e o anel acompa
   );
   assert.ok((await tracoDoAnel()) > 0);
 
-  await botao(pagina, 'Editar Leitura').click();
-  await visivel(pagina.getByText('Pontuação 15%. Sequência atual: 3 dias. Melhor: 3 dias.'));
-  await botao(pagina, 'Cancelar').click();
+  // Como no Loop, o toque no nome abre a tela do hábito: visão geral e correntes mais longas.
+  const numeros = () => pagina.locator('.visao-numero b').allTextContents();
+  const correntes = () => pagina.locator('.corrente-barra').allTextContents();
+  await botao(pagina, 'Leitura').click();
+  await visivel(pagina.getByRole('dialog', { name: 'Leitura' }));
+  assert.deepEqual(await numeros(), ['15%', '+15%', '+15%', '3']);
+  assert.deepEqual(await correntes(), ['3']);
+  await botao(pagina, 'Voltar').click();
 
-  // Ontem volta para "não feito" (feito -> pulado -> vazio): a sequência atual fica só com hoje.
+  // Ontem volta para "não feito" (feito -> pulado -> vazio): a corrente se parte em duas.
   await pagina.locator('.habito .cel').nth(1).click();
   await pagina.locator('.habito .cel').nth(1).click();
   await pagina.waitForFunction(
@@ -1183,8 +1203,10 @@ test('hábito: a edição mostra a pontuação e as sequências, e o anel acompa
     null,
     ESPERA,
   );
-  await botao(pagina, 'Editar Leitura').click();
-  await visivel(pagina.getByText(/Sequência atual: 1 dia\. Melhor: 1 dia\./));
+  await botao(pagina, 'Leitura').click();
+  await visivel(pagina.getByRole('dialog', { name: 'Leitura' }));
+  assert.deepEqual(await numeros(), ['10%', '+10%', '+10%', '2']);
+  assert.deepEqual(await correntes(), ['1', '1']);
   assert.deepEqual(erros, []);
 });
 
@@ -1250,6 +1272,7 @@ test('hábito: segurar a célula abre a nota do dia, sem mudar a marca; o ponto 
 
   await botao(pagina, 'Hábitos').click();
   await botao(pagina, 'Novo hábito').click();
+  await botao(pagina, 'Sim ou não').click();
   await pagina.getByLabel('Nome').fill('Leitura');
   await botao(pagina, 'Salvar').click();
 
@@ -1280,7 +1303,7 @@ test('hábito: segurar a célula abre a nota do dia, sem mudar a marca; o ponto 
   assert.deepEqual(erros, []);
 });
 
-test('hábitos: ocultar concluídos esconde o que já foi resolvido hoje, e o filtro traz de volta', async (t) => {
+test('hábitos: ocultar marcado esconde o que já foi resolvido hoje, e o filtro traz de volta', async (t) => {
   const habito = (id, nome) => ({
     id,
     nome,
@@ -1296,12 +1319,15 @@ test('hábitos: ocultar concluídos esconde o que já foi resolvido hoje, e o fi
     habitos: [habito('a', 'Leitura'), habito('b', 'Água')],
   });
   const { pagina, erros } = await abrir(t, { salvo });
-  const filtro = pagina.locator('.filtro');
+  // O filtro do Loop: menu com caixas de marcar; a linha "Filtro: N ocultos" não existe mais.
+  const ocultarMarcado = async () => {
+    await botao(pagina, 'Filtro').click();
+    return pagina.getByRole('menuitemcheckbox', { name: 'Ocultar marcado' });
+  };
   const sumiu = (nome) =>
     pagina.waitForFunction((n) => !document.querySelector(`[aria-label^="${n}, hoje"]`), nome, ESPERA);
 
-  await filtro.click();
-  await pagina.getByRole('switch', { name: 'Ocultar concluídos' }).click();
+  await (await ocultarMarcado()).click();
   assert.equal(JSON.parse(await lerSalvo(pagina, CHAVE)).ocultarConcluidos, true);
 
   // Marcado como feito, o hábito ainda mostra a resposta ao toque e só depois sai da grade.
@@ -1309,51 +1335,51 @@ test('hábitos: ocultar concluídos esconde o que já foi resolvido hoje, e o fi
   await visivel(botao(pagina, 'Leitura, hoje: feito'));
   await sumiu('Leitura');
   await visivel(botao(pagina, 'Água, hoje: não feito'));
-  assert.equal(await filtro.textContent(), 'Filtro: 1 oculto');
 
   // Com todos resolvidos, a grade avisa e o filtro continua ao alcance.
   await botao(pagina, 'Água, hoje: não feito').click();
   await sumiu('Água');
   await visivel(pagina.getByText('Tudo feito por hoje'));
-  assert.equal(await filtro.textContent(), 'Filtro: 2 ocultos');
 
-  // Desligar o filtro traz os dois de volta, e a escolha fica salva.
-  await filtro.click();
-  const interruptor = pagina.getByRole('switch', { name: 'Ocultar concluídos' });
-  assert.equal(await interruptor.getAttribute('aria-checked'), 'true');
-  await interruptor.click();
+  // Desmarcar traz os dois de volta, e a escolha fica salva.
+  const caixa = await ocultarMarcado();
+  assert.equal(await caixa.getAttribute('aria-checked'), 'true');
+  await caixa.click();
   await visivel(botao(pagina, 'Leitura, hoje: feito'));
   await visivel(botao(pagina, 'Água, hoje: feito'));
-  assert.equal(await filtro.textContent(), 'Filtro');
   assert.equal(JSON.parse(await lerSalvo(pagina, CHAVE)).ocultarConcluidos, false);
   assert.deepEqual(erros, []);
 });
 
 test('hábitos: arquivar tira da grade sem apagar; o filtro mostra e dá para desarquivar', async (t) => {
   const { pagina, erros } = await abrir(t);
+  // Como no Loop: segurar o nome seleciona, e o ⋮ da barra de ação arquiva ou desarquiva.
+  const pelaSelecao = async (acao) => {
+    await pagina.locator('.habito-nome', { hasText: 'Leitura' }).click({ delay: 800 });
+    await botao(pagina, 'Mais opções').click();
+    await pagina.getByRole('menuitem', { name: acao }).click();
+  };
 
   await botao(pagina, 'Hábitos').click();
   await botao(pagina, 'Novo hábito').click();
+  await botao(pagina, 'Sim ou não').click();
   await pagina.getByLabel('Nome').fill('Leitura');
   await botao(pagina, 'Salvar').click();
   await botao(pagina, 'Leitura, hoje: não feito').click();
   await visivel(botao(pagina, 'Leitura, hoje: feito'));
 
-  await botao(pagina, 'Editar Leitura').click();
-  await botao(pagina, 'Arquivar').click();
+  await pelaSelecao('Arquivar');
   await visivel(pagina.getByText('Nenhum hábito ativo'));
   await visivel(pagina.getByText(/Hábito arquivado/));
   const salvo = JSON.parse(await lerSalvo(pagina, CHAVE));
   assert.equal(salvo.habitos[0].arquivado, true);
   assert.deepEqual(Object.values(salvo.registros[salvo.habitos[0].id]), ['feito']); // o histórico fica
 
-  await pagina.locator('.filtro').click();
-  await pagina.getByRole('switch', { name: 'Ocultar arquivados' }).click();
+  await botao(pagina, 'Filtro').click();
+  await pagina.getByRole('menuitemcheckbox', { name: 'Ocultar arquivado' }).click();
   await visivel(pagina.locator('.habito.arquivado'));
-  await visivel(pagina.getByText('arquivado', { exact: true }));
 
-  await botao(pagina, 'Editar Leitura').click();
-  await botao(pagina, 'Desarquivar').click();
+  await pelaSelecao('Desarquivar');
   await visivel(botao(pagina, 'Leitura, hoje: feito'));
   assert.equal(await pagina.locator('.habito.arquivado').count(), 0);
   assert.equal(JSON.parse(await lerSalvo(pagina, CHAVE)).habitos[0].arquivado, false);
@@ -1949,7 +1975,7 @@ test('subtarefas: criar, marcar, editar e remover na tarefa aberta; na lista fic
 
 // ------------------------------------------------------------ férias e feriados
 
-test('pausas: férias e feriados deixam os hábitos de folga e a sequência não quebra', async (t) => {
+test('pausas: férias e feriados deixam os hábitos de folga e a pontuação não cai', async (t) => {
   // O relógio começa no sábado, 14/11/2026. A Leitura foi feita de 08 a 12; a sexta 13 ficou em branco.
   const feitos = Object.fromEntries(['08', '09', '10', '11', '12'].map((d) => [`2026-11-${d}`, 'feito']));
   const salvo = JSON.stringify({
@@ -1964,15 +1990,17 @@ test('pausas: férias e feriados deixam os hábitos de folga e a sequência não
   });
   const pausasSalvas = async () =>
     JSON.parse(await lerSalvo(pagina, CHAVE)).pausas.map((p) => [p.nome, p.de, p.ate]);
-  const resumoDaLeitura = async () => {
-    await botao(pagina, 'Editar Leitura').click();
-    const texto = await pagina.locator('dialog[open] .dica').first().textContent();
-    await botao(pagina, 'Cancelar').click();
+  // Estabilidade da Leitura, na visão geral da tela do hábito (como no Loop): o dia em branco que o
+  // hábito pedia faz a pontuação cair; dia de pausa, não.
+  const estabilidadeDaLeitura = async () => {
+    await botao(pagina, 'Leitura').click();
+    const texto = await pagina.locator('dialog[open] .visao-numero b').first().textContent();
+    await botao(pagina, 'Voltar').click();
     await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
     return texto;
   };
   const abrirPausas = async (rotulo) => {
-    await botao(pagina, 'Ajustes').click();
+    await abrirAjustesDosHabitos(pagina);
     await botao(pagina, rotulo).click();
     await visivel(pagina.getByRole('heading', { name: 'Férias e feriados' }));
   };
@@ -1982,8 +2010,8 @@ test('pausas: férias e feriados deixam os hábitos de folga e a sequência não
   };
   const sexta = pagina.getByRole('button', { name: /^Leitura, sex\., dia 13/ });
 
-  // Sem pausa, a sexta em branco quebrou a sequência.
-  assert.match(await resumoDaLeitura(), /Sequência atual: 0 dias\. Melhor: 5 dias/);
+  // Sem pausa, a sexta em branco pesou na pontuação.
+  assert.equal(await estabilidadeDaLeitura(), '22%');
   assert.equal(await sexta.getAttribute('aria-label'), 'Leitura, sex., dia 13: não feito');
 
   // Feriado na sexta (sem a data final, vale um dia só): a sequência volta e nada é gravado no dia.
@@ -1997,7 +2025,7 @@ test('pausas: férias e feriados deixam os hábitos de folga e a sequência não
   assert.deepEqual(await pausasSalvas(), [['Feriado', '2026-11-13', '2026-11-13']]);
   assert.equal(await sexta.getAttribute('aria-label'), 'Leitura, sex., dia 13: folga');
   assert.match(await sexta.getAttribute('class'), /folga-auto/);
-  assert.match(await resumoDaLeitura(), /Sequência atual: 5 dias\. Melhor: 5 dias/);
+  assert.equal(await estabilidadeDaLeitura(), '23%');
   assert.equal(Object.hasOwn(JSON.parse(await lerSalvo(pagina, CHAVE)).registros.h, '2026-11-13'), false);
 
   // Férias com as datas trocadas entram em ordem; cobrindo hoje, o Painel tira o hábito da conta.
@@ -2026,7 +2054,7 @@ test('pausas: férias e feriados deixam os hábitos de folga e a sequência não
   await fecharPausas();
   assert.deepEqual(await pausasSalvas(), [['Pausa', '2026-11-14', '2026-11-16']]);
   assert.equal(await sexta.getAttribute('aria-label'), 'Leitura, sex., dia 13: não feito');
-  assert.match(await resumoDaLeitura(), /Sequência atual: 0 dias\. Melhor: 5 dias/);
+  assert.equal(await estabilidadeDaLeitura(), '22%');
   assert.deepEqual(erros, []);
 });
 
@@ -2497,7 +2525,7 @@ test('avisos do dia: resumo, revisão, rotina no relógio e lembrete do hábito 
   await avisos('rotina', 0);
 
   // Ligada em Ajustes, a rotina de hoje e de amanhã passa a avisar no relógio.
-  await botao(pagina, 'Ajustes').click();
+  await abrirAjustesDosHabitos(pagina);
   const rotinaNoRelogio = pagina.getByRole('switch', { name: /Rotina no relógio/ });
   assert.equal(await rotinaNoRelogio.getAttribute('aria-checked'), 'false');
   await rotinaNoRelogio.click();
@@ -2524,9 +2552,10 @@ test('avisos do dia: resumo, revisão, rotina no relógio e lembrete do hábito 
   ]);
 
   // Lembrete num hábito: avisa hoje e amanhã, com o botão "Feito".
-  await botao(pagina, 'Editar Alongar').click();
-  await pagina.getByLabel('Lembrete (opcional)').fill('08:00');
+  await editarHabitoPelaTela(pagina, 'Alongar');
+  await pagina.getByLabel('Lembrete').fill('08:00');
   await botao(pagina, 'Salvar').click();
+  await botao(pagina, 'Voltar').click();
   const [deHoje, deAmanha] = await avisos('habito', 2);
   assert.deepEqual(
     [deHoje.title, deHoje.body, deHoje.actionTypeId],
@@ -2536,9 +2565,10 @@ test('avisos do dia: resumo, revisão, rotina no relógio e lembrete do hábito 
   assert.equal(JSON.parse(await lerSalvo(pagina, CHAVE)).habitos[1].lembrete, '08:00');
 
   // Hábito ligado a item com horário é avisado pela rotina: o lembrete dele não duplica.
-  await botao(pagina, 'Editar Leitura').click();
-  await pagina.getByLabel('Lembrete (opcional)').fill('21:00');
+  await editarHabitoPelaTela(pagina, 'Leitura');
+  await pagina.getByLabel('Lembrete').fill('21:00');
   await botao(pagina, 'Salvar').click();
+  await botao(pagina, 'Voltar').click();
   await pagina.waitForFunction(
     (chave) => JSON.parse(localStorage.getItem(chave)).habitos[0].lembrete === '21:00',
     CHAVE,
@@ -2700,6 +2730,7 @@ test('duas abas: o que uma grava aparece na outra, sem sobrescrever', async (t) 
   // Aba A cria um hábito.
   await botao(abaA, 'Hábitos').click();
   await botao(abaA, 'Novo hábito').click();
+  await botao(abaA, 'Sim ou não').click();
   await abaA.getByLabel('Nome').fill('Leitura');
   await botao(abaA, 'Salvar').click();
   await visivel(botao(abaA, 'Leitura, hoje: não feito'));
@@ -2733,12 +2764,13 @@ test('backup: os dados copiados em um aparelho são restaurados em outro', async
   await origem.pagina.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url });
   await botao(origem.pagina, 'Hábitos').click();
   await botao(origem.pagina, 'Novo hábito').click();
+  await botao(origem.pagina, 'Sim ou não').click();
   await origem.pagina.getByLabel('Nome').fill('Leitura');
   await botao(origem.pagina, 'Salvar').click();
   await botao(origem.pagina, 'Leitura, hoje: não feito').click();
   await visivel(botao(origem.pagina, 'Leitura, hoje: feito'));
 
-  await botao(origem.pagina, 'Ajustes').click();
+  await abrirAjustesDosHabitos(origem.pagina);
   await botao(origem.pagina, 'Copiar dados').click();
   await visivel(origem.pagina.getByText('Dados copiados: 0 rotinas, 1 hábito, 0 tarefas.'));
   const copiado = await origem.pagina.evaluate(() => navigator.clipboard.readText());
@@ -2768,11 +2800,12 @@ test('restaurar recusa texto que não é backup e não mexe nos dados', async (t
   const { pagina, erros } = await abrir(t);
   await botao(pagina, 'Hábitos').click();
   await botao(pagina, 'Novo hábito').click();
+  await botao(pagina, 'Sim ou não').click();
   await pagina.getByLabel('Nome').fill('Leitura');
   await botao(pagina, 'Salvar').click();
   const antes = await lerSalvo(pagina, CHAVE);
 
-  await botao(pagina, 'Ajustes').click();
+  await abrirAjustesDosHabitos(pagina);
   await botao(pagina, 'Colar para restaurar').click();
   const campoDeTexto = pagina.getByLabel('Texto do backup');
 
@@ -2802,11 +2835,12 @@ test('restaurar guarda os dados anteriores na cópia de segurança', async (t) =
   const { pagina, erros } = await abrir(t);
   await botao(pagina, 'Hábitos').click();
   await botao(pagina, 'Novo hábito').click();
+  await botao(pagina, 'Sim ou não').click();
   await pagina.getByLabel('Nome').fill('Vai ser substituído');
   await botao(pagina, 'Salvar').click();
   const antes = await lerSalvo(pagina, CHAVE);
 
-  await botao(pagina, 'Ajustes').click();
+  await abrirAjustesDosHabitos(pagina);
   await botao(pagina, 'Colar para restaurar').click();
   await pagina
     .getByLabel('Texto do backup')
@@ -2834,6 +2868,7 @@ test('voltar fecha a folha aberta em vez de sair do app', async (t) => {
   // O app continua aberto, na mesma aba, e a folha abre de novo normalmente.
   await visivel(pagina.getByText('Nenhum hábito ainda'));
   await botao(pagina, 'Novo hábito').click();
+  await botao(pagina, 'Sim ou não').click();
   await pagina.getByLabel('Nome').fill('Leitura');
   await botao(pagina, 'Salvar').click();
   await visivel(botao(pagina, 'Leitura, hoje: não feito'));
@@ -2963,7 +2998,9 @@ test('trocar de aba não tira o botão + do lugar, nem por um quadro (Chrome do 
     const posicoes = await pagina.evaluate(async (nome) => {
       const fab = document.getElementById('fab');
       const vistas = new Set();
+      // A aba Hábitos não tem o + flutuante (no Loop ele fica no topo): só conta onde ele aparece.
       const anotar = () => {
+        if (fab.hidden) return;
         const r = fab.getBoundingClientRect();
         vistas.add(`${Math.round(r.right)},${Math.round(r.bottom)}`);
       };
@@ -3107,6 +3144,7 @@ test('hábito com dias da semana: fora deles o dia vira folga sem gravar nada', 
 
   await botao(pagina, 'Hábitos').click();
   await botao(pagina, 'Novo hábito').click();
+  await botao(pagina, 'Sim ou não').click();
   await pagina.getByLabel('Nome').fill('Leitura');
   // Todos os dias vêm ligados; desligar o de hoje.
   assert.equal(await pagina.locator('.dia-semana[aria-pressed=true]').count(), 7);
@@ -3126,7 +3164,7 @@ test('hábito com dias da semana: fora deles o dia vira folga sem gravar nada', 
   await visivel(botao(pagina, 'Leitura, hoje: feito'));
 
   // O último dia ligado não desliga: o hábito vale em pelo menos um dia.
-  await pagina.locator('.habito-nome').first().click();
+  await editarHabitoPelaTela(pagina, 'Leitura');
   await visivel(botao(pagina, 'Domingo'));
   for (const nome of nomes) {
     if ((await botao(pagina, nome).getAttribute('aria-pressed')) === 'true')
@@ -3139,8 +3177,9 @@ test('hábito com dias da semana: fora deles o dia vira folga sem gravar nada', 
 test('título grande: encolhe ao rolar a lista e volta ao subir', async (t) => {
   const { pagina } = await abrir(t);
   await visivel(pagina.getByText('Nenhuma rotina ainda'));
-  // O título fica no topo do app, que a lista de notas das Rotinas troca pela busca (como no Keep).
-  await pagina.locator('#abas button', { hasText: 'Hábitos' }).click();
+  // O título fica no topo do app, que a lista de notas das Rotinas troca pela busca (como no Keep) e
+  // a aba Hábitos troca pela barra do Loop e a Tarefas tem título próprio: vale a aba Painel.
+  await pagina.locator('#abas button', { hasText: 'Painel' }).click();
   await visivel(pagina.locator('.topo'));
 
   const escalaDoTitulo = (rolagem) =>

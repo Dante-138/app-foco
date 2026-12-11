@@ -1,12 +1,11 @@
-// Aba Hábitos: grade no estilo do Loop.
-// Uma linha por hábito, uma coluna por dia, o dia mais recente à esquerda.
+// Aba Hábitos, igual à lista do Loop: barra do topo com +, filtro e ⋮; uma linha por hábito, uma
+// coluna por dia, o dia mais recente à esquerda. Toque no nome abre a tela do hábito; segurar o nome
+// seleciona (barra de ação no topo) e, sem soltar, arrasta para mudar a ordem.
 
-import { estado, salvar } from './store.js';
-import { uid } from './nucleo/ids.js';
-import { DIAS_DA_SEMANA, hoje, dataValida, deIso, somaDias } from './nucleo/datas.js';
+import { estado, gravarPreferencia, lerPreferencia, salvar } from './store.js';
+import { hoje, dataValida, deIso, somaDias } from './nucleo/datas.js';
 import { LIMITES } from './nucleo/esquema.js';
 import { devolver, retirar } from './nucleo/desfazer.js';
-import { CORES, COR_PADRAO, corValida } from './nucleo/paleta.js';
 import {
   formatar,
   lerNumero,
@@ -15,35 +14,37 @@ import {
   pontuacao,
   proximaMarca,
   resolvido,
-  sequencias,
   valeNoDia,
   valorDoDia,
   visiveis,
 } from './nucleo/habito-calculo.js';
-import { pedirPermissaoSeFaltar } from './lembretes.js';
+import { escolherOrdem, opcaoDaOrdem, ordemValida, ordenarHabitos } from './nucleo/habito-ordem.js';
 import {
   h,
   svg,
   icone,
   abrirFolha,
   abrirJanela,
-  abrirMenu,
   aoSegurar,
   avisar,
   avisarComDesfazer,
   confirmar,
   campo,
   estadoVazio,
+  guardarVoltar,
   redesenhar,
   reordenavel,
   vibrar,
 } from './ui.js';
 import { reordenar } from './nucleo/reordenar.js';
-import { seletorDeDias } from './dias-da-semana.js';
-
-const corCss = (chave) => `var(--cor-${corValida(chave) ? chave : COR_PADRAO})`;
+import { abrirAjustes } from './ajustes.js';
+import { abrirMenuSuspenso } from './menu-suspenso.js';
+import { iconeHabito } from './habito-icones.js';
+import { corCss, editarHabito, escolherCor, novoHabito } from './habito-edicao.js';
+import { abrirTelaDoHabito } from './habito-tela.js';
 
 const DIAS_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const DIAS_DO_CABECALHO = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
 
 // A célula que acabou de ser marcada, para o próximo desenho animar só ela:
 // { habitoId, dia, concluiu }. O desenho consome e zera.
@@ -65,7 +66,8 @@ function respostaAoToque(habito, dia) {
 // A pontuação percorre o histórico inteiro do hábito. Fica guardada por hábito e só é
 // refeita quando o registro dele muda, quando o hábito é editado ou quando o dia vira.
 // Mudar as pausas (férias e feriados) também refaz: a lista delas é trocada a cada mudança.
-const pontuacoes = new Map(); // id -> { dia, registro, pausas, valor }
+// Editar a meta ou os dias da semana também refaz (a edição troca a lista dos dias).
+const pontuacoes = new Map(); // id -> { dia, registro, pausas, deHoje, meta, dias, valor }
 
 function pontuacaoDe(habito, dia) {
   const registro = estado.registros[habito.id] ?? null;
@@ -73,29 +75,31 @@ function pontuacaoDe(habito, dia) {
   // O valor de hoje entra na conferência porque a aba Rotinas também o altera (item ligado a hábito).
   const deHoje = registro?.[dia];
   const { pausas } = estado;
+  const { meta, diasDaSemana: dias } = habito;
   const mesmaConta = guardada?.dia === dia && guardada.registro === registro && guardada.pausas === pausas;
-  if (mesmaConta && guardada.deHoje === deHoje) return guardada.valor;
+  const mesmoHabito = guardada?.meta === meta && guardada.dias === dias;
+  if (mesmaConta && mesmoHabito && guardada.deHoje === deHoje) return guardada.valor;
   const valor = registro ? pontuacao(habito, registro, dia, pausas) : 0;
-  pontuacoes.set(habito.id, { dia, registro, pausas, deHoje, valor });
+  pontuacoes.set(habito.id, { dia, registro, pausas, deHoje, meta, dias, valor });
   return valor;
 }
 
-// Anel de progresso: a pontuação do hábito, como no Loop.
+// Anel de progresso: a pontuação do hábito, como no Loop (trilho cinza, arco na cor do hábito).
 function anel(habito, diaHoje) {
-  const raio = 7;
+  const raio = 8.25;
   const volta = 2 * Math.PI * raio;
   const fracao = pontuacaoDe(habito, diaHoje);
-  const circulo = { cx: 10, cy: 10, r: raio, fill: 'none', stroke: 'currentColor', 'stroke-width': 3 };
+  const circulo = { cx: 10, cy: 10, r: raio, fill: 'none', 'stroke-width': 3.5 };
   return h(
     'span',
     { class: `anel${acabouDeConcluir(habito) ? ' pulsa' : ''}` },
     svg(
       'svg',
-      { viewBox: '0 0 20 20', width: 20, height: 20, 'aria-hidden': 'true' },
-      svg('circle', { ...circulo, 'stroke-opacity': 0.22 }),
+      { viewBox: '0 0 20 20', width: 15, height: 15, 'aria-hidden': 'true' },
+      svg('circle', { ...circulo, stroke: 'var(--apagado)' }),
       svg('circle', {
         ...circulo,
-        'stroke-linecap': 'round',
+        stroke: 'currentColor',
         'stroke-dasharray': `${(fracao * volta).toFixed(2)} ${volta.toFixed(2)}`,
         transform: 'rotate(-90 10 10)',
       }),
@@ -124,35 +128,14 @@ function alternar(habito, dia) {
   gravar(habito, dia, proximaMarca(estado.registros[habito.id]?.[dia]));
 }
 
-// Filtros da grade, como no Loop: esconder o que já foi resolvido hoje e os arquivados.
-function alternarFiltro(chave) {
-  estado[chave] = !estado[chave];
-  salvar();
-  redesenhar();
-}
-
-function abrirFiltro() {
-  abrirMenu('Filtro', [
-    {
-      rotulo: 'Ocultar concluídos',
-      marcado: estado.ocultarConcluidos,
-      acao: () => alternarFiltro('ocultarConcluidos'),
-    },
-    {
-      rotulo: 'Ocultar arquivados',
-      marcado: estado.ocultarArquivados,
-      acao: () => alternarFiltro('ocultarArquivados'),
-    },
-  ]);
-}
-
 function rotuloDia(dia, diaHoje) {
   if (dia === diaHoje) return 'hoje';
   const data = deIso(dia);
   return `${DIAS_SEMANA[data.getDay()]}., dia ${data.getDate()}`;
 }
 
-function pedirValor(habito, dia) {
+// aoGravar: depois de gravar (a tela do hábito se redesenha).
+function pedirValor(habito, dia, aoGravar) {
   const atual = estado.registros[habito.id]?.[dia];
   const entrada = h('input', {
     class: 'entrada',
@@ -173,6 +156,7 @@ function pedirValor(habito, dia) {
     }
     fechar();
     gravar(habito, dia, valor);
+    aoGravar?.();
   };
 
   const unidade = habito.unidade ? ` ${habito.unidade}` : '';
@@ -196,6 +180,7 @@ function pedirValor(habito, dia) {
             onclick: () => {
               fechar();
               gravar(habito, dia, 'pulado');
+              aoGravar?.();
             },
           },
           'Pular o dia',
@@ -354,241 +339,6 @@ function editarDia(habito, dia, ancora) {
   });
 }
 
-function mover(habito, passo) {
-  const de = estado.habitos.indexOf(habito);
-  const para = de + passo;
-  if (de < 0 || para < 0 || para >= estado.habitos.length) return;
-  estado.habitos.splice(de, 1);
-  estado.habitos.splice(para, 0, habito);
-  salvar();
-  redesenhar();
-}
-
-// Linha de resumo na edição do hábito: pontuação e sequências.
-function resumoDoHabito(habito) {
-  const registro = estado.registros[habito.id] ?? {};
-  const dia = hoje();
-  const { atual, melhor } = sequencias(habito, registro, dia, estado.pausas);
-  const dias = (n) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
-  const pontos = Math.round(pontuacao(habito, registro, dia, estado.pausas) * 100);
-  return `Pontuação ${pontos}%. Sequência atual: ${dias(atual)}. Melhor: ${dias(melhor)}. Segure um dia na grade para escrever uma nota.`;
-}
-
-// Hora do aviso do hábito, no formulário. Hábito ligado a um item de rotina com horário é
-// avisado pela rotina. Devolve { elemento, ler() }; ler() dá 'HH:MM' ou null.
-function campoDoLembrete(habito) {
-  const entrada = h('input', { class: 'entrada', type: 'time', value: habito?.lembrete ?? '' });
-  return { elemento: campo('Lembrete (opcional)', entrada), ler: () => entrada.value || null };
-}
-
-function editarHabito(habito) {
-  let cor = habito?.cor ?? CORES[0].chave;
-  let tipo = habito?.tipo ?? 'simnao';
-
-  const nome = h('input', {
-    class: 'entrada',
-    type: 'text',
-    value: habito?.nome ?? '',
-    placeholder: 'Ex.: Leitura - 1h',
-    maxLength: LIMITES.nomeHabito,
-    required: true,
-  });
-  const unidade = h('input', {
-    class: 'entrada',
-    type: 'text',
-    value: habito?.unidade ?? '',
-    placeholder: 'copos',
-    maxLength: LIMITES.unidade,
-  });
-  const meta = h('input', {
-    class: 'entrada',
-    type: 'text',
-    inputMode: 'decimal',
-    value: habito?.meta != null ? formatar(habito.meta) : '',
-    placeholder: '1',
-  });
-
-  const amostras = h('div', { class: 'amostras', role: 'radiogroup', 'aria-label': 'Cor' });
-  const desenharCores = () => {
-    amostras.replaceChildren(
-      ...CORES.map((c) =>
-        h('button', {
-          type: 'button',
-          class: `amostra${c.chave === cor ? ' ativa' : ''}`,
-          style: { '--cor': corCss(c.chave) },
-          role: 'radio',
-          'aria-checked': String(c.chave === cor),
-          'aria-label': c.nome,
-          onclick: () => {
-            cor = c.chave;
-            desenharCores();
-          },
-        }),
-      ),
-    );
-  };
-
-  const lembrete = campoDoLembrete(habito);
-
-  const camposNumero = h('div', { class: 'dupla' }, campo('Unidade', unidade), campo('Meta por dia', meta));
-  const segmentos = h('div', { class: 'segmentos' });
-  const desenharTipo = () => {
-    segmentos.replaceChildren(
-      ...[
-        ['simnao', 'Sim ou não'],
-        ['numero', 'Numérico'],
-      ].map(([valor, rotulo]) =>
-        h(
-          'button',
-          {
-            type: 'button',
-            class: `segmento${tipo === valor ? ' ativo' : ''}`,
-            'aria-pressed': String(tipo === valor),
-            onclick: () => {
-              tipo = valor;
-              desenharTipo();
-            },
-          },
-          rotulo,
-        ),
-      ),
-    );
-    camposNumero.hidden = tipo !== 'numero';
-  };
-
-  // Dias da semana em que o hábito vale; fora deles o dia vira folga sozinho. Pelo menos um.
-  const dias = seletorDeDias(habito?.diasDaSemana ?? DIAS_DA_SEMANA, { minimo: 1 });
-
-  desenharCores();
-  desenharTipo();
-
-  const aoSalvar = (e) => {
-    e.preventDefault();
-    const nomeFinal = nome.value.trim();
-    if (!nomeFinal) {
-      nome.value = '';
-      nome.reportValidity();
-      return;
-    }
-
-    const diasDaSemana = dias.ler();
-    const dados = {
-      nome: nomeFinal,
-      cor,
-      tipo,
-      unidade: null,
-      meta: null,
-      diasDaSemana,
-      lembrete: lembrete.ler(),
-    };
-    if (tipo === 'numero') {
-      dados.unidade = unidade.value.trim() || null;
-      dados.meta = lerNumero(meta.value) || 1;
-    }
-
-    if (habito) {
-      Object.assign(habito, dados);
-      pontuacoes.delete(habito.id); // tipo ou meta podem ter mudado
-    } else estado.habitos.push({ id: uid(), ...dados, arquivado: false });
-    salvar();
-    fechar();
-    redesenhar();
-    // Hábito com lembrete avisa: é a hora de pedir a permissão, se ainda não foi pedida.
-    if (dados.lembrete) pedirPermissaoSeFaltar();
-  };
-
-  const excluir = async () => {
-    if (!(await confirmar(`Excluir o hábito "${habito.nome}" e todo o histórico dele?`))) return;
-    const { restantes, removidos } = retirar(estado.habitos, (x) => x.id === habito.id);
-    const registros = estado.registros[habito.id];
-    const notas = estado.notasHabito[habito.id];
-    const ligados = estado.rotinas.flatMap((r) => r.itens.filter((i) => i.habitoId === habito.id));
-    estado.habitos = restantes;
-    delete estado.registros[habito.id];
-    delete estado.notasHabito[habito.id];
-    // Itens de rotina ligados a este hábito ficam sem ligação.
-    for (const item of ligados) item.habitoId = null;
-    salvar();
-    fechar();
-    redesenhar();
-    // Desfazer devolve o hábito, o histórico, as notas e as ligações dos itens que ainda existem.
-    avisarComDesfazer('Hábito excluído', () => {
-      estado.habitos = devolver(estado.habitos, removidos);
-      if (registros) estado.registros[habito.id] = registros;
-      if (notas) estado.notasHabito[habito.id] = notas;
-      for (const item of ligados) if (item.habitoId === null) item.habitoId = habito.id;
-      salvar();
-      redesenhar();
-    });
-  };
-
-  // Arquivar guarda o hábito e todo o histórico dele; só tira da grade.
-  const arquivar = () => {
-    habito.arquivado = !habito.arquivado;
-    salvar();
-    fechar();
-    redesenhar();
-    if (habito.arquivado && estado.ocultarArquivados) {
-      avisar('Hábito arquivado. Para ver, abra o Filtro e desligue "Ocultar arquivados".');
-    }
-  };
-
-  const fechar = abrirFolha({
-    titulo: habito ? 'Editar hábito' : 'Novo hábito',
-    corpo: h(
-      'form',
-      { class: 'folha-form', onsubmit: aoSalvar },
-      habito ? h('p', { class: 'dica' }, resumoDoHabito(habito)) : null,
-      campo('Nome', nome),
-      h('div', { class: 'rotulo' }, 'Cor', amostras),
-      h('div', { class: 'rotulo' }, 'Tipo', segmentos),
-      h(
-        'div',
-        { class: 'rotulo' },
-        'Dias',
-        dias.grupo,
-        h('span', { class: 'dica' }, 'Fora destes dias, o dia vira folga sozinho.'),
-      ),
-      camposNumero,
-      lembrete.elemento,
-      habito
-        ? h(
-            'div',
-            { class: 'linha-botoes' },
-            h(
-              'button',
-              { type: 'button', class: 'botao com-icone', onclick: () => mover(habito, -1) },
-              icone('cima', { tam: 20 }),
-              'Subir',
-            ),
-            h(
-              'button',
-              { type: 'button', class: 'botao com-icone', onclick: () => mover(habito, 1) },
-              icone('baixo', { tam: 20 }),
-              'Descer',
-            ),
-            h('span', { class: 'espaco' }),
-            h(
-              'button',
-              { type: 'button', class: 'botao', onclick: arquivar },
-              habito.arquivado ? 'Desarquivar' : 'Arquivar',
-            ),
-          )
-        : null,
-      h(
-        'div',
-        { class: 'linha-botoes' },
-        habito ? h('button', { type: 'button', class: 'botao perigo', onclick: excluir }, 'Excluir') : null,
-        h('span', { class: 'espaco' }),
-        h('button', { type: 'button', class: 'botao', onclick: () => fechar() }, 'Cancelar'),
-        h('button', { type: 'submit', class: 'botao cheio' }, 'Salvar'),
-      ),
-    ),
-  });
-
-  if (!habito) nome.focus();
-}
-
 // --------------------------------------------------------------- desenho
 
 // A célula guarda a marca do dia; segurar abre a folha do dia (estado e nota). Com nota, aparece
@@ -648,16 +398,317 @@ function celulaSimNao(habito, dia, { valor, extra, rotulo }) {
       'aria-label': rotulo(estadoTexto),
       onclick: () => alternar(habito, dia),
     },
-    icone(marca, { tam: marca === 'x' ? 16 : 20 }),
+    icone(marca, { tam: marca === 'x' ? 14 : 20 }),
   );
 }
 
-// Segurar o nome de um hábito e arrastar muda a ordem dele entre os que estão na grade; os que
-// o filtro esconde não saem do lugar. Segurar uma célula continua abrindo o dia.
-function aoArrastarHabitos(ids) {
-  estado.habitos = reordenar(estado.habitos, ids);
+// ------------------------------------------------------------- ordem
+
+// Ordem da lista (menu Ordenar do Loop). É preferência do aparelho, como o tema: fica fora dos dados.
+let ordem = ordemValida(lerPreferencia('habitos-ordem'));
+
+function mudarOrdem(escolha) {
+  ordem = escolherOrdem(ordem, escolha);
+  gravarPreferencia('habitos-ordem', ordem);
+  redesenhar();
+}
+
+function naOrdem(lista, dia) {
+  if (ordem.primaria === 'manual') return lista;
+  return ordenarHabitos(lista, ordem, (habito) => {
+    const valor = valorDoDia(habito, estado.registros[habito.id], dia, estado.pausas);
+    return { pontuacao: pontuacaoDe(habito, dia), cumprido: cumprido(habito, valor), valor };
+  });
+}
+
+// ---------------------------------------------------- ações em hábitos
+
+function alternarFiltro(chave) {
+  estado[chave] = !estado[chave];
   salvar();
   redesenhar();
+}
+
+// Arquivar guarda o hábito e todo o histórico dele; só tira da lista.
+function arquivarHabitos(lista, arquivado) {
+  for (const habito of lista) habito.arquivado = arquivado;
+  salvar();
+  redesenhar();
+  if (arquivado && estado.ocultarArquivados) {
+    const quantos = lista.length === 1 ? 'Hábito arquivado' : `${lista.length} hábitos arquivados`;
+    avisar(`${quantos}. Para ver, abra o filtro e desmarque "Ocultar arquivado".`);
+  }
+}
+
+// Excluir pergunta antes; "antes" roda depois do sim (fechar a tela, sair da seleção). Desfazer
+// devolve os hábitos, o histórico, as notas e as ligações dos itens de rotina que ainda existem.
+async function excluirHabitos(lista, antes = () => {}) {
+  const pergunta =
+    lista.length === 1
+      ? `Excluir o hábito "${lista[0].nome}" e todo o histórico dele?`
+      : `Excluir ${lista.length} hábitos e todo o histórico deles?`;
+  if (!(await confirmar(pergunta))) return;
+  antes();
+  const ids = new Set(lista.map((x) => x.id));
+  const { restantes, removidos } = retirar(estado.habitos, (x) => ids.has(x.id));
+  const guardados = [...ids].map((id) => ({
+    id,
+    registros: estado.registros[id],
+    notas: estado.notasHabito[id],
+  }));
+  const ligados = estado.rotinas
+    .flatMap((r) => r.itens.filter((item) => ids.has(item.habitoId)))
+    .map((item) => [item, item.habitoId]);
+  estado.habitos = restantes;
+  for (const id of ids) {
+    delete estado.registros[id];
+    delete estado.notasHabito[id];
+  }
+  for (const [item] of ligados) item.habitoId = null; // itens de rotina ficam sem ligação
+  salvar();
+  redesenhar();
+  avisarComDesfazer(lista.length === 1 ? 'Hábito excluído' : `${lista.length} hábitos excluídos`, () => {
+    estado.habitos = devolver(estado.habitos, removidos);
+    for (const { id, registros, notas } of guardados) {
+      if (registros) estado.registros[id] = registros;
+      if (notas) estado.notasHabito[id] = notas;
+    }
+    for (const [item, id] of ligados) if (item.habitoId === null) item.habitoId = id;
+    salvar();
+    redesenhar();
+  });
+}
+
+// O que a tela do hábito pede à lista.
+const ACOES_DA_TELA = {
+  alternar,
+  pedirValor,
+  editar: (habito, aoSalvar) => editarHabito(habito, { aoSalvar }),
+  // Arquivar volta para a lista, onde o aviso aparece e o hábito sai (ou volta) da grade.
+  arquivar: (habito, fecharTela) => {
+    fecharTela();
+    arquivarHabitos([habito], !habito.arquivado);
+  },
+  excluir: (habito, fecharTela) => excluirHabitos([habito], fecharTela),
+};
+
+const abrirTela = (habito) => abrirTelaDoHabito(habito, ACOES_DA_TELA);
+
+// ------------------------------------------------------ modo de seleção
+
+// Segurar o nome seleciona, como no Loop; com seleção, o toque no nome soma ou tira da seleção e a
+// barra do topo vira a barra de ação. A seleção muda a tela no lugar, sem redesenhar: segurar
+// também levanta a linha para arrastar, e a linha precisa continuar a mesma.
+const selecionados = new Set();
+let tirarGuardaDaSelecao = null;
+let topo = null; // { normais: [+, filtro, ⋮], barra, contagem, editar }
+
+const habitosSelecionados = () => estado.habitos.filter((x) => selecionados.has(x.id));
+
+function atualizarSelecao() {
+  const ativa = selecionados.size > 0;
+  if (topo) {
+    for (const botao of topo.normais) botao.hidden = ativa;
+    topo.barra.hidden = !ativa;
+    topo.contagem.textContent = String(selecionados.size);
+    topo.editar.hidden = selecionados.size !== 1;
+  }
+  for (const linha of document.querySelectorAll('#conteudo .habito[data-id]')) {
+    const marcada = selecionados.has(linha.dataset.id);
+    linha.classList.toggle('selecionado', marcada);
+    const nome = linha.querySelector('.habito-nome');
+    if (ativa) nome.setAttribute('aria-pressed', String(marcada));
+    else nome.removeAttribute('aria-pressed');
+  }
+}
+
+function sairDaSelecao() {
+  selecionados.clear();
+  tirarGuardaDaSelecao?.();
+  tirarGuardaDaSelecao = null;
+  atualizarSelecao();
+}
+
+function alternarSelecao(id) {
+  if (selecionados.has(id)) selecionados.delete(id);
+  else selecionados.add(id);
+  if (!selecionados.size) {
+    sairDaSelecao();
+    return;
+  }
+  // O voltar do Android sai da seleção, como o "Concluído".
+  tirarGuardaDaSelecao ??= guardarVoltar(sairDaSelecao);
+  atualizarSelecao();
+}
+
+function menuDaSelecao(botao) {
+  const lista = habitosSelecionados();
+  const terminar = (acao) => () => {
+    sairDaSelecao();
+    acao();
+  };
+  abrirMenuSuspenso(
+    botao,
+    [
+      lista.some((x) => !x.arquivado)
+        ? { rotulo: 'Arquivar', acao: terminar(() => arquivarHabitos(lista, true)) }
+        : null,
+      lista.some((x) => x.arquivado)
+        ? { rotulo: 'Desarquivar', acao: terminar(() => arquivarHabitos(lista, false)) }
+        : null,
+      { rotulo: 'Excluir', acao: () => excluirHabitos(lista, sairDaSelecao) },
+    ].filter(Boolean),
+    { rotulo: 'Mais opções' },
+  );
+}
+
+function mudarCorDaSelecao() {
+  const lista = habitosSelecionados();
+  escolherCor(lista.length === 1 ? lista[0].cor : null, (cor) => {
+    for (const habito of lista) habito.cor = cor;
+    sairDaSelecao();
+    salvar();
+    redesenhar();
+  });
+}
+
+function editarSelecionado() {
+  const [habito] = habitosSelecionados();
+  sairDaSelecao();
+  editarHabito(habito);
+}
+
+// ------------------------------------------------------- barra do topo
+
+const botaoDoTopo = (rotulo, conteudo, acao) => {
+  const botao = h(
+    'button',
+    { type: 'button', class: 'botao-icone', 'aria-label': rotulo, onclick: () => acao(botao) },
+    conteudo,
+  );
+  return botao;
+};
+
+// Os botões do topo são criados uma vez: a seleção os troca no lugar (ver atualizarSelecao).
+function botoesDoTopo() {
+  if (!topo) {
+    const contagem = h('span', { class: 'barra-selecao-contagem' });
+    const editar = botaoDoTopo('Editar', icone('lapis'), editarSelecionado);
+    const barra = h(
+      'div',
+      { class: 'barra-selecao', hidden: true },
+      botaoDoTopo('Concluído', iconeHabito('voltar'), sairDaSelecao),
+      contagem,
+      h('span', { class: 'espaco' }),
+      editar,
+      botaoDoTopo('Mudar cor', iconeHabito('paleta'), mudarCorDaSelecao),
+      botaoDoTopo('Mais opções', icone('pontos'), menuDaSelecao),
+    );
+    const normais = [
+      botaoDoTopo('Novo hábito', icone('mais'), () => novoHabito()),
+      botaoDoTopo('Filtro', icone('filtro'), abrirFiltro),
+      botaoDoTopo('Mais opções', icone('pontos'), (botao) =>
+        abrirMenuSuspenso(botao, [{ rotulo: 'Ajustes', acao: abrirAjustes }], { rotulo: 'Mais opções' }),
+      ),
+    ];
+    topo = { normais, barra, contagem, editar };
+  }
+  return [...topo.normais, topo.barra];
+}
+
+// Filtro do Loop: ocultar arquivados e marcados (resolvidos hoje), e a ordem da lista.
+function abrirFiltro(botao) {
+  const ordens = [
+    ['manual', 'Manualmente'],
+    ['nome', 'Por nome'],
+    ['cor', 'Por cor'],
+    ['pontuacao', 'Por pontuação'],
+    ['status', 'Por status'],
+  ];
+  abrirMenuSuspenso(
+    botao,
+    [
+      {
+        rotulo: 'Ocultar arquivado',
+        marcado: estado.ocultarArquivados,
+        acao: () => alternarFiltro('ocultarArquivados'),
+      },
+      {
+        rotulo: 'Ocultar marcado',
+        marcado: estado.ocultarConcluidos,
+        acao: () => alternarFiltro('ocultarConcluidos'),
+      },
+      {
+        rotulo: 'Ordenar',
+        submenu: () =>
+          ordens.map(([chave, rotulo]) => ({
+            rotulo,
+            atual: opcaoDaOrdem(ordem.primaria) === chave,
+            acao: () => mudarOrdem(chave),
+          })),
+      },
+    ],
+    { rotulo: 'Filtro' },
+  );
+}
+
+// ---------------------------------------------------------------- lista
+
+// Segurar o nome de um hábito e arrastar muda a ordem dele entre os que estão na lista; os que o
+// filtro esconde não saem do lugar. Arrastar passa a lista para a ordem manual, na ordem que ficou
+// na tela, e termina a seleção, como no Loop.
+function aoArrastarHabitos(ids) {
+  estado.habitos = reordenar(estado.habitos, ids);
+  if (ordem.primaria !== 'manual') mudarOrdem('manual');
+  sairDaSelecao();
+  salvar();
+  redesenhar();
+}
+
+// Quantas colunas de dia cabem: célula de 48 px (igual à --cel do habitos.css) e pelo menos 200 px
+// para o nome. Em 501 px de largura (Galaxy A36) dá 6, como no Loop.
+const CELULA = 48;
+const colunasQueCabem = (largura) => Math.max(3, Math.min(14, Math.floor((largura - 6 - 200) / CELULA)));
+
+function cabecalhoDosDias(dias) {
+  return h(
+    'div',
+    { class: 'grade-cab' },
+    h('span', {}),
+    dias.map((dia) => {
+      const data = deIso(dia);
+      return h(
+        'div',
+        { class: 'dia' },
+        h('span', {}, `${DIAS_DO_CABECALHO[data.getDay()]}.`),
+        h('span', {}, data.getDate()),
+      );
+    }),
+  );
+}
+
+function linhaDoHabito(habito, dias, diaHoje) {
+  const nome = h(
+    'button',
+    {
+      type: 'button',
+      class: 'habito-nome',
+      onclick: () => (selecionados.size ? alternarSelecao(habito.id) : abrirTela(habito)),
+    },
+    anel(habito, diaHoje),
+    h('span', {}, habito.nome),
+  );
+  aoSegurar(nome, () => alternarSelecao(habito.id));
+  return h(
+    'div',
+    {
+      class: `habito${habito.arquivado ? ' arquivado' : ''}`,
+      'data-id': habito.id,
+      style: { '--cor': corCss(habito.cor) },
+    },
+    nome,
+    dias.map((dia) => celula(habito, dia, diaHoje)),
+  );
 }
 
 // O arraste fica no #conteudo, que é o mesmo em todas as abas: liga uma vez só.
@@ -668,30 +719,33 @@ function render(raiz) {
     reordenavel(raiz, { linhas: '.habito[data-id]', pega: '.habito-nome', aoSoltar: aoArrastarHabitos });
     arrasteLigado = true;
   }
+  // Hábito selecionado que não existe mais (excluído em outra aba do navegador) sai da seleção.
+  for (const id of selecionados) if (!estado.habitos.some((x) => x.id === id)) selecionados.delete(id);
+  if (!selecionados.size && tirarGuardaDaSelecao) sairDaSelecao();
+
   if (!estado.habitos.length) {
     raiz.replaceChildren(estadoVazio('Nenhum hábito ainda', 'Toque em + para criar o primeiro.'));
     return;
   }
 
-  // Quantos dias cabem: célula de 44 px (igual ao --cel do CSS), e o nome do
-  // hábito fica com pelo menos 44% da largura. No Galaxy A36 isso dá 6 dias.
-  const largura = (raiz.clientWidth || window.innerWidth) - 20;
-  const n = Math.max(3, Math.min(10, Math.floor((largura * 0.56) / 44)));
+  const n = colunasQueCabem(raiz.clientWidth || window.innerWidth);
   const diaHoje = hoje(); // uma leitura do relógio por desenho: cabeçalho e células usam o mesmo dia
   const dias = Array.from({ length: n }, (_, i) => somaDias(diaHoje, -i));
 
-  // O hábito recém-marcado continua na grade neste desenho, mesmo que o filtro o esconda.
+  // O hábito recém-marcado continua na lista neste desenho, mesmo que o filtro o esconda.
   const manter = recemMarcada?.habitoId ?? null;
-  const naGrade = visiveis(estado.habitos, estado.registros, diaHoje, {
-    ocultarConcluidos: estado.ocultarConcluidos,
-    ocultarArquivados: estado.ocultarArquivados,
-    manter,
-    pausas: estado.pausas,
-  });
-  const ocultos = estado.habitos.length - naGrade.length;
+  const naLista = naOrdem(
+    visiveis(estado.habitos, estado.registros, diaHoje, {
+      ocultarConcluidos: estado.ocultarConcluidos,
+      ocultarArquivados: estado.ocultarArquivados,
+      manter,
+      pausas: estado.pausas,
+    }),
+    diaHoje,
+  );
   const vaiSumir =
     estado.ocultarConcluidos &&
-    naGrade.some(
+    naLista.some(
       (x) => x.id === manter && resolvido(x, valorDoDia(x, estado.registros[x.id], diaHoje, estado.pausas)),
     );
 
@@ -699,57 +753,18 @@ function render(raiz) {
     h(
       'div',
       { class: 'grade', style: { '--n': String(n) } },
-      h(
-        'div',
-        { class: 'grade-cab' },
-        h(
-          'button',
-          { type: 'button', class: `filtro${ocultos ? ' ativo' : ''}`, onclick: abrirFiltro },
-          icone('filtro', { tam: 20 }),
-          h('span', {}, ocultos ? `Filtro: ${ocultos} ${ocultos === 1 ? 'oculto' : 'ocultos'}` : 'Filtro'),
-        ),
-        dias.map((dia) => {
-          const data = deIso(dia);
-          return h(
-            'div',
-            { class: `dia${dia === diaHoje ? ' hoje' : ''}` },
-            h('span', {}, DIAS_SEMANA[data.getDay()]),
-            h('b', {}, data.getDate()),
-          );
-        }),
-      ),
-      naGrade.map((habito) =>
-        h(
-          'div',
-          {
-            class: `habito${habito.arquivado ? ' arquivado' : ''}`,
-            'data-id': habito.id,
-            style: { '--cor': corCss(habito.cor) },
-          },
-          h(
-            'button',
-            {
-              type: 'button',
-              class: 'habito-nome',
-              'aria-label': `Editar ${habito.nome}`,
-              onclick: () => editarHabito(habito),
-            },
-            anel(habito, diaHoje),
-            h('span', {}, habito.nome),
-            habito.arquivado ? h('small', { class: 'etiqueta' }, 'arquivado') : null,
-          ),
-          dias.map((dia) => celula(habito, dia, diaHoje)),
-        ),
-      ),
-      naGrade.length
+      cabecalhoDosDias(dias),
+      naLista.map((habito) => linhaDoHabito(habito, dias, diaHoje)),
+      naLista.length
         ? null
         : estadoVazio(
             estado.ocultarConcluidos ? 'Tudo feito por hoje' : 'Nenhum hábito ativo',
-            'Toque em Filtro para ver os hábitos ocultos.',
+            'Toque no filtro para ver os hábitos ocultos.',
           ),
     ),
   );
   recemMarcada = null; // a animação é só do desenho logo depois do toque
+  atualizarSelecao();
 
   clearTimeout(esperaSumir);
   if (vaiSumir) esperaSumir = setTimeout(redesenhar, SUMIR_MS);
@@ -771,10 +786,17 @@ export function marcarHabitoHoje(habito) {
   else gravar(habito, hoje(), 'feito');
 }
 
+// Sem o + flutuante e sem o botão de Ajustes: o +, o filtro e o ⋮ ficam na barra do topo, como no
+// Loop. Sair da aba termina a seleção.
 export const habitos = {
   id: 'habitos',
   titulo: 'Hábitos',
   rotuloAdicionar: 'Novo hábito',
+  semBotaoAdicionar: true,
+  acoesDoTopo: botoesDoTopo,
+  aoSair: () => {
+    if (selecionados.size) sairDaSelecao();
+  },
   render,
-  aoAdicionar: () => editarHabito(null),
+  aoAdicionar: () => novoHabito(),
 };
