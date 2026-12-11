@@ -3,23 +3,31 @@
 
 import { estado, salvar } from './store.js';
 import { uid } from './nucleo/ids.js';
-import { hoje, somaDias } from './nucleo/datas.js';
+import { diasEntre, hoje, somaDias } from './nucleo/datas.js';
 import { LIMITES, ORDENS_TAREFAS, VISAO_ESTRELA as ESTRELA } from './nucleo/esquema.js';
-import { agrupar, ordenar, rotuloData } from './nucleo/prazos.js';
+import { agrupar, ordenar, quantoFalta, rotuloData } from './nucleo/prazos.js';
 import { MAXIMO_DE_INTERVALOS, descrever, proximaData } from './nucleo/repeticao.js';
+import { devolver, retirar } from './nucleo/desfazer.js';
 import { pedirPermissaoSeFaltar } from './lembretes.js';
+import { paraProximaOcorrencia, textoDoProgresso } from './nucleo/subtarefas.js';
+import { campoDeSubtarefas } from './subtarefas.js';
+import { campoDeAvisos, novaConta } from './conta.js';
 import {
   h,
   icone,
   abrirFolha,
   abrirMenu,
+  avisarComDesfazer,
   aoSegurar,
   confirmar,
   campo,
   estadoVazio,
+  linhaCampo,
   redesenhar,
+  reordenavel,
   vibrar,
 } from './ui.js';
+import { reordenar } from './nucleo/reordenar.js';
 
 let concluidasAbertas = false;
 
@@ -32,34 +40,59 @@ let esperaRedesenho = null;
 
 // Tarefa que se repete: ao concluir, nasce a próxima ocorrência, e a série segue nela.
 // A concluída fica no histórico sem a repetição, para reabrir não criar outra série.
+// Devolve o id da próxima, para o Desfazer poder tirá-la.
 function criarProximaOcorrencia(tarefa) {
-  estado.tarefas.push({
+  const id = uid();
+  // A próxima fica logo depois da concluída: em Minha ordem, a série não muda de lugar.
+  estado.tarefas.splice(estado.tarefas.indexOf(tarefa) + 1, 0, {
     ...tarefa,
-    id: uid(),
+    id,
     prazo: proximaData(tarefa.prazo, tarefa.repeticao, hoje()),
+    avisos: [...tarefa.avisos],
     feita: false,
     feitaEm: null,
     criadaEm: Date.now(),
+    // As subtarefas vão junto, todas por fazer; as da concluída ficam como estavam.
+    subtarefas: paraProximaOcorrencia(tarefa.subtarefas, uid),
   });
   tarefa.repeticao = null;
+  return id;
+}
+
+// Conclui e oferece o Desfazer: reabre a tarefa, devolve a repetição e tira a próxima
+// ocorrência que a conclusão criou.
+function marcarConcluida(tarefa) {
+  const repeticao = tarefa.repeticao;
+  tarefa.feita = true;
+  tarefa.feitaEm = Date.now();
+  const proxima = repeticao ? criarProximaOcorrencia(tarefa) : null;
+  salvar();
+  avisarComDesfazer('Tarefa concluída', () => {
+    tarefa.feita = false;
+    tarefa.feitaEm = null;
+    tarefa.repeticao = repeticao;
+    if (proxima) estado.tarefas = estado.tarefas.filter((t) => t.id !== proxima);
+    salvar();
+    redesenhar();
+  });
 }
 
 // Concluir sem a animação da lista: usado pelo painel. Tarefa que se repete gera a próxima.
 export function concluirTarefa(tarefa) {
   if (tarefa.feita) return;
-  tarefa.feita = true;
-  tarefa.feitaEm = Date.now();
-  if (tarefa.repeticao) criarProximaOcorrencia(tarefa);
+  marcarConcluida(tarefa);
   vibrar('concluido');
-  salvar();
   redesenhar();
 }
 
 function alternarFeita(tarefa, check) {
-  tarefa.feita = !tarefa.feita;
-  tarefa.feitaEm = tarefa.feita ? Date.now() : null;
-  if (tarefa.feita && tarefa.repeticao) criarProximaOcorrencia(tarefa);
-  salvar();
+  if (tarefa.feita) {
+    tarefa.feita = false;
+    tarefa.feitaEm = null;
+    salvar();
+  } else {
+    marcarConcluida(tarefa);
+  }
 
   const linhaNaTela = check.closest('.tarefa');
   if (!tarefa.feita) {
@@ -110,7 +143,7 @@ function camposDeRepeticao(tarefa) {
     max: MAXIMO_DE_INTERVALOS,
     value: String(tarefa?.repeticao?.cada ?? 1),
   });
-  const campoCada = campo('A cada', cada);
+  const campoCada = linhaCampo('A cada', cada);
   const mostrarCada = () => {
     campoCada.hidden = !unidade.value;
   };
@@ -118,7 +151,7 @@ function camposDeRepeticao(tarefa) {
   mostrarCada();
 
   return {
-    campoUnidade: campo('Repetir', unidade),
+    campoUnidade: linhaCampo('Repetir', unidade),
     campoCada,
     limpar() {
       unidade.value = '';
@@ -139,7 +172,8 @@ function editarTarefa(tarefa) {
   const listaPadrao = tarefa?.listaId ?? (naEstrela ? estado.listas[0].id : estado.listaAtiva);
 
   const titulo = h('input', {
-    class: 'entrada',
+    class: 'campo-grande',
+    'aria-label': 'Título',
     type: 'text',
     value: tarefa?.titulo ?? '',
     placeholder: 'Nova tarefa',
@@ -148,16 +182,19 @@ function editarTarefa(tarefa) {
     autocomplete: 'off',
   });
   const notas = h('textarea', {
-    class: 'entrada',
+    class: 'campo-nota',
+    'aria-label': 'Detalhes',
     rows: 2,
     value: tarefa?.notas ?? '',
     placeholder: 'Detalhes (opcional)',
     maxLength: LIMITES.notasTarefa,
   });
+  const subtarefas = campoDeSubtarefas(tarefa);
   const prazo = h('input', { class: 'entrada', type: 'date', value: tarefa?.prazo ?? '' });
   const hora = h('input', { class: 'entrada', type: 'time', value: tarefa?.hora ?? '' });
 
   const repetir = camposDeRepeticao(tarefa);
+  const avisar = campoDeAvisos(tarefa?.avisos ?? []);
   const lista = h(
     'select',
     { class: 'entrada' },
@@ -174,9 +211,10 @@ function editarTarefa(tarefa) {
         onclick: () => {
           prazo.value = valor;
           if (!valor) {
-            // sem data não há horário nem repetição
+            // sem data não há horário, repetição nem aviso antecipado
             hora.value = '';
             repetir.limpar();
+            avisar.limpar();
           }
         },
       },
@@ -193,27 +231,34 @@ function editarTarefa(tarefa) {
     }
 
     const repeticao = repetir.ler();
+    const avisos = avisar.ler();
     const dados = {
       titulo: tituloFinal,
       notas: notas.value.trim(),
-      // Horário ou repetição sem data valem a partir de hoje, como no Google Tasks.
-      prazo: prazo.value || (hora.value || repeticao ? hoje() : null),
+      // Horário, repetição ou aviso sem data valem a partir de hoje, como no Google Tasks.
+      prazo: prazo.value || (hora.value || repeticao || avisos.length ? hoje() : null),
       hora: hora.value || null,
       repeticao,
+      avisos,
       // Sem opção selecionada (lista da tarefa não existe mais), cai na primeira lista.
       listaId: lista.value || estado.listas[0].id,
+      subtarefas: subtarefas.ler(),
     };
     if (tarefa) {
       Object.assign(tarefa, dados);
     } else {
-      estado.tarefas.push({
+      const nova = {
         id: uid(),
         ...dados,
         estrela: naEstrela,
         feita: false,
         criadaEm: Date.now(),
         feitaEm: null,
-      });
+      };
+      // Em Minha ordem a tarefa nova entra no alto, como no Google Tasks; nas outras, a ordem
+      // vem da regra escolhida.
+      if (estado.ordemTarefas === 'manual') estado.tarefas.unshift(nova);
+      else estado.tarefas.push(nova);
     }
     salvar();
     fechar();
@@ -224,38 +269,86 @@ function editarTarefa(tarefa) {
 
   const excluir = async () => {
     if (!(await confirmar(`Excluir a tarefa "${tarefa.titulo}"?`))) return;
-    estado.tarefas = estado.tarefas.filter((t) => t.id !== tarefa.id);
+    const { restantes, removidos } = retirar(estado.tarefas, (t) => t.id === tarefa.id);
+    estado.tarefas = restantes;
     salvar();
     fechar();
     redesenhar();
+    avisarComDesfazer('Tarefa excluída', () => {
+      estado.tarefas = devolver(estado.tarefas, removidos);
+      salvar();
+      redesenhar();
+    });
   };
 
+  // Folha no jeito do iPhone: Cancelar e Salvar na barra do topo, título grande e detalhes
+  // sem moldura, e o resto em grupos de linhas. Abre na metade da tela; sobe ao focar um campo.
+  const formulario = h(
+    'form',
+    { class: 'folha-form', onsubmit: aoSalvar },
+    h('div', { class: 'grupo-campos livre' }, titulo, notas),
+    subtarefas.elemento,
+    h('div', { class: 'grupo-campos' }, linhaCampo('Prazo', prazo), linhaCampo('Horário', hora)),
+    h(
+      'div',
+      { class: 'atalhos' },
+      atalho('Hoje', hoje()),
+      atalho('Amanhã', somaDias(hoje(), 1)),
+      atalho('Sem data', ''),
+      // Só ao criar: troca esta folha pela da conta mensal, levando o título já digitado.
+      tarefa
+        ? null
+        : h(
+            'button',
+            {
+              type: 'button',
+              class: 'chip fantasma',
+              onclick: () => {
+                fechar();
+                novaConta(lista.value || listaPadrao, titulo.value.trim());
+              },
+            },
+            'Conta mensal',
+          ),
+    ),
+    h(
+      'div',
+      { class: 'grupo-campos' },
+      repetir.campoUnidade,
+      repetir.campoCada,
+      estado.listas.length > 1 ? linhaCampo('Lista', lista) : null,
+    ),
+    avisar.elemento,
+    tarefa
+      ? h(
+          'div',
+          { class: 'grupo-campos' },
+          h('button', { type: 'button', class: 'linha-acao perigo', onclick: excluir }, 'Excluir'),
+        )
+      : null,
+  );
+  // Enter no título salva, como o botão "Ir" do teclado.
+  titulo.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      formulario.requestSubmit();
+    }
+  });
+
   const fechar = abrirFolha({
-    titulo: tarefa ? 'Editar tarefa' : 'Nova tarefa',
-    corpo: h(
-      'form',
-      { class: 'folha-form', onsubmit: aoSalvar },
-      campo('Título', titulo),
-      campo('Detalhes', notas),
-      h('div', { class: 'dupla' }, campo('Prazo', prazo), campo('Horário', hora)),
+    alturas: true,
+    cabecalho: h(
+      'div',
+      { class: 'folha-barra' },
+      h('button', { type: 'button', class: 'botao', onclick: () => fechar() }, 'Cancelar'),
+      h('h2', { class: 'folha-titulo' }, tarefa ? 'Editar tarefa' : 'Nova tarefa'),
       h(
-        'div',
-        { class: 'atalhos' },
-        atalho('Hoje', hoje()),
-        atalho('Amanhã', somaDias(hoje(), 1)),
-        atalho('Sem data', ''),
-      ),
-      h('div', { class: 'dupla' }, repetir.campoUnidade, repetir.campoCada),
-      estado.listas.length > 1 ? campo('Lista', lista) : null,
-      h(
-        'div',
-        { class: 'linha-botoes' },
-        tarefa ? h('button', { type: 'button', class: 'botao perigo', onclick: excluir }, 'Excluir') : null,
-        h('span', { class: 'espaco' }),
-        h('button', { type: 'button', class: 'botao', onclick: () => fechar() }, 'Cancelar'),
-        h('button', { type: 'submit', class: 'botao cheio' }, 'Salvar'),
+        'button',
+        { type: 'button', class: 'botao forte', onclick: () => formulario.requestSubmit() },
+        'Salvar',
       ),
     ),
+    corpo: formulario,
   });
 
   if (!tarefa) titulo.focus();
@@ -315,11 +408,21 @@ async function excluirLista(lista) {
     quantas === 0 ? '' : quantas === 1 ? ' e a tarefa dela' : ` e as ${quantas} tarefas dela`;
   if (!(await confirmar(`Excluir a lista "${lista.nome}"${complemento}?`))) return;
 
-  estado.listas = estado.listas.filter((l) => l.id !== lista.id);
-  estado.tarefas = estado.tarefas.filter((t) => t.listaId !== lista.id);
+  const listas = retirar(estado.listas, (l) => l.id === lista.id);
+  const tarefasDaLista = retirar(estado.tarefas, (t) => t.listaId === lista.id);
+  const ativa = estado.listaAtiva;
+  estado.listas = listas.restantes;
+  estado.tarefas = tarefasDaLista.restantes;
   estado.listaAtiva = estado.listas[0].id;
   salvar();
   redesenhar();
+  avisarComDesfazer('Lista excluída', () => {
+    estado.listas = devolver(estado.listas, listas.removidos);
+    estado.tarefas = devolver(estado.tarefas, tarefasDaLista.removidos);
+    estado.listaAtiva = ativa;
+    salvar();
+    redesenhar();
+  });
 }
 
 // Ordem das tarefas pendentes. Vale para todas as listas e para a visão "com estrela".
@@ -328,6 +431,7 @@ const ROTULO_DA_ORDEM = {
   estrela: 'Com estrela primeiro',
   titulo: 'Título',
   criacao: 'Mais recentes primeiro',
+  manual: 'Minha ordem',
 };
 
 function escolherOrdem() {
@@ -351,9 +455,15 @@ async function excluirConcluidas(lista) {
   const quais = quantas === 1 ? 'a tarefa concluída' : `as ${quantas} tarefas concluídas`;
   if (!(await confirmar(`Excluir ${quais} da lista "${lista.nome}"?`))) return;
 
-  estado.tarefas = estado.tarefas.filter((t) => !daLista(t));
+  const { restantes, removidos } = retirar(estado.tarefas, daLista);
+  estado.tarefas = restantes;
   salvar();
   redesenhar();
+  avisarComDesfazer(quantas === 1 ? '1 tarefa excluída' : `${quantas} tarefas excluídas`, () => {
+    estado.tarefas = devolver(estado.tarefas, removidos);
+    salvar();
+    redesenhar();
+  });
 }
 
 // A ordem das listas na faixa do topo é a ordem em que estão guardadas.
@@ -371,6 +481,7 @@ function menuLista(lista) {
   const posicao = estado.listas.indexOf(lista);
   abrirMenu(lista.nome, [
     { rotulo: `Ordenar por: ${ROTULO_DA_ORDEM[estado.ordemTarefas]}`, acao: escolherOrdem },
+    { rotulo: 'Nova conta mensal', acao: () => novaConta(lista.id) },
     { rotulo: 'Renomear lista', acao: () => editarLista(lista) },
     { rotulo: 'Mover para a esquerda', desativado: posicao === 0, acao: () => moverLista(lista, -1) },
     {
@@ -395,19 +506,37 @@ function menuLista(lista) {
 
 // --------------------------------------------------------------- desenho
 
-// comPrazo: mostra a data na linha. Na ordem por data não precisa, porque o grupo já diz o dia.
-function linha(tarefa, { atrasada = false, mostrarLista = false, comPrazo = false } = {}) {
-  const detalhes = [];
-  // Data e horário em uma linha só: "sex., 13 de nov., 14:30", só "14:30" quando o grupo já diz o dia.
-  const mostrarData = Boolean(tarefa.prazo) && (atrasada || tarefa.feita || comPrazo);
-  const quando = [
-    mostrarData ? rotuloData(tarefa.prazo, hoje()) : null,
+// "2 de 5 subtarefas" na linha da tarefa; nada quando ela não tem subtarefas.
+function linhaDasSubtarefas(tarefa) {
+  const texto = textoDoProgresso(tarefa.subtarefas);
+  return texto ? [h('span', { class: 'tarefa-sub' }, texto)] : [];
+}
+
+// Data, horário, contagem e repetição em uma linha só: "sex., 20 de nov., 14:30, em 6 dias,
+// repete todo mês". A data só aparece quando o grupo não diz o dia (atrasada, concluída ou
+// ordem que não é por data). A contagem regressiva vale para toda pendente com prazo, menos
+// nos grupos Hoje e Amanhã, em que o título do grupo já diz; na atrasada, é há quanto venceu.
+function textoDoPrazo(tarefa, { atrasada, comPrazo }) {
+  if (!tarefa.prazo) return '';
+  const dia = hoje();
+  const mostrarData = atrasada || tarefa.feita || comPrazo;
+  const mostrarFalta = !tarefa.feita && (atrasada || comPrazo || diasEntre(dia, tarefa.prazo) > 1);
+  return [
+    mostrarData ? rotuloData(tarefa.prazo, dia) : null,
     tarefa.hora,
+    mostrarFalta ? quantoFalta(tarefa.prazo, dia) : null,
     tarefa.repeticao ? `repete ${descrever(tarefa.repeticao)}` : null,
   ]
     .filter(Boolean)
     .join(', ');
+}
+
+// comPrazo: mostra a data na linha. Na ordem por data não precisa, porque o grupo já diz o dia.
+function linha(tarefa, { atrasada = false, mostrarLista = false, comPrazo = false } = {}) {
+  const detalhes = [];
+  const quando = textoDoPrazo(tarefa, { atrasada, comPrazo });
   if (quando) detalhes.push(h('span', { class: `tarefa-sub${atrasada ? ' atrasada' : ''}` }, quando));
+  detalhes.push(...linhaDasSubtarefas(tarefa));
   if (mostrarLista) {
     const nomeLista = estado.listas.find((l) => l.id === tarefa.listaId)?.nome;
     if (nomeLista) detalhes.push(h('span', { class: 'tarefa-sub' }, nomeLista));
@@ -417,7 +546,7 @@ function linha(tarefa, { atrasada = false, mostrarLista = false, comPrazo = fals
 
   return h(
     'li',
-    { class: `tarefa${tarefa.feita ? ' feita' : ''}` },
+    { class: `tarefa${tarefa.feita ? ' feita' : ''}`, 'data-id': tarefa.id },
     h(
       'button',
       {
@@ -488,7 +617,38 @@ function cartoesDasPendentes(pendentes, naEstrela) {
   ];
 }
 
+// Segurar uma tarefa pendente e arrastar muda a ordem dela entre as que estão na tela. Em
+// qualquer outra ordem, a ordem da tela vira a Minha ordem, como no Google Tasks; nesse caso o
+// aviso traz o Desfazer, que devolve a ordem e a regra de antes (sem desfazer outras mudanças).
+function aoArrastarTarefas(ids) {
+  const antes = { ids: estado.tarefas.map((t) => t.id), ordem: estado.ordemTarefas };
+  estado.tarefas = reordenar(estado.tarefas, ids);
+  estado.ordemTarefas = 'manual';
+  salvar();
+  redesenhar();
+  if (antes.ordem === 'manual') return;
+  avisarComDesfazer('Lista em Minha ordem', () => {
+    if (estado.ordemTarefas !== 'manual') return; // trocou a ordem pelo menu nesse meio-tempo
+    estado.tarefas = reordenar(estado.tarefas, antes.ids);
+    estado.ordemTarefas = antes.ordem;
+    salvar();
+    redesenhar();
+  });
+}
+
+// O arraste fica no #conteudo, que é o mesmo em todas as abas: liga uma vez só. O data-id
+// separa as linhas desta aba das do Painel, que usam as mesmas classes.
+let arrasteLigado = false;
+
 function render(raiz) {
+  if (!arrasteLigado) {
+    reordenavel(raiz, {
+      linhas: 'li.tarefa[data-id]:not(.feita)',
+      pega: '.tarefa-corpo',
+      aoSoltar: aoArrastarTarefas,
+    });
+    arrasteLigado = true;
+  }
   const rolagemFaixa = raiz.querySelector('.faixa')?.scrollLeft ?? 0;
 
   const naEstrela = estado.listaAtiva === ESTRELA;

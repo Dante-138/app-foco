@@ -16,14 +16,30 @@ rotinas do dia, hábitos e tarefas com prazo.
   além de hábitos numéricos com meta diária. O anel mostra a pontuação do hábito, e a edição
   mostra as sequências. Um filtro esconde os já resolvidos no dia e os arquivados. Segurar um
   dia abre a folha dele: o estado (feito, folga ou vazio; quantidade, no numérico) e uma nota.
+  Férias e feriados (em Ajustes) deixam todos os hábitos de folga nos dias da pausa: a sequência
+  não quebra e a pontuação não cai.
 - **Tarefas**: listas com prazo e horário, agrupadas em Atrasadas, Hoje, Amanhã, datas e Sem data,
   ou em outra ordem (estrela, título, mais recentes). Uma tarefa pode se repetir a cada N dias,
   semanas, meses ou anos. Segurar o nome de uma lista abre o menu dela, com renomear, mover na
-  faixa e excluir.
+  faixa e excluir. Toda pendente com prazo mostra a contagem regressiva ("em 6 dias"); a
+  atrasada fica em vermelho, com a data que tinha e há quanto venceu. "Nova conta mensal" (no
+  menu da lista ou no atalho da tarefa nova) cria a conta já repetindo todo mês, com o valor
+  no título. Uma tarefa pode ter subtarefas: a linha mostra quantas estão feitas, e a tarefa
+  que repete leva as subtarefas, por fazer, para a próxima ocorrência.
 - **Lembretes**: no app Android, a tarefa com prazo avisa por notificação, na hora marcada ou
-  às 9h quando só tem a data.
+  às 9h quando só tem a data. "Avisar antes" (1, 3 ou 7 dias) acrescenta avisos antecipados e,
+  se a tarefa continuar pendente, um aviso na manhã seguinte ao vencimento.
+- **Avisos do dia**: também por notificação, cada um com o seu interruptor em Ajustes (a rotina
+  no relógio nasce desligada; os outros, ligados). Resumo
+  da manhã às 7h (rotina, hábitos e tarefas do dia), revisão da noite às 22h (o que falta), a
+  rotina no relógio (cada item com horário avisa na hora, se ainda não foi marcado) e o
+  lembrete do hábito, na hora escolhida na edição dele, com o botão "Feito" na própria
+  notificação. Hábito ligado a um item de rotina com horário é avisado pela rotina, sem repetir.
 - **Painel**: o dia numa tela só, com o anel da rotina aberta, os próximos itens, os hábitos e as
-  tarefas de hoje. Marca item e conclui tarefa ali mesmo.
+  tarefas de hoje. Marca item e conclui tarefa ali mesmo. Em rotina com horários, a lista começa
+  no item do horário atual ("agora") e mostra quanto falta para o próximo. As sequências em
+  risco (hábitos que vêm de dois dias seguidos ou mais e ainda estão em branco hoje) aparecem
+  num bloco próprio, e dá para marcar ali.
 - **Agenda e clima**: no app Android, o Painel mostra os eventos de hoje e de amanhã dos
   calendários cadastrados em Ajustes (link iCal do Google Calendar ou do Blackboard, até cinco) e
   uma linha com o clima de São Paulo, pelo [Open-Meteo](https://open-meteo.com). Os dois nascem
@@ -54,7 +70,28 @@ adb reverse tcp:8137 tcp:8137
 
 Depois acesse `http://localhost:8137` no Chrome do celular.
 
+### No navegador do PC, sem instalar nada
+
+A cada merge na `main`, o workflow Pages publica o app em
+`https://dante-138.github.io/app-foco/`: o mesmo `www/` do APK, com o carimbo do build. No Chrome ou
+no Edge, o ícone de instalar na barra de endereço abre o app em janela própria, e depois da
+primeira visita ele abre sem rede (service worker `www/sw.js`, preenchido por
+`tools/montar-web.mjs`). Os dados ficam no navegador de cada aparelho: o PC e o celular ainda não
+se enxergam.
+
+Para conferir o que vai ser publicado:
+
+```bash
+node tools/montar-web.mjs _site
+```
+
+Antes do primeiro deploy, o dono liga o Pages uma vez: Settings > Pages > Source "GitHub Actions".
+Sem isso o workflow só avisa e termina verde. Ligado o Pages, a primeira publicação sai no próximo
+merge na `main` ou na hora, em Actions > Pages > Run workflow.
+
 ## Desenvolvimento
+
+Quem edita o quê, o fluxo de PR e as armadilhas conhecidas estão em [AGENTS.md](AGENTS.md).
 
 Fora o Capacitor, as dependências são só de desenvolvimento (ESLint, Prettier e playwright-core). Os testes usam
 o executor nativo do Node; os de ponta a ponta abrem o Google Chrome instalado na máquina.
@@ -62,8 +99,10 @@ o executor nativo do Node; os de ponta a ponta abrem o Google Chrome instalado n
 ```bash
 npm install         # uma vez
 npm run dev         # servidor local em http://localhost:8137
-npm run check       # o portão inteiro: commits, lint, formatação, testes de unidade e de ponta a ponta
+npm run check       # o portão inteiro: commits, rotas de fuga, lint, formatação, testes de unidade e de ponta a ponta
 npm run commits     # só as mensagens de commit do branch, contra a origin/main
+npm run escapes     # só as rotas de fuga: test.only, .skip, "c8 ignore", "Stryker disable", eslint-disable
+npm run test:mutation  # teste de mutação do núcleo (uns 3 minutos; roda sozinho no CI)
 npm run format      # formata o código com o Prettier
 ```
 
@@ -77,6 +116,12 @@ git config core.hooksPath .githooks
 Vale a pena porque commit enviado com mensagem fora do padrão não tem conserto simples: a
 `main` e os branches enviados não aceitam reescrita de histórico, então o jeito é refazer o
 branch com outro nome.
+
+O mesmo portão reprova nomes e dados que não podem ir para um repositório público, a partir de
+uma lista que nunca fica no repositório: um termo por linha em
+`~/.config/portao-de-qualidade/termos-proibidos.txt` (ou no arquivo de
+`ARQUIVO_TERMOS_PROIBIDOS`), e no CI o secret `TERMOS_PROIBIDOS`. Maiúscula e acento não
+contam, e o aviso diz só o número do termo na lista.
 
 ## APK Android
 
@@ -104,6 +149,126 @@ pwsh tools/apk.ps1 -AceitoLicencaAndroid
   É o que identifica o app instalado ao relatar um defeito.
 - `-Tipo debug` gera `saida/foco-debug.apk`: o mesmo app, com a mesma chave, mas
   inspecionável pelo cabo USB. Um instala por cima do outro sem apagar os dados.
+
+### No celular, pelo adb (cabo ou Wi-Fi)
+
+`tools/aparelho.mjs` faz o que antes era um comando solto por vez. Fala com o app instalado pelo
+WebView, então o app precisa ser o APK de depuração (`-Tipo debug`), que instala por cima do de
+release sem apagar os dados.
+
+```bash
+node tools/aparelho.mjs copia                           # salva no PC o que o app tem guardado
+node tools/aparelho.mjs instalar saida/foco-debug.apk   # copia, instala por cima e confere os dados
+node tools/aparelho.mjs conferir                        # abre o app: abas, erros no console e dados
+```
+
+- A instalação só começa depois da cópia salva e termina comparando os dados de antes e de
+  depois. Se alguma contagem cair, ou se o app deixar de responder ao PC depois de instalar
+  (nada conferido), ela termina com erro e aponta a cópia.
+- No celular, só entra o APK pedido: o script não instala o driver do Playwright nem outro app.
+- Nunca desinstala (desinstalar apaga os dados) e nunca desbloqueia a tela: com o celular
+  bloqueado, ela para e pede o desbloqueio.
+- As cópias ficam em `~/foco-copias` (ou na pasta de `FOCO_COPIAS`, ou em `--pasta`), fora do
+  repositório, porque têm os dados de verdade.
+- `--pr` usa o app de PR, `--rebaixar` instala um APK de versão mais antiga (os dados ficam) e
+  `--aparelho <serial>` escolhe o aparelho quando há mais de um.
+- Com o APK de release instalado, o PC não consegue ler os dados. Guarde a cópia pelo próprio
+  app (Ajustes > Copiar dados) e instale o de depuração com `--copiei-pelo-app`.
+- Sem cabo: no celular, Opções do desenvolvedor > Depuração por Wi-Fi > Parear com código. No
+  PC, `adb pair IP:PORTA` com o código da tela, e depois `adb connect IP:PORTA` com a porta que
+  aparece na tela da depuração por Wi-Fi. O PC e o celular ficam na mesma rede. Depois de
+  reiniciar o celular, a porta muda: rode `adb connect` de novo com a porta nova.
+
+### APK de PR
+
+Todo pull request ganha um APK para testar no celular antes do merge: o job `Android` anexa
+`foco-pr-N.apk` à rodada do CI (aba Checks do PR, Artifacts; fica 7 dias). É um app à parte,
+"Foco PR" (`io.github.dante138.foco.pr`), que instala ao lado do app de verdade e não toca nos
+dados dele. Abre com dados de demonstração (`tools/dados-de-demonstracao.mjs`): rotinas,
+hábitos com dois meses de histórico e tarefas com prazo, tudo inventado e com datas relativas
+ao dia do build. É o app certo para tirar print de PR.
+
+```bash
+gh run download --repo Dante-138/app-foco --name foco-pr-N
+```
+
+A chave é a de depuração do runner e muda a cada rodada. Para instalar um APK de PR por cima de
+outro, desinstale antes: `adb uninstall io.github.dante138.foco.pr` (só os dados de demonstração
+se perdem).
+
+## Releases
+
+A versão sai dos commits (Conventional Commits), pelo [release-please](https://github.com/googleapis/release-please):
+
+1. A cada merge na `main`, o workflow `Release` mantém um PR `chore: release x.y.z`, em
+   rascunho, com a versão nova no `package.json` e no `android/app/build.gradle` e o
+   `CHANGELOG.md` (Novidades, Correções, Desempenho). Antes da versão 1.0, `feat` sobe o número
+   do meio e `fix` o último.
+2. Esse PR segue o fluxo de qualquer outro: revisão, sai do rascunho, merge.
+3. No merge saem a tag `vX.Y.Z` e a release. O job `Construir APK` compila sem assinar e sem
+   nenhum segredo; o job `Assinar e publicar o APK` alinha e assina com a chave fixa, reprova se
+   o certificado não for o de `android/assinatura-sha256.txt`, atesta a proveniência (SLSA) e
+   anexa `foco-vX.Y.Z.apk`. Para conferir que o APK saiu deste repositório, deste commit:
+
+   ```bash
+   gh attestation verify foco-vX.Y.Z.apk --repo Dante-138/app-foco
+   ```
+
+O `versionCode` do Android sai da versão (1.2.3 vira 10203), então cada release instala por
+cima da anterior sem apagar os dados.
+
+### Secrets da release (uma vez, pelo dono do repositório)
+
+Sem eles o workflow só avisa e termina verde. Nada disso é lido por agente nenhum.
+
+1. **Ambiente `release`**: em Settings, Environments, New environment, nome `release`. Em
+   Deployment branches and tags, escolha Selected branches and tags e acrescente só `main`.
+   Assim a chave do APK só fica disponível para workflow rodando na `main`.
+2. **Chave do APK, no ambiente `release`**. No PowerShell, na pasta das chaves:
+
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/foco.jks")) | gh secret set FOCO_KEYSTORE_BASE64 --env release --repo Dante-138/app-foco
+   ```
+
+   Depois as três que o `gh` pergunta sem mostrar o que é digitado (os mesmos valores do
+   `assinatura.properties`):
+
+   ```bash
+   gh secret set FOCO_KEYSTORE_SENHA --env release --repo Dante-138/app-foco
+   ```
+
+   ```bash
+   gh secret set FOCO_CHAVE_ALIAS --env release --repo Dante-138/app-foco
+   ```
+
+   ```bash
+   gh secret set FOCO_CHAVE_SENHA --env release --repo Dante-138/app-foco
+   ```
+
+3. **`RELEASE_TOKEN`**, no repositório (não no ambiente): em GitHub, Settings, Developer
+   settings, Fine-grained tokens, crie um token só para o repositório `app-foco`, com Contents e
+   Pull requests em leitura e escrita, e validade de até um ano. Com o token padrão do workflow
+   o PR de release não dispararia o CI, e a proteção da `main` nunca o liberaria.
+
+   ```bash
+   gh secret set RELEASE_TOKEN --repo Dante-138/app-foco
+   ```
+
+4. **Impressão digital do certificado**, uma vez: o job que assina reprova se o APK sair com
+   outra chave, e compara com a linha que você pôs em `android/assinatura-sha256.txt` (a
+   impressão digital é pública). O build local já mostra a sua, no fim, depois de
+   "== Conferindo a assinatura":
+
+   ```bash
+   pwsh tools/apk.ps1 -AceitoLicencaAndroid -Tipo debug
+   ```
+
+   Copie o valor de `certificate SHA-256 digest` para o arquivo, numa linha sem `#`, e faça um PR.
+   Enquanto o arquivo não tiver uma impressão digital válida, a release sai sem APK e o job
+   falha com essa mensagem.
+
+5. Conferir: o próximo merge na `main` abre o PR de release. Quando o token vencer, o workflow
+   falha no passo do release-please; é só criar outro e repetir o passo 3.
 
 ## Portão de qualidade
 
@@ -209,5 +374,5 @@ tools/                  servidor de desenvolvimento e portão de commits
 
 ## Próximos passos
 
-O roteiro está nas [issues](https://github.com/Dante-138/foco/issues) e nos
-[milestones](https://github.com/Dante-138/foco/milestones) do repositório.
+O roteiro está nas [issues](https://github.com/Dante-138/app-foco/issues) e nos
+[milestones](https://github.com/Dante-138/app-foco/milestones) do repositório.

@@ -1,6 +1,6 @@
 // Ordenação e agrupamento das tarefas por prazo.
 
-import { deIso, somaDias } from './datas.js';
+import { deIso, diasEntre, somaDias } from './datas.js';
 
 const fmtCurta = new Intl.DateTimeFormat('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' });
 const fmtComAno = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -9,6 +9,16 @@ const fmtComAno = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'sho
 export function rotuloData(iso, dia) {
   const data = deIso(iso);
   return data.getFullYear() === deIso(dia).getFullYear() ? fmtCurta.format(data) : fmtComAno.format(data);
+}
+
+// Contagem regressiva de um prazo: "hoje", "amanhã", "em 5 dias". Depois de vencer, há
+// quanto tempo: "venceu ontem", "venceu há 3 dias". A data da tarefa não muda.
+export function quantoFalta(prazo, dia) {
+  const dias = diasEntre(dia, prazo);
+  if (dias === 0) return 'hoje';
+  if (dias === 1) return 'amanhã';
+  if (dias > 1) return `em ${dias} dias`;
+  return dias === -1 ? 'venceu ontem' : `venceu há ${-dias} dias`;
 }
 
 // No mesmo dia: as com horário primeiro, na ordem do relógio; depois as sem horário.
@@ -34,6 +44,7 @@ const alfabetica = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: tr
 //   estrela: as com estrela primeiro; dentro de cada parte, por prazo
 //   titulo:  alfabética, sem diferenciar maiúsculas nem acentos
 //   criacao: as mais novas primeiro
+//   manual:  a ordem em que estão guardadas (Minha ordem, mudada ao arrastar)
 export function ordenar(pendentes, ordem) {
   const copia = [...pendentes];
   if (ordem === 'estrela')
@@ -42,6 +53,7 @@ export function ordenar(pendentes, ordem) {
     return copia.sort((a, b) => alfabetica.compare(a.titulo, b.titulo) || a.criadaEm - b.criadaEm);
   }
   if (ordem === 'criacao') return copia.sort((a, b) => b.criadaEm - a.criadaEm);
+  if (ordem === 'manual') return copia;
   return copia.sort(porPrazo);
 }
 

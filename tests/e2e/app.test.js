@@ -105,13 +105,26 @@ async function esperarTema(pagina, esperado) {
 
 // Põe no lugar do plugin de notificações do Android um sistema de mentira, que guarda o
 // que o app agenda e cancela em window.sistemaDeLembretes. "permissao" é a resposta inicial.
+// window.acoesDeLembretes guarda os tipos de notificação com botão que o app registrou e
+// tocar(notificacao, actionId), que faz o papel da pessoa tocando numa notificação.
 const comLembretes = (permissao) => (contexto) =>
   contexto.addInitScript((inicial) => {
     const sistema = { permissao: inicial, pedidos: 0, pendentes: [] };
     window.sistemaDeLembretes = sistema;
+    const acoes = { tipos: [], ouvinte: null };
+    acoes.tocar = (notification, actionId = 'tap') => acoes.ouvinte({ actionId, notification });
+    window.acoesDeLembretes = acoes;
     window.Capacitor = {
       Plugins: {
         LocalNotifications: {
+          registerActionTypes: ({ types }) => {
+            acoes.tipos = types;
+            return Promise.resolve();
+          },
+          addListener: (_evento, ouvinte) => {
+            acoes.ouvinte = ouvinte;
+            return Promise.resolve({ remove: () => Promise.resolve() });
+          },
           checkPermissions: () => Promise.resolve({ display: sistema.permissao }),
           requestPermissions: () => {
             sistema.pedidos += 1;
@@ -187,7 +200,7 @@ test('rotina: cria pelo texto, marca um item e mantém depois de recarregar', as
   assert.equal(await pagina.getByRole('checkbox', { name: /Arrumar/ }).getAttribute('aria-checked'), 'false');
 
   const salvo = JSON.parse(await lerSalvo(pagina, CHAVE));
-  assert.equal(salvo.versao, 7);
+  assert.equal(salvo.versao, 11);
   assert.deepEqual(
     salvo.rotinas[0].itens.map((i) => [i.tipo, i.hora, i.texto]),
     [
@@ -738,6 +751,55 @@ test('rotina: na edição, a alça arrasta um item para outra seção e uma seç
   assert.deepEqual(erros, []);
 });
 
+test('rotina: o voltar na edição conclui a edição, sem sair do app, e a tela não mostra "null"', async (t) => {
+  const item = (id, texto) => ({ id, tipo: 'item', texto, hora: null, habitoId: null });
+  const salvo = JSON.stringify({
+    versao: 5,
+    aba: 'rotinas',
+    rotinas: [{ id: 'r', nome: 'Home Office', itens: [item('i1', 'Levantar'), item('i2', '')] }],
+  });
+  const { pagina, erros } = await abrir(t, { salvo });
+  const textosSoltos = () =>
+    pagina.evaluate(() =>
+      [...document.getElementById('conteudo').childNodes]
+        .filter((n) => n.nodeType === Node.TEXT_NODE)
+        .map((n) => n.textContent),
+    );
+  const endereco = pagina.url();
+
+  await botao(pagina, 'Editar itens').click();
+  await visivel(botao(pagina, 'Concluir edição'));
+  assert.deepEqual(await textosSoltos(), []); // nada de "null" embaixo do nome
+  await pagina.getByRole('textbox', { name: 'Texto do item' }).first().fill('Levantar cedo');
+
+  // Voltar conclui a edição como o botão: grava, tira a linha vazia e fica no app.
+  await voltar(pagina);
+  await visivel(botao(pagina, 'Editar itens'));
+  assert.equal(await botao(pagina, 'Concluir edição').count(), 0);
+  assert.equal(pagina.url(), endereco);
+  assert.deepEqual(
+    JSON.parse(await lerSalvo(pagina, CHAVE)).rotinas[0].itens.map((i) => i.texto),
+    ['Levantar cedo'],
+  );
+  await pagina.waitForFunction(() => window.history.state?.folha !== true, null, ESPERA);
+
+  // Pelo botão, a guarda do voltar também sai.
+  await botao(pagina, 'Editar itens').click();
+  await pagina.waitForFunction(() => window.history.state?.folha === true, null, ESPERA);
+  await botao(pagina, 'Concluir edição').click();
+  await pagina.waitForFunction(() => window.history.state?.folha !== true, null, ESPERA);
+
+  // Trocar de aba no meio da edição também conclui: o voltar não fica preso a uma rotina fora da tela.
+  await botao(pagina, 'Editar itens').click();
+  await pagina.waitForFunction(() => window.history.state?.folha === true, null, ESPERA);
+  await pagina.locator('#abas button', { hasText: 'Tarefas' }).click();
+  await pagina.waitForFunction(() => window.history.state?.folha !== true, null, ESPERA);
+  await pagina.locator('#abas button', { hasText: 'Rotinas' }).click();
+  await visivel(botao(pagina, 'Editar itens'));
+  assert.equal(await botao(pagina, 'Concluir edição').count(), 0);
+  assert.deepEqual(erros, []);
+});
+
 test('rotina: fazer uma cópia (sem as marcas do dia) e mover a rotina na faixa', async (t) => {
   const { pagina, erros } = await abrir(t);
   const nomes = async () => (await pagina.locator('.faixa .chip').allTextContents()).slice(0, -1); // o último é "Nova rotina"
@@ -1031,7 +1093,7 @@ test('hábito: a folha do dia grava o estado e a nota juntos (feito, folga, vazi
 
   // Segurar, escolher Feito e escrever a nota: um Salvar grava os dois.
   await segurar(botao(pagina, 'Leitura, hoje: não feito'));
-  await visivel(pagina.getByRole('heading', { name: 'Leitura (hoje)' }));
+  await visivel(pagina.getByRole('dialog', { name: 'Leitura (hoje)' }));
   assert.equal(await marcada('Vazio'), 'true');
   await opcao('Feito').click();
   await pagina.getByLabel('Nota do dia').fill('Li no ônibus');
@@ -1057,12 +1119,12 @@ test('hábito: a folha do dia grava o estado e a nota juntos (feito, folga, vazi
 
   // Hábito numérico: quantidade no lugar de Feito. Texto que não é número não salva.
   await segurar(botao(pagina, 'Água, hoje: 0 copos'));
-  await visivel(pagina.getByRole('heading', { name: 'Água (hoje)' }));
+  await visivel(pagina.getByRole('dialog', { name: 'Água (hoje)' }));
   assert.equal(await marcada('Vazio'), 'true');
   await opcao('Quantidade').click();
   await pagina.getByLabel('Quantidade (copos)').fill('muitos');
   await botao(pagina, 'Salvar').click();
-  await visivel(pagina.getByRole('heading', { name: 'Água (hoje)' }));
+  await visivel(pagina.getByRole('dialog', { name: 'Água (hoje)' }));
   await pagina.getByLabel('Quantidade (copos)').fill('8');
   await botao(pagina, 'Salvar').click();
   await visivel(botao(pagina, 'Água, hoje: 8 copos'));
@@ -1080,7 +1142,7 @@ test('hábito: segurar a célula abre a nota do dia, sem mudar a marca; o ponto 
   await botao(pagina, 'Salvar').click();
 
   await segurar(botao(pagina, 'Leitura, hoje: não feito'));
-  await visivel(pagina.getByRole('heading', { name: 'Leitura (hoje)' }));
+  await visivel(pagina.getByRole('dialog', { name: 'Leitura (hoje)' }));
   await pagina.getByLabel('Nota do dia').fill('  Dia de viagem  ');
   await botao(pagina, 'Salvar').click();
 
@@ -1674,12 +1736,272 @@ test('painel: anel da rotina, hábitos e tarefas de hoje; marca e conclui ali e 
   assert.deepEqual(erros, []);
 });
 
+test('subtarefas: criar, marcar, editar e remover na folha da tarefa; a repetição leva todas por fazer', async (t) => {
+  const { pagina, erros } = await abrir(t);
+  const tarefas = async () => JSON.parse(await lerSalvo(pagina, CHAVE)).tarefas;
+  const resumo = (tarefa) => tarefa.subtarefas.map((s) => [s.titulo, s.feita]);
+  const nova = pagina.getByLabel('Nova subtarefa');
+  const salvar = async () => {
+    await botao(pagina, 'Salvar').click();
+    await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
+  };
+  const abrirTarefa = () => pagina.locator('.tarefa-corpo', { hasText: 'Viagem' }).first().click();
+
+  await botao(pagina, 'Tarefas').click();
+  await botao(pagina, 'Nova tarefa').click();
+  await pagina.getByLabel('Título').fill('Viagem');
+  // Enter acrescenta a subtarefa sem salvar a tarefa; o botão também; e o texto ainda no campo entra ao salvar.
+  await nova.fill('Comprar passagem');
+  await nova.press('Enter');
+  await visivel(pagina.getByRole('heading', { name: 'Nova tarefa' }));
+  await nova.fill('Reservar hotel');
+  await botao(pagina, 'Adicionar').click();
+  await nova.fill('  Fazer a mala  ');
+  await salvar();
+  await visivel(pagina.getByText('0 de 3 subtarefas'));
+  assert.deepEqual(resumo((await tarefas())[0]), [
+    ['Comprar passagem', false],
+    ['Reservar hotel', false],
+    ['Fazer a mala', false],
+  ]);
+
+  // Na folha: marcar uma, corrigir o texto de outra e remover a terceira.
+  await abrirTarefa();
+  await pagina.getByRole('checkbox', { name: 'Subtarefa feita: Comprar passagem' }).click();
+  await pagina.locator('dialog[open] .subtarefas input').nth(1).fill('Reservar o hotel');
+  await botao(pagina, 'Remover a subtarefa Fazer a mala').click();
+  await salvar();
+  await visivel(pagina.getByText('1 de 2 subtarefas'));
+  assert.deepEqual(resumo((await tarefas())[0]), [
+    ['Comprar passagem', true],
+    ['Reservar o hotel', false],
+  ]);
+
+  // Cancelar não grava o que foi mexido na lista.
+  await abrirTarefa();
+  await pagina.getByRole('checkbox', { name: 'Subtarefa feita: Reservar o hotel' }).click();
+  await botao(pagina, 'Cancelar').click();
+  await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
+  assert.deepEqual(resumo((await tarefas())[0]), [
+    ['Comprar passagem', true],
+    ['Reservar o hotel', false],
+  ]);
+
+  // Tarefa que repete: ao concluir, a próxima ocorrência leva as subtarefas, todas por fazer.
+  await abrirTarefa();
+  await pagina.getByLabel('Repetir').selectOption('dia');
+  await salvar();
+  await pagina.getByRole('checkbox', { name: 'Concluir: Viagem' }).click();
+  await visivel(pagina.getByText('0 de 2 subtarefas'));
+  const [concluida, proxima] = await tarefas();
+  assert.deepEqual([concluida.feita, proxima.feita], [true, false]);
+  assert.deepEqual(resumo(concluida), [
+    ['Comprar passagem', true],
+    ['Reservar o hotel', false],
+  ]);
+  assert.deepEqual(resumo(proxima), [
+    ['Comprar passagem', false],
+    ['Reservar o hotel', false],
+  ]);
+  const idsDaConcluida = new Set(concluida.subtarefas.map((s) => s.id));
+  assert.equal(
+    proxima.subtarefas.some((s) => idsDaConcluida.has(s.id)),
+    false,
+  );
+  assert.deepEqual(erros, []);
+});
+
+// ------------------------------------------------------------ férias e feriados
+
+test('pausas: férias e feriados deixam os hábitos de folga e a sequência não quebra', async (t) => {
+  // O relógio começa no sábado, 14/11/2026. A Leitura foi feita de 08 a 12; a sexta 13 ficou em branco.
+  const feitos = Object.fromEntries(['08', '09', '10', '11', '12'].map((d) => [`2026-11-${d}`, 'feito']));
+  const salvo = JSON.stringify({
+    versao: 5,
+    aba: 'habitos',
+    habitos: [{ id: 'h', nome: 'Leitura', cor: 'azul', tipo: 'simnao' }],
+    registros: { h: feitos },
+  });
+  const { pagina, erros } = await abrir(t, {
+    salvo,
+    preparar: (contexto) => contexto.clock.install({ time: new Date('2026-11-14T10:00:00-03:00') }),
+  });
+  const pausasSalvas = async () =>
+    JSON.parse(await lerSalvo(pagina, CHAVE)).pausas.map((p) => [p.nome, p.de, p.ate]);
+  const resumoDaLeitura = async () => {
+    await botao(pagina, 'Editar Leitura').click();
+    const texto = await pagina.locator('dialog[open] .dica').first().textContent();
+    await botao(pagina, 'Cancelar').click();
+    await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
+    return texto;
+  };
+  const abrirPausas = async (rotulo) => {
+    await botao(pagina, 'Ajustes').click();
+    await botao(pagina, rotulo).click();
+    await visivel(pagina.getByRole('heading', { name: 'Férias e feriados' }));
+  };
+  const fecharPausas = async () => {
+    await botao(pagina, 'Fechar').click();
+    await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
+  };
+  const sexta = pagina.getByRole('button', { name: /^Leitura, sex\., dia 13/ });
+
+  // Sem pausa, a sexta em branco quebrou a sequência.
+  assert.match(await resumoDaLeitura(), /Sequência atual: 0 dias\. Melhor: 5 dias/);
+  assert.equal(await sexta.getAttribute('aria-label'), 'Leitura, sex., dia 13: não feito');
+
+  // Feriado na sexta (sem a data final, vale um dia só): a sequência volta e nada é gravado no dia.
+  await abrirPausas('Cadastrar pausa');
+  await visivel(pagina.getByText('Nenhuma pausa cadastrada.'));
+  await pagina.getByLabel('Nome', { exact: true }).fill('Feriado');
+  await pagina.getByLabel('De', { exact: true }).fill('2026-11-13');
+  await botao(pagina, 'Adicionar').click();
+  await visivel(pagina.locator('dialog[open] .tarefa', { hasText: 'Feriado' }).getByText('sex., 13 de nov.'));
+  await fecharPausas();
+  assert.deepEqual(await pausasSalvas(), [['Feriado', '2026-11-13', '2026-11-13']]);
+  assert.equal(await sexta.getAttribute('aria-label'), 'Leitura, sex., dia 13: folga');
+  assert.match(await sexta.getAttribute('class'), /folga-auto/);
+  assert.match(await resumoDaLeitura(), /Sequência atual: 5 dias\. Melhor: 5 dias/);
+  assert.equal(Object.hasOwn(JSON.parse(await lerSalvo(pagina, CHAVE)).registros.h, '2026-11-13'), false);
+
+  // Férias com as datas trocadas entram em ordem; cobrindo hoje, o Painel tira o hábito da conta.
+  await abrirPausas('Pausas (1)');
+  await pagina.getByLabel('De', { exact: true }).fill('2026-11-16');
+  await pagina.getByLabel('Até (opcional)').fill('2026-11-14');
+  await botao(pagina, 'Adicionar').click();
+  await visivel(
+    pagina.locator('dialog[open] .tarefa', { hasText: 'Pausa' }).getByText(/14 de nov\. a .*16 de nov\./),
+  );
+  await fecharPausas();
+  assert.deepEqual(await pausasSalvas(), [
+    ['Feriado', '2026-11-13', '2026-11-13'],
+    ['Pausa', '2026-11-14', '2026-11-16'],
+  ]);
+  await botao(pagina, 'Painel').click();
+  assert.equal(
+    await pagina.locator('.painel-contador', { hasText: 'Hábitos' }).locator('b').textContent(),
+    '0 de 0',
+  );
+
+  // Excluir o feriado: a sexta volta a ser um dia em branco e a sequência quebra de novo.
+  await botao(pagina, 'Hábitos').click();
+  await abrirPausas('Pausas (2)');
+  await botao(pagina, 'Excluir a pausa Feriado').click();
+  await fecharPausas();
+  assert.deepEqual(await pausasSalvas(), [['Pausa', '2026-11-14', '2026-11-16']]);
+  assert.equal(await sexta.getAttribute('aria-label'), 'Leitura, sex., dia 13: não feito');
+  assert.match(await resumoDaLeitura(), /Sequência atual: 0 dias\. Melhor: 5 dias/);
+  assert.deepEqual(erros, []);
+});
+
+test('painel: o item do horário atual, quanto falta para o próximo e as sequências em risco', async (t) => {
+  // O relógio começa na sexta, 13/11/2026, às 07:10.
+  const item = (id, texto, hora = null) => ({ id, tipo: 'item', texto, hora, habitoId: null });
+  const seguidos = (n, valor) =>
+    Object.fromEntries(
+      Array.from({ length: n }, (_, i) => [`2026-11-${String(12 - i).padStart(2, '0')}`, valor]),
+    );
+  const salvo = JSON.stringify({
+    versao: 5,
+    aba: 'painel',
+    rotinas: [
+      {
+        id: 'r',
+        nome: 'Manhã',
+        itens: [
+          item('i1', 'Levantar', '06:30'),
+          item('i2', 'Arrumar a cama'),
+          item('i3', 'Café', '07:00'),
+          item('i4', 'Mochila'),
+          item('i5', 'Chave'),
+          item('i6', 'Ônibus'),
+          item('i7', 'Bater o ponto', '09:00'),
+        ],
+      },
+    ],
+    marcasRotina: { data: '2026-11-13', porRotina: { r: ['i2'] } },
+    habitos: [
+      { id: 'h1', nome: 'Leitura', cor: 'azul', tipo: 'simnao' },
+      { id: 'h2', nome: 'Água', cor: 'azul', tipo: 'numero', unidade: 'copos', meta: 8 },
+      { id: 'h3', nome: 'Alongar', cor: 'azul', tipo: 'simnao' },
+      { id: 'h4', nome: 'Já feito', cor: 'azul', tipo: 'simnao' },
+    ],
+    registros: {
+      h1: seguidos(5, 'feito'),
+      h2: seguidos(3, 8),
+      h3: { '2026-11-12': 'feito' }, // um dia só não é sequência
+      h4: { ...seguidos(9, 'feito'), '2026-11-13': 'feito' },
+    },
+  });
+  const { pagina, erros } = await abrir(t, {
+    salvo,
+    preparar: (contexto) => contexto.clock.install({ time: new Date('2026-11-13T07:10:00-03:00') }),
+  });
+  const linhas = () => pagina.locator('.painel-bloco .rotina-item').allTextContents();
+  const emRisco = () =>
+    pagina.locator('.painel-bloco', { hasText: 'Sequências em risco' }).locator('.tarefa').allTextContents();
+
+  // Bloco vazio não deixa texto solto na tela: o Painel só tem elementos, nunca a palavra "null".
+  const soElementos = () =>
+    pagina.evaluate(() => {
+      const conteudo = document.querySelector('#conteudo');
+      return (
+        [...conteudo.childNodes].every((no) => no.nodeType === 1) && !conteudo.textContent.includes('null')
+      );
+    });
+
+  // 07:10: o item das 07:00 é o de agora; o das 06:30 ficou para trás; o das 09:00 aparece com a contagem.
+  await visivel(pagina.getByText('1 de 7 · 1 atrasado'));
+  assert.deepEqual(await linhas(), ['07:00Caféagora', 'Mochila', 'Chave', '09:00Bater o pontoem 1 h 50']);
+  assert.equal(await soElementos(), true, 'sem tarefa para hoje'); // o bloco das tarefas está vazio
+
+  // Marcar o item de agora: a lista segue dali, sem a etiqueta.
+  await pagina.getByRole('checkbox', { name: /Café/ }).click();
+  await visivel(pagina.getByText('2 de 7 · 1 atrasado'));
+  assert.deepEqual(await linhas(), ['Mochila', 'Chave', 'Ônibus', '09:00Bater o pontoem 1 h 50']);
+
+  // O relógio anda com o Painel aberto: às 09:00 o item do ponto vira o de agora.
+  await pagina.clock.fastForward('01:50:00');
+  await visivel(pagina.locator('.painel-bloco .rotina-item', { hasText: 'Bater o pontoagora' }));
+  assert.deepEqual(await linhas(), ['09:00Bater o pontoagora', '06:30Levantar', 'Mochila']);
+  await visivel(pagina.getByText('2 de 7 · 1 atrasado')); // só item com horário conta como atrasado
+
+  // Sequências em risco: da mais longa para a mais curta; feito hoje e sequência de um dia ficam fora.
+  assert.deepEqual(await emRisco(), ['Leitura5 dias seguidos', 'Água3 dias seguidos']);
+
+  // Marcar ali mesmo: sim ou não vira feito na hora; o numérico abre a quantidade.
+  await pagina.getByRole('checkbox', { name: 'Marcar hoje: Leitura' }).click();
+  await pagina.waitForFunction(
+    () => document.querySelectorAll('.painel-bloco .tarefa').length === 1,
+    null,
+    ESPERA,
+  );
+  assert.equal(JSON.parse(await lerSalvo(pagina, CHAVE)).registros.h1['2026-11-13'], 'feito');
+  await pagina.getByRole('checkbox', { name: 'Marcar hoje: Água' }).click();
+  await pagina.getByLabel(/Quantidade/).fill('8');
+  await botao(pagina, 'Salvar').click();
+  await pagina.waitForFunction(
+    () =>
+      ![...document.querySelectorAll('.grupo-titulo')].some((x) => x.textContent === 'Sequências em risco'),
+    null,
+    ESPERA,
+  );
+  assert.equal(JSON.parse(await lerSalvo(pagina, CHAVE)).registros.h2['2026-11-13'], 8);
+  assert.equal(await soElementos(), true, 'sem tarefa e sem sequência em risco'); // os dois blocos vazios
+  assert.deepEqual(erros, []);
+});
+
 // ----------------------------------------------------------------- lembretes
 
 test('lembretes: a primeira tarefa com data pede a permissão e agenda o aviso; concluir cancela', async (t) => {
   const { pagina, erros } = await abrir(t, { preparar: comLembretes('prompt') });
   const pendentes = (n) =>
-    pagina.waitForFunction((esperado) => window.sistemaDeLembretes.pendentes.length === esperado, n, ESPERA);
+    pagina.waitForFunction(
+      (esperado) =>
+        window.sistemaDeLembretes.pendentes.filter((x) => x.extra.tipo === 'tarefa').length === esperado,
+      n,
+      ESPERA,
+    );
 
   await botao(pagina, 'Tarefas').click();
   await botao(pagina, 'Nova tarefa').click();
@@ -1691,7 +2013,7 @@ test('lembretes: a primeira tarefa com data pede a permissão e agenda o aviso; 
 
   const sistema = await pagina.evaluate(() => window.sistemaDeLembretes);
   assert.equal(sistema.pedidos, 1);
-  const [aviso] = sistema.pendentes;
+  const [aviso] = sistema.pendentes.filter((x) => x.extra.tipo === 'tarefa');
   assert.equal(aviso.title, 'Reunião');
   assert.equal(aviso.body, 'Minhas tarefas');
   assert.equal(aviso.isExactNotification, false); // nunca abre a tela de "Alarmes e lembretes"
@@ -1717,6 +2039,109 @@ test('lembretes: a primeira tarefa com data pede a permissão e agenda o aviso; 
   assert.deepEqual(erros, []);
 });
 
+test('prazos: conta mensal com aviso antecipado, contagem regressiva e atrasada sem mudar de data', async (t) => {
+  // O relógio começa no sábado, 14/11/2026, às 10:00. A tarefa atrasada venceu na terça, dia 10.
+  const salvo = JSON.stringify({
+    versao: 5,
+    aba: 'tarefas',
+    listas: [{ id: 'l', nome: 'Casa' }],
+    tarefas: [
+      { id: 'velha', listaId: 'l', titulo: 'Devolver o livro', prazo: '2026-11-10', criadaEm: 1 },
+      { id: 'longe', listaId: 'l', titulo: 'Renovar a matrícula', prazo: '2026-11-26', criadaEm: 2 },
+    ],
+  });
+  const lembretes = comLembretes('granted');
+  const { pagina, erros } = await abrir(t, {
+    salvo,
+    preparar: async (contexto) => {
+      await contexto.clock.install({ time: new Date('2026-11-14T10:00:00-03:00') });
+      await lembretes(contexto);
+    },
+  });
+  const tarefas = async () => JSON.parse(await lerSalvo(pagina, CHAVE)).tarefas;
+  // Espera o sistema ter, para uma tarefa, exatamente estes momentos agendados (relógio local).
+  // O app agenda um instante depois de salvar, então conferir na hora pegaria o plano antigo.
+  const agendados = (titulo, esperado) =>
+    pagina.waitForFunction(
+      ([nome, momentos]) => {
+        const p = (v) => String(v).padStart(2, '0');
+        const dela = window.sistemaDeLembretes.pendentes
+          .filter((x) => x.title === nome)
+          .map((x) => new Date(x.schedule.at))
+          .map((d) => `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`)
+          .sort();
+        return dela.join() === momentos.join();
+      },
+      [titulo, esperado],
+      ESPERA,
+    );
+  const linha = (titulo) => pagina.locator('.tarefa', { hasText: titulo });
+
+  // Contagem regressiva na pendente; a atrasada fica em vermelho, com a data dela e há quanto venceu.
+  await visivel(linha('Renovar a matrícula').getByText('em 12 dias'));
+  const atrasada = linha('Devolver o livro').locator('.tarefa-sub.atrasada');
+  assert.match(await atrasada.textContent(), /10 de nov.*venceu há 4 dias/);
+  assert.equal((await tarefas()).find((x) => x.id === 'velha').prazo, '2026-11-10');
+
+  // Conta mensal pelo atalho da tarefa nova: o título digitado vai junto.
+  await botao(pagina, 'Nova tarefa').click();
+  await pagina.getByLabel('Título').fill('Luz');
+  await botao(pagina, 'Conta mensal').click();
+  await visivel(pagina.getByRole('heading', { name: 'Nova conta mensal' }));
+  assert.equal(await pagina.getByLabel('Nome').inputValue(), 'Luz');
+  assert.equal(await pagina.getByLabel('Dia do vencimento').inputValue(), '14'); // o dia de hoje
+  await pagina.getByLabel('Valor (opcional)').fill('cento e vinte');
+  await botao(pagina, 'Salvar').click();
+  await visivel(pagina.getByRole('heading', { name: 'Nova conta mensal' })); // valor que não é número não passa
+  await pagina.getByLabel('Valor (opcional)').fill('120');
+  await pagina.getByLabel('Dia do vencimento').fill('20');
+  await botao(pagina, 'Salvar').click();
+
+  const titulo = 'Luz - R$ 120,00';
+  await visivel(linha(titulo).getByText('em 6 dias, repete todo mês'));
+  const conta = (await tarefas()).find((x) => x.titulo === titulo);
+  assert.deepEqual(
+    [conta.prazo, conta.repeticao, conta.avisos, conta.listaId],
+    ['2026-11-20', { cada: 1, unidade: 'mes' }, [1, 3], 'l'],
+  );
+  // A conta nasce com a lista de subtarefas vazia: sem ela, a linha da tarefa quebraria.
+  assert.deepEqual(conta.subtarefas, []);
+  // Avisa 3 dias antes, 1 dia antes, no dia e, se ficar pendente, na manhã seguinte.
+  await agendados(titulo, ['17/11 09:00', '19/11 09:00', '20/11 09:00', '21/11 09:00']);
+
+  // Pagar a conta: a do mês seguinte já fica alocada, com os mesmos avisos.
+  await pagina.getByRole('checkbox', { name: `Concluir: ${titulo}` }).click();
+  await agendados(titulo, ['17/12 09:00', '19/12 09:00', '20/12 09:00', '21/12 09:00']);
+  const proxima = (await tarefas()).find((x) => x.titulo === titulo && !x.feita);
+  assert.deepEqual([proxima.prazo, proxima.avisos], ['2026-12-20', [1, 3]]);
+
+  // Aviso antecipado em qualquer tarefa, pelo formulário; "Sem data" tira os avisos.
+  await linha('Renovar a matrícula').locator('.tarefa-corpo').click();
+  await botao(pagina, 'Avisar 7 dias antes').click();
+  await botao(pagina, 'Avisar 1 dia antes').click();
+  assert.equal(await botao(pagina, 'Avisar 7 dias antes').getAttribute('aria-pressed'), 'true');
+  await botao(pagina, 'Salvar').click();
+  await agendados('Renovar a matrícula', ['19/11 09:00', '25/11 09:00', '26/11 09:00', '27/11 09:00']);
+  assert.deepEqual((await tarefas()).find((x) => x.id === 'longe').avisos, [1, 7]);
+
+  await linha('Renovar a matrícula').locator('.tarefa-corpo').click();
+  await botao(pagina, 'Sem data').click();
+  assert.equal(await botao(pagina, 'Avisar 7 dias antes').getAttribute('aria-pressed'), 'false');
+  await botao(pagina, 'Salvar').click();
+  await agendados('Renovar a matrícula', []);
+  const semData = (await tarefas()).find((x) => x.id === 'longe');
+  assert.deepEqual([semData.prazo, semData.avisos], [null, []]);
+
+  // A conta também nasce pelo menu da lista.
+  await botao(pagina, 'Opções da lista').click();
+  await botao(pagina, 'Nova conta mensal').click();
+  await pagina.getByLabel('Nome').fill('Internet');
+  await pagina.getByLabel('Dia do vencimento').fill('5');
+  await botao(pagina, 'Salvar').click();
+  await visivel(linha('Internet').getByText('em 21 dias, repete todo mês')); // 05/12, sem valor no título
+  assert.deepEqual(erros, []);
+});
+
 test('lembretes: só com data avisa às 9h, e desligar em Ajustes cancela tudo', async (t) => {
   const salvo = JSON.stringify({
     versao: 4,
@@ -1739,10 +2164,17 @@ test('lembretes: só com data avisa às 9h, e desligar em Ajustes cancela tudo',
   });
   const { pagina, erros } = await abrir(t, { salvo, preparar: comLembretes('granted') });
   const pendentes = (n) =>
-    pagina.waitForFunction((esperado) => window.sistemaDeLembretes.pendentes.length === esperado, n, ESPERA);
+    pagina.waitForFunction(
+      (esperado) =>
+        window.sistemaDeLembretes.pendentes.filter((x) => x.extra.tipo === 'tarefa').length === esperado,
+      n,
+      ESPERA,
+    );
 
   await pendentes(1);
-  const [aviso] = await pagina.evaluate(() => window.sistemaDeLembretes.pendentes);
+  const [aviso] = await pagina.evaluate(() =>
+    window.sistemaDeLembretes.pendentes.filter((x) => x.extra.tipo === 'tarefa'),
+  );
   assert.equal(aviso.body, 'Faculdade · Levar o certificado');
   assert.deepEqual(
     await pagina.evaluate((iso) => [new Date(iso).getHours(), new Date(iso).getMinutes()], aviso.schedule.at),
@@ -1754,12 +2186,75 @@ test('lembretes: só com data avisa às 9h, e desligar em Ajustes cancela tudo',
   await pagina.getByRole('switch', { name: 'Lembretes ligados' }).click();
   await visivel(pagina.getByRole('switch', { name: 'Lembretes desligados' }));
   await visivel(pagina.getByText('Nenhuma tarefa avisa.'));
-  await pendentes(0);
+  // Desligado, nada avisa: nem as tarefas, nem os avisos do dia.
+  await pagina.waitForFunction(() => window.sistemaDeLembretes.pendentes.length === 0, null, ESPERA);
   assert.equal(JSON.parse(await lerSalvo(pagina, CHAVE)).lembretes, false);
 
   // Ligar de novo agenda outra vez.
   await pagina.getByRole('switch', { name: 'Lembretes desligados' }).click();
   await pendentes(1);
+  assert.deepEqual(erros, []);
+});
+
+test('lembretes: com 60 tarefas atrasadas, o lembrete que só passou da hora não é cancelado', async (t) => {
+  // O relógio começa no sábado, 14/11/2026, às 10:00. Sessenta tarefas venceram ontem (é o
+  // limite de lembretes agendados) e uma reunião avisa às 10:01.
+  const atrasadas = Array.from({ length: 60 }, (_, i) => ({
+    id: `a${i}`,
+    listaId: 'l',
+    titulo: `Atrasada ${i}`,
+    prazo: '2026-11-13',
+    criadaEm: i + 1,
+  }));
+  const salvo = JSON.stringify({
+    versao: 5,
+    aba: 'tarefas',
+    listas: [{ id: 'l', nome: 'Casa' }],
+    tarefas: [
+      ...atrasadas,
+      { id: 'r', listaId: 'l', titulo: 'Reunião', prazo: '2026-11-14', hora: '10:01', criadaEm: 100 },
+    ],
+    avisosDoDia: { manha: false, noite: false, rotina: false, habitos: false },
+  });
+  const lembretes = comLembretes('granted');
+  const { pagina, erros } = await abrir(t, {
+    salvo,
+    preparar: async (contexto) => {
+      await contexto.clock.install({ time: new Date('2026-11-14T10:00:00-03:00') });
+      await lembretes(contexto);
+    },
+  });
+  const agendado = (titulo) =>
+    pagina.waitForFunction(
+      (nome) => window.sistemaDeLembretes.pendentes.some((x) => x.title === nome),
+      titulo,
+      ESPERA,
+    );
+  const titulos = () => pagina.evaluate(() => window.sistemaDeLembretes.pendentes.map((x) => x.title));
+
+  await agendado('Reunião');
+  assert.deepEqual(await titulos(), ['Reunião']); // as atrasadas já passaram da hora: não agendam
+
+  // Passa das 10:01: a notificação da reunião foi entregue e está na tela do celular.
+  await pagina.clock.fastForward('00:02:00');
+
+  // Qualquer gravação refaz o plano. A reunião continua pendente, então o aviso dela fica:
+  // sumir da tela só quando a tarefa for concluída.
+  await botao(pagina, 'Nova tarefa').click();
+  await pagina.getByLabel('Título').fill('Comprar pão');
+  await botao(pagina, 'Amanhã').click();
+  await botao(pagina, 'Salvar').click();
+  await agendado('Comprar pão');
+  assert.deepEqual((await titulos()).sort(), ['Comprar pão', 'Reunião']);
+
+  // Concluir a reunião cancela o aviso dela.
+  await pagina.getByRole('checkbox', { name: 'Concluir: Reunião' }).click();
+  await pagina.waitForFunction(
+    () => !window.sistemaDeLembretes.pendentes.some((x) => x.title === 'Reunião'),
+    null,
+    ESPERA,
+  );
+  assert.deepEqual(await titulos(), ['Comprar pão']);
   assert.deepEqual(erros, []);
 });
 
@@ -1783,6 +2278,206 @@ test('lembretes: com a notificação bloqueada nada é agendado nem pedido; no n
   await botao(semPlugin.pagina, 'Ajustes').click();
   await visivel(semPlugin.pagina.getByText('Os lembretes das tarefas funcionam no app Android.'));
   assert.deepEqual([...bloqueado.erros, ...semPlugin.erros], []);
+});
+
+test('avisos do dia: resumo, revisão, rotina no relógio e lembrete do hábito com o botão Feito', async (t) => {
+  // O relógio começa no sábado, 14/11/2026, às 06:00.
+  const item = (id, texto, hora, habitoId = null) => ({ id, tipo: 'item', texto, hora, habitoId });
+  const salvo = JSON.stringify({
+    versao: 5,
+    aba: 'habitos',
+    rotinas: [
+      {
+        id: 'r',
+        nome: 'Manhã',
+        itens: [
+          item('i1', 'Levantar', '06:30'),
+          item('i2', 'Ler um capítulo', '07:15', 'ler'),
+          item('i3', 'Bater o ponto', '09:00'),
+        ],
+      },
+      // Rotina do domingo (o dia seguinte ao do relógio): os avisos de amanhã vêm dela.
+      { id: 'd', nome: 'Domingo', diasDaSemana: [0], itens: [item('j1', 'Passear', '10:00')] },
+    ],
+    habitos: [
+      { id: 'ler', nome: 'Leitura', cor: 'azul', tipo: 'simnao' },
+      { id: 'alongar', nome: 'Alongar', cor: 'verde', tipo: 'simnao' },
+      { id: 'meditar', nome: 'Meditar', cor: 'lilas', tipo: 'simnao', arquivado: true },
+    ],
+    registros: { meditar: { '2026-11-14': 'pulado' } }, // folga marcada à mão; arquivado, fora das contas
+  });
+  const lembretes = comLembretes('granted');
+  const { pagina, erros } = await abrir(t, {
+    salvo,
+    preparar: async (contexto) => {
+      await contexto.clock.install({ time: new Date('2026-11-14T06:00:00-03:00') });
+      await lembretes(contexto);
+    },
+  });
+  // Espera o sistema ter esta quantidade de avisos de cada tipo e devolve os de um tipo, em ordem.
+  const avisos = async (tipo, quantos) => {
+    const resultado = await pagina.waitForFunction(
+      ([qual, n]) => {
+        const deles = window.sistemaDeLembretes.pendentes
+          .filter((x) => x.extra.tipo === qual)
+          .sort((a, b) => a.schedule.at.localeCompare(b.schedule.at));
+        return deles.length === n ? deles : null;
+      },
+      [tipo, quantos],
+      ESPERA,
+    );
+    return resultado.jsonValue();
+  };
+  const corpoDe = async (tipo, quantos, corpo) => {
+    await pagina.waitForFunction(
+      ([qual, texto]) =>
+        window.sistemaDeLembretes.pendentes.some((x) => x.extra.tipo === qual && x.body === texto),
+      [tipo, corpo],
+      ESPERA,
+    );
+    return avisos(tipo, quantos);
+  };
+  const tocar = (notificacao, acao) =>
+    pagina.evaluate(([n, a]) => window.acoesDeLembretes.tocar(n, a), [notificacao, acao]);
+  const horaLocal = (aviso) =>
+    pagina.evaluate((iso) => {
+      const d = new Date(iso);
+      return `${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }, aviso.schedule.at);
+
+  // Ao abrir: sete resumos e sete revisões. A rotina no relógio nasce desligada.
+  const [manha] = await avisos('manha', 7);
+  assert.deepEqual([manha.title, manha.body], ['Hoje, sáb., 14 de nov.', 'Rotina Manhã · 2 hábitos']);
+  assert.equal(await horaLocal(manha), '14 07:00');
+  const [noite] = await avisos('noite', 7);
+  assert.deepEqual([noite.title, noite.body], ['Revisão do dia', 'Faltam: 2 hábitos e 3 itens da rotina.']);
+  assert.equal(await horaLocal(noite), '14 22:00');
+  await avisos('rotina', 0);
+
+  // Ligada em Ajustes, a rotina de hoje e de amanhã passa a avisar no relógio.
+  await botao(pagina, 'Ajustes').click();
+  const rotinaNoRelogio = pagina.getByRole('switch', { name: /Rotina no relógio/ });
+  assert.equal(await rotinaNoRelogio.getAttribute('aria-checked'), 'false');
+  await rotinaNoRelogio.click();
+  assert.equal(await rotinaNoRelogio.getAttribute('aria-checked'), 'true');
+  await botao(pagina, 'Fechar').click();
+  // Três de hoje, da rotina aberta, e um de amanhã, da rotina do domingo.
+  const daRotina = await avisos('rotina', 4);
+  assert.deepEqual([daRotina[3].title, daRotina[3].body], ['Passear', '10:00 · Domingo']);
+  assert.equal(await horaLocal(daRotina[3]), '15 10:00');
+  const resumos = await avisos('manha', 7);
+  assert.equal(resumos[1].body, 'Rotina Domingo · 2 hábitos');
+  assert.deepEqual(
+    daRotina.slice(0, 3).map((x) => [x.title, x.body]),
+    [
+      ['Levantar', '06:30 · Manhã'],
+      ['Ler um capítulo', '07:15 · Manhã'],
+      ['Bater o ponto', '09:00 · Manhã'],
+    ],
+  );
+  assert.equal(daRotina[0].isExactNotification, false);
+  await avisos('habito', 0);
+  assert.deepEqual(await pagina.evaluate(() => window.acoesDeLembretes.tipos), [
+    { id: 'habito-feito', actions: [{ id: 'feito', title: 'Feito' }] },
+  ]);
+
+  // Lembrete num hábito: avisa hoje e amanhã, com o botão "Feito".
+  await botao(pagina, 'Editar Alongar').click();
+  await pagina.getByLabel('Lembrete (opcional)').fill('08:00');
+  await botao(pagina, 'Salvar').click();
+  const [deHoje, deAmanha] = await avisos('habito', 2);
+  assert.deepEqual(
+    [deHoje.title, deHoje.body, deHoje.actionTypeId],
+    ['Alongar', 'Hábito de hoje', 'habito-feito'],
+  );
+  assert.deepEqual([await horaLocal(deHoje), await horaLocal(deAmanha)], ['14 08:00', '15 08:00']);
+  assert.equal(JSON.parse(await lerSalvo(pagina, CHAVE)).habitos[1].lembrete, '08:00');
+
+  // Hábito ligado a item com horário é avisado pela rotina: o lembrete dele não duplica.
+  await botao(pagina, 'Editar Leitura').click();
+  await pagina.getByLabel('Lembrete (opcional)').fill('21:00');
+  await botao(pagina, 'Salvar').click();
+  await pagina.waitForFunction(
+    (chave) => JSON.parse(localStorage.getItem(chave)).habitos[0].lembrete === '21:00',
+    CHAVE,
+    ESPERA,
+  );
+  // Hoje a rotina aberta avisa pela Leitura; amanhã a rotina do domingo não tem esse item, e vale o lembrete dela.
+  const comAmanha = await avisos('habito', 3);
+  assert.deepEqual(
+    comAmanha.map((x) => x.title),
+    ['Alongar', 'Alongar', 'Leitura'],
+  );
+
+  // Tocar em "Feito": o hábito é marcado no dia do aviso, o aviso de hoje sai e a revisão acompanha.
+  await tocar(deHoje, 'feito');
+  await pagina.waitForFunction(
+    (chave) => JSON.parse(localStorage.getItem(chave)).registros.alongar?.['2026-11-14'] === 'feito',
+    CHAVE,
+    ESPERA,
+  );
+  await esperarTitulo(pagina, 'Hábitos - Foco');
+  const [soAmanha] = await avisos('habito', 2);
+  assert.equal(await horaLocal(soAmanha), '15 08:00');
+  await corpoDe('noite', 7, 'Faltam: 1 hábito e 3 itens da rotina.');
+
+  // Tocar de novo no mesmo aviso não muda nada.
+  await tocar(deHoje, 'feito');
+  assert.equal(JSON.parse(await lerSalvo(pagina, CHAVE)).registros.alongar['2026-11-14'], 'feito');
+
+  // O botão "Feito" nunca passa por cima do que já está no dia: a folga marcada antes de a
+  // notificação ser tocada continua folga. Também não marca dia futuro nem hábito que não existe.
+  const feitoEm = (habitoId, dia) => tocar({ extra: { tipo: 'habito', dia, habitoId } }, 'feito');
+  const registros = async () => JSON.parse(await lerSalvo(pagina, CHAVE)).registros;
+  await feitoEm('meditar', '2026-11-14');
+  assert.equal((await registros()).meditar['2026-11-14'], 'pulado');
+  await feitoEm('meditar', '2026-11-15');
+  await feitoEm('nao-existe', '2026-11-14');
+  await feitoEm('meditar', 'amanhã');
+  assert.deepEqual((await registros()).meditar, { '2026-11-14': 'pulado' });
+  // Num dia em branco que já passou, marca: é o aviso de ontem tocado hoje.
+  await feitoEm('meditar', '2026-11-13');
+  await pagina.waitForFunction(
+    (chave) => JSON.parse(localStorage.getItem(chave)).registros.meditar['2026-11-13'] === 'feito',
+    CHAVE,
+    ESPERA,
+  );
+  assert.equal((await registros()).meditar['2026-11-14'], 'pulado');
+
+  // Tocar num aviso da rotina leva ao Painel; marcar o item tira o aviso dele.
+  await tocar(daRotina[0]);
+  await esperarTitulo(pagina, 'Painel - Foco');
+  await pagina.getByRole('checkbox', { name: /Levantar/ }).click();
+  const restantes = await avisos('rotina', 3);
+  assert.equal(restantes[0].title, 'Ler um capítulo');
+  await corpoDe('noite', 7, 'Faltam: 1 hábito e 2 itens da rotina.');
+
+  // Ajustes: cada aviso do dia tem o seu interruptor. Sem a rotina no relógio, o lembrete da Leitura volta.
+  await botao(pagina, 'Ajustes').click();
+  const interruptor = pagina.getByRole('switch', { name: /Rotina no relógio/ });
+  assert.equal(await interruptor.getAttribute('aria-checked'), 'true');
+  await interruptor.click();
+  assert.equal(await interruptor.getAttribute('aria-checked'), 'false');
+  await avisos('rotina', 0);
+  const comLeitura = await avisos('habito', 3);
+  assert.deepEqual(
+    comLeitura.map((x) => x.title),
+    ['Leitura', 'Alongar', 'Leitura'],
+  );
+  await pagina.getByRole('switch', { name: /Resumo da manhã/ }).click();
+  await avisos('manha', 0);
+  assert.deepEqual(JSON.parse(await lerSalvo(pagina, CHAVE)).avisosDoDia, {
+    manha: false,
+    noite: true,
+    rotina: false,
+    habitos: true,
+  });
+
+  // Desligar os lembretes cancela tudo e esconde os interruptores.
+  await pagina.getByRole('switch', { name: 'Lembretes ligados' }).click();
+  await pagina.waitForFunction(() => window.sistemaDeLembretes.pendentes.length === 0, null, ESPERA);
+  assert.equal(await pagina.getByRole('switch', { name: /Revisão da noite/ }).isVisible(), false);
+  assert.deepEqual(erros, []);
 });
 
 // ------------------------------------------------------------ agenda e clima
@@ -2593,7 +3288,7 @@ test('hábito com dias da semana: fora deles o dia vira folga sem gravar nada', 
 
   await visivel(botao(pagina, 'Leitura, hoje: folga'));
   const salvo = JSON.parse(await lerSalvo(pagina, CHAVE));
-  assert.equal(salvo.versao, 7);
+  assert.equal(salvo.versao, 11);
   assert.equal(salvo.habitos[0].diasDaSemana.length, 6);
   assert.equal(salvo.habitos[0].diasDaSemana.includes(hojeNaSemana), false);
   assert.deepEqual(salvo.registros.h ?? {}, {});
@@ -2612,4 +3307,43 @@ test('hábito com dias da semana: fora deles o dia vira folga sem gravar nada', 
   }
   assert.equal(await pagina.locator('.dia-semana[aria-pressed=true]').count(), 1);
   assert.deepEqual(erros, []);
+});
+
+test('título grande: encolhe ao rolar a lista e volta ao subir', async (t) => {
+  const { pagina } = await abrir(t);
+  await visivel(pagina.getByText('Nenhuma rotina ainda'));
+
+  const escalaDoTitulo = (rolagem) =>
+    pagina.evaluate(async (y) => {
+      const conteudo = document.getElementById('conteudo');
+      if (!conteudo.querySelector('.teste-altura')) {
+        const alto = document.createElement('div');
+        alto.className = 'teste-altura';
+        alto.style.height = '3000px';
+        conteudo.append(alto);
+      }
+      conteudo.scrollTop = y;
+      await new Promise((r) => {
+        requestAnimationFrame(() => requestAnimationFrame(r));
+      });
+      const h1 = document.getElementById('titulo');
+      const linha = getComputedStyle(document.querySelector('.topo'), '::after').opacity;
+      return {
+        tamanho: getComputedStyle(h1).fontSize,
+        escala: new DOMMatrix(getComputedStyle(h1).transform).a,
+        linha: Number(linha),
+      };
+    }, rolagem);
+
+  const noTopo = await escalaDoTitulo(0);
+  assert.equal(noTopo.tamanho, '34px');
+  assert.equal(noTopo.escala, 1);
+  assert.equal(noTopo.linha, 0);
+
+  const rolado = await escalaDoTitulo(200);
+  assert.ok(Math.abs(rolado.escala - 0.647) < 0.01, `escala ${rolado.escala}`);
+  assert.equal(rolado.linha, 1);
+
+  const deVolta = await escalaDoTitulo(0);
+  assert.equal(deVolta.escala, 1);
 });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agrupar, ordenar, porPrazo, rotuloData } from '../../www/js/nucleo/prazos.js';
+import { agrupar, ordenar, porPrazo, quantoFalta, rotuloData } from '../../www/js/nucleo/prazos.js';
 
 const HOJE = '2026-11-12';
 
@@ -118,6 +118,16 @@ test('rotuloData mostra dia da semana no ano corrente e o ano quando é outro', 
   assert.match(rotuloData('2027-02-10', HOJE), /10 de fev.*2027/);
 });
 
+test('quantoFalta: contagem regressiva até o prazo e, depois dele, há quanto venceu', () => {
+  assert.equal(quantoFalta('2026-11-12', HOJE), 'hoje');
+  assert.equal(quantoFalta('2026-11-13', HOJE), 'amanhã');
+  assert.equal(quantoFalta('2026-11-14', HOJE), 'em 2 dias');
+  assert.equal(quantoFalta('2027-01-01', HOJE), 'em 50 dias');
+  assert.equal(quantoFalta('2026-11-11', HOJE), 'venceu ontem');
+  assert.equal(quantoFalta('2026-11-10', HOJE), 'venceu há 2 dias');
+  assert.equal(quantoFalta('2025-11-12', HOJE), 'venceu há 365 dias');
+});
+
 test('virada do ano: 1º de janeiro é "Amanhã" em 31 de dezembro', () => {
   const grupos = agrupar([tarefa('ano novo', '2027-01-01')], '2026-12-31');
   assert.equal(grupos[0].chave, 'amanha');
@@ -168,6 +178,17 @@ test('ordenar por criação: as mais novas primeiro', () => {
     { titulo: 'do meio', criadaEm: 20 },
   ];
   assert.deepEqual(titulos(ordenar(lista, 'criacao')), ['nova', 'do meio', 'velha']);
+});
+
+test('ordenar em Minha ordem: a ordem em que estão guardadas, sem olhar prazo nem criação', () => {
+  const lista = [
+    { titulo: 'sem data', prazo: null, criadaEm: 3 },
+    { titulo: 'dia 20', prazo: '2026-11-20', criadaEm: 1 },
+    { titulo: 'dia 18', prazo: '2026-11-18', criadaEm: 2 },
+  ];
+  const ordenada = ordenar(lista, 'manual');
+  assert.deepEqual(titulos(ordenada), ['sem data', 'dia 20', 'dia 18']);
+  assert.notEqual(ordenada, lista);
 });
 
 test('ordenar com ordem desconhecida usa o prazo, e nunca altera a lista recebida', () => {

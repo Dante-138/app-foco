@@ -4,18 +4,20 @@ import { CHAVE, estado, salvar, problemaDeCarga, correcoesNaCarga } from './stor
 import { hoje } from './nucleo/datas.js';
 import { PROBLEMA } from './nucleo/estado.js';
 import { passoDoDeslize, vizinha } from './nucleo/gesto.js';
-import { h, icone, avisar, estadoVazio } from './ui.js';
+import { h, icone, avisar, estadoVazio, arrastouAgora } from './ui.js';
 import { rotinas, conferirRotinaDoDia } from './rotinas.js';
-import { habitos } from './habitos.js';
+import { habitos, marcarHabitoNoDia } from './habitos.js';
 import { tarefas } from './tarefas.js';
 import { painel } from './painel.js';
 import { aplicarTema } from './tema.js';
 import { abrirAjustes } from './ajustes.js';
-import { agendarSincronia } from './lembretes.js';
+import { agendarSincronia, ligarNotificacoes } from './lembretes.js';
 import { atualizarAgendaEClima } from './agenda.js';
+import { registrarOffline } from './offline.js';
 
 // Cada aba expõe: id, titulo, rotuloAdicionar, render(raiz), aoAdicionar() e, se quiser,
-// flutuante(): devolve { icone, rotulo, acao } para o botão flutuante menor, ou null.
+// flutuante(): devolve { icone, rotulo, acao } para o botão flutuante menor, ou null; e
+// aoSair(): o que fazer quando a pessoa deixa a aba.
 // Ordem da barra de abas e do deslize. O app abre na última aba usada; na primeira vez, em
 // Rotinas (a aba padrão do estado inicial, em nucleo/estado.js), esteja ela onde estiver na barra.
 const ABAS = [painel, habitos, rotinas, tarefas];
@@ -72,6 +74,7 @@ function irParaAba(id) {
   const para = ABAS.findIndex((a) => a.id === id);
   if (para < 0 || para === de) return;
 
+  abaAtual().aoSair?.();
   estado.aba = id;
   salvar();
   desenhar();
@@ -101,7 +104,7 @@ function ligarDeslize() {
   conteudo.addEventListener(
     'touchend',
     (e) => {
-      if (!inicio) return;
+      if (!inicio || arrastouAgora()) return;
       const fim = e.changedTouches[0];
       const passo = passoDoDeslize({
         dx: fim.clientX - inicio.x,
@@ -167,20 +170,23 @@ function iniciar() {
   // Virou o dia com o app aberto: as colunas de hábitos, as marcas das rotinas
   // e os grupos de prazo dependem da data, então redesenha. A rotina do dia da
   // semana, se houver, passa a ser a aberta.
+  // O Painel mostra o item do horário atual e quanto falta para o próximo: com ele na tela
+  // e nenhuma folha aberta, o desenho acompanha o relógio, de minuto em minuto.
   let diaVisto = hoje();
-  const conferirDia = () => {
-    if (hoje() === diaVisto) return;
+  const conferirRelogio = () => {
+    const virouODia = hoje() !== diaVisto;
     diaVisto = hoje();
-    conferirRotinaDoDia();
-    desenhar({ manterRolagem: true });
+    if (virouODia) conferirRotinaDoDia();
+    const painelNaTela = abaAtual().id === 'painel' && !document.querySelector('dialog[open]');
+    if (virouODia || painelNaTela) desenhar({ manterRolagem: true });
   };
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
-    conferirDia();
+    conferirRelogio();
     agendarSincronia(); // lembrete que já passou sai do plano
     atualizarAgendaEClima(); // voltou para o app: lê de novo o que venceu
   });
-  setInterval(conferirDia, 60_000);
+  setInterval(conferirRelogio, 60_000);
 
   // A grade de hábitos calcula quantos dias cabem na largura.
   let larguraVista = window.innerWidth;
@@ -201,6 +207,17 @@ function iniciar() {
 
   conferirRotinaDoDia();
   desenhar();
+
+  // Toque em uma notificação: o botão "Feito" marca o hábito no dia do aviso, e o app abre
+  // na aba do assunto (o resumo, a revisão e a rotina levam ao Painel).
+  document.addEventListener('foco:notificacao', (e) => {
+    const { feito, tipo, dia, habitoId } = e.detail;
+    if (feito && habitoId) marcarHabitoNoDia(habitoId, dia);
+    const abaDoTipo = { tarefa: 'tarefas', habito: 'habitos' };
+    irParaAba(abaDoTipo[tipo] ?? 'painel');
+  });
+  ligarNotificacoes();
+  registrarOffline();
 
   if (problemaDeCarga === PROBLEMA.ILEGIVEL) {
     avisar('Os dados salvos estavam ilegíveis. Uma cópia foi guardada e o app começou do zero.');
