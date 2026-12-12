@@ -2,7 +2,6 @@ package io.github.dante138.foco;
 
 import android.app.Activity;
 import android.app.PendingIntent;
-import android.content.IntentSender;
 import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.IntentSenderRequest;
@@ -68,6 +67,10 @@ public class ContaGooglePlugin extends Plugin {
                 PendingIntent tela = resultado.getPendingIntent();
                 if (!podeAbrirTela || tela == null) {
                     call.reject("Autorização pendente");
+                    return;
+                }
+                if (chamadaNaTela != null) {
+                    call.reject("Já há uma autorização aberta");
                     return;
                 }
                 chamadaNaTela = call;
