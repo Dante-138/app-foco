@@ -54,6 +54,13 @@ async function porCima(alvo) {
   }
 }
 
+// Tira da página o aviso que sobrou do passo anterior (ele dura alguns segundos), para a
+// conferência seguinte não passar por ele.
+const semAviso = (pagina) =>
+  aviso(pagina).evaluateAll((els) => {
+    for (const el of els) el.remove();
+  });
+
 // Espera o armazenamento refletir o passo (o Salvar e o Desfazer gravam depois do clique).
 async function esperarSalvo(pagina, teste) {
   const limite = Date.now() + ESPERA.timeout;
@@ -297,7 +304,8 @@ test('sem lista comum nada é criado, a folha fecha, o aviso fica por cima e o t
   assert.equal(await pagina.getByLabel('Título').inputValue(), 'Pagar a conta');
   await visivel(pagina.getByRole('radio', { name: 'Tarefa', exact: true, checked: true }));
 
-  // O Salvar faz o mesmo que o Enter.
+  // O Salvar faz o mesmo que o Enter. O aviso do Enter sai antes: o do Salvar tem que ser novo.
+  await semAviso(pagina);
   await botao(pagina, 'Salvar').click();
   await porCima(aviso(pagina).filter({ hasText: 'Falta uma lista de tarefas' }));
   await fechada(pagina);
@@ -313,6 +321,7 @@ test('sem lista comum nada é criado, a folha fecha, o aviso fica por cima e o t
 
   // Virar tarefa sem lista comum: a ideia fica onde está e o aviso diz o mesmo.
   await bloco(pagina, 'ideias').getByRole('button', { name: 'Ideia solta' }).click();
+  await semAviso(pagina);
   await botao(pagina, 'Virar tarefa').click();
   await fechada(pagina);
   await porCima(aviso(pagina).filter({ hasText: 'Falta uma lista de tarefas' }));

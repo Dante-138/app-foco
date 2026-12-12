@@ -215,7 +215,9 @@ export function abrirNovaTarefa({ noPainel = false } = {}) {
 
   // Devolve se gravou: sem texto, ou com texto que não cabe, não grava e o campo fica como está.
   // Sem lista de tarefas, a folha fecha antes do aviso (o aviso fica atrás de qualquer folha
-  // aberta) e o texto fica guardado como rascunho, com o modo.
+  // aberta) e o texto fica guardado como rascunho, com o modo. Devolver false nesse caso é o que
+  // mantém o rascunho: o Salvar só marca "salvou" quando gravar devolve true, e o aoFechar guarda
+  // o texto enquanto não salvou.
   const gravar = () => {
     if (!cabe()) return false;
     if (ehTarefa()) {
