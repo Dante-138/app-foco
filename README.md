@@ -46,6 +46,18 @@ rotinas do dia, hábitos e tarefas com prazo.
   no item do horário atual ("agora") e mostra quanto falta para o próximo. As sequências em
   risco (hábitos que vêm de dois dias seguidos ou mais e ainda estão em branco hoje) aparecem
   num bloco próprio, e dá para marcar ali.
+- **Agenda e clima**: no app Android, o Painel mostra os eventos de hoje e de amanhã dos
+  calendários cadastrados em Ajustes (link iCal do Google Calendar ou do Blackboard, até cinco) e
+  uma linha com o clima de São Paulo, pelo [Open-Meteo](https://open-meteo.com). Os dois nascem
+  desligados. O que foi lido fica guardado: sem rede, o Painel mostra a última leitura.
+- **Calendário**: tocar na data do Painel abre o mês, com a semana começando no domingo. Cada
+  dia mostra marcas pequenas: os eventos da agenda (na cor do calendário), as tarefas com data,
+  o nome da rotina daquele dia da semana e, até hoje, um anel com a parte dos hábitos feitos.
+  Tocar num dia lista embaixo os eventos e as tarefas em ordem de horário, a rotina e os
+  hábitos; dá para concluir a tarefa ali e tocar nela para abrir. Os eventos vêm da última
+  leitura da agenda, sem chamada de rede nova. A leitura guarda a janela de 7 dias antes de hoje
+  até 42 dias depois (50 dias, com até 300 eventos por calendário): fora dela, os dias aparecem
+  sem eventos. O Painel continua mostrando só hoje e amanhã.
 - **Gestos**: deslizar o dedo para o lado troca de aba, na ordem da barra: Painel, Hábitos,
   Rotinas, Tarefas. O app abre na última aba usada; na primeira vez, em Rotinas.
 - **Tema**: escuro (padrão), claro ou o do sistema, em Ajustes.
@@ -55,7 +67,8 @@ rotinas do dia, hábitos e tarefas com prazo.
 ## Como rodar
 
 Requer Node.js 22.8 ou mais novo. No navegador o app não tem dependências nem etapa de build;
-o app Android usa o Capacitor e o plugin de notificações locais dele.
+o app Android usa o Capacitor, o plugin de notificações locais dele e, para a agenda e o clima,
+o plugin de HTTP que já vem no Capacitor.
 
 ```bash
 node tools/serve.mjs
@@ -349,6 +362,10 @@ www/js/nucleo/          lógica pura: roda sem navegador, não toca DOM nem arma
   prazos.js             ordenação e agrupamento das tarefas por prazo
   repeticao.js          tarefas que se repetem: próxima data
   lembretes.js          plano de notificações das tarefas com prazo
+  ical.js               leitor de iCal: eventos, repetições e exceções dentro de uma janela de dias
+  clima.js              consulta ao Open-Meteo e leitura da resposta
+  rede.js               lista de destinos da rede e formato do que fica guardado da agenda e do clima
+  agenda.js             eventos de hoje e de amanhã para o Painel
   habito-calculo.js     leitura de números, metas, pontuação, sequências e filtros
   habito-graficos.js    dados dos gráficos da tela do hábito (períodos, calendário, frequência)
   habito-ordem.js       ordem da lista de hábitos (nome, cor, pontuação, status)
@@ -368,6 +385,7 @@ www/js/                 interface: monta o DOM e chama o núcleo
   rotinas.js, habitos.js, tarefas.js
   habito-tela.js, habito-edicao.js   tela do hábito e edição, no jeito do Loop
   lembretes.js          agenda as notificações pelo plugin do Capacitor
+  agenda.js             busca os calendários e o clima pelo plugin de HTTP do Capacitor
   atualizador.js        baixa e troca o pacote do app pelo plugin de atualização
   sincronia-drive.js    sincronia pelo Drive (plugin ContaGoogle e CapacitorHttp)
   ajustes-sincronia.js  seção de sincronia dos Ajustes
@@ -416,6 +434,16 @@ liga a sincronia com o Foco Web, e "Sair" desliga (o arquivo no Drive fica onde 
   do anúncio de versão nova no GitHub Pages (ver Atualização pela internet), e a política de
   segurança da página (CSP) bloqueia qualquer outra. A sincronia pelo Drive, quando a pessoa a
   liga, sai pelo `CapacitorHttp` (rede nativa), e não pela página.
+- A agenda e o clima, no app Android e só depois de ligados em Ajustes, saem pelo plugin nativo de
+  HTTP, não pela página (a CSP não os alcança), e só para três destinos, conferidos no código
+  antes de cada chamada: `api.open-meteo.com`, `calendar.google.com` e endereços terminados em
+  `.blackboard.com`, sempre por https. Redirecionamento para fora dessa lista não é seguido. O
+  clima é pedido com a cidade fixa: nenhum dado do aparelho vai na consulta.
+- O link de um calendário é um segredo (quem tem o link lê a agenda). Ele fica numa chave à parte
+  do armazenamento, não entra no backup em texto, não volta para a tela (a lista mostra só o
+  host) e o app não o escreve no console. No APK de depuração (`-Tipo debug`), o próprio
+  Capacitor registra no log do aparelho cada chamada a plugin, com o endereço e a resposta; no
+  APK normal, não.
 - Todo dado lido do armazenamento passa por migração e validação antes de chegar à interface.
   O que dá para aproveitar é corrigido, o resto é descartado, e uma cópia do conteúdo original
   fica guardada quando há correção.
@@ -425,10 +453,11 @@ liga a sincronia com o Foco Web, e "Sair" desliga (o arquivo no Drive fica onde 
 - Permissões do app Android: notificações (a única que o Android pergunta, para os lembretes das
   tarefas), vibrar (resposta ao toque), iniciar com o aparelho e manter o processador acordado
   (o plugin reagenda os lembretes depois de reiniciar), internet (vem da casca do Capacitor; o
-  app só a usa para baixar a própria atualização) e, pelo agendador de tarefas do Android que o
-  plugin de atualização usa para baixar, estado da rede e serviço em primeiro plano (as duas o
-  Android concede sem perguntar). Os lembretes são agendados no próprio aparelho, sem servidor, e
-  como alarmes não exatos: podem atrasar alguns minutos, e a permissão de alarme exato é retirada.
+  app a usa para baixar a própria atualização e, se ligadas, para a agenda e o clima) e, pelo
+  agendador de tarefas do Android que o plugin de atualização usa para baixar, estado da rede e
+  serviço em primeiro plano (as duas o Android concede sem perguntar). Os lembretes são
+  agendados no próprio aparelho, sem servidor, e como alarmes não exatos: podem atrasar alguns
+  minutos, e a permissão de alarme exato é retirada.
 
 ## Próximos passos
 

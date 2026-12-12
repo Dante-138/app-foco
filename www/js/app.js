@@ -12,6 +12,7 @@ import { painel } from './painel.js';
 import { aplicarTema } from './tema.js';
 import { abrirAjustes } from './ajustes.js';
 import { agendarSincronia, ligarNotificacoes } from './lembretes.js';
+import { atualizarAgendaEClima } from './agenda.js';
 import { registrarOffline } from './offline.js';
 import { atualizar } from './atualizador.js';
 import { iniciarSincronia, sincroDisponivel } from './sincronia-drive.js';
@@ -192,6 +193,7 @@ function iniciar() {
     if (document.hidden) return;
     conferirRelogio();
     agendarSincronia(); // lembrete que já passou sai do plano
+    atualizarAgendaEClima(); // voltou para o app: lê de novo o que venceu
   });
   setInterval(conferirRelogio, 60_000);
 
@@ -208,6 +210,9 @@ function iniciar() {
   // Lembretes: o que está agendado no sistema acompanha os dados salvos.
   window.addEventListener('foco:salvo', agendarSincronia);
   agendarSincronia();
+
+  // Agenda e clima: ao abrir, lê de novo o que venceu. Sem nada ligado em Ajustes, não pede nada.
+  atualizarAgendaEClima();
 
   conferirRotinaDoDia();
   desenhar();

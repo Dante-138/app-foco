@@ -1,7 +1,8 @@
-// Aba Painel: o dia numa tela só, com pouco texto. Rotina aberta (anel, o item do horário
-// atual e os próximos), hábitos, sequências em risco e tarefas de hoje. Marca item da rotina,
-// hábito e tarefa ali mesmo; o resto leva para a aba de cada coisa. Não guarda nada próprio:
-// lê os mesmos dados das abas.
+// Aba Painel: o dia numa tela só, com pouco texto. Clima e agenda (quando ligados em Ajustes),
+// rotina aberta (anel, o item do horário atual e os próximos), hábitos, sequências em risco e
+// tarefas de hoje. Marca item da rotina, hábito e tarefa ali mesmo; o resto leva para a aba de
+// cada coisa; a data abre o calendário do mês (js/calendario.js). Não guarda nada próprio: lê
+// os mesmos dados das abas, e a agenda e o clima de js/agenda.js.
 
 import { estado, marcasDeHoje } from './store.js';
 import { agoraLocal, hoje } from './nucleo/datas.js';
@@ -12,6 +13,8 @@ import { h, svg, icone, estadoVazio } from './ui.js';
 import { alternarItemDaRotina, desfazerMarcaDoPainel, verRotinaCompleta } from './rotinas.js';
 import { marcarHabitoHoje } from './habitos.js';
 import { tarefas, concluirTarefa } from './tarefas.js';
+import { agendaEClimaDoDia } from './agenda.js';
+import { abrirCalendario } from './calendario.js';
 
 const fmtDia = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -45,6 +48,35 @@ function contador(rotulo, valor, aba) {
     { type: 'button', class: 'painel-contador', onclick: () => irPara(aba) },
     h('span', {}, rotulo),
     h('b', {}, valor),
+  );
+}
+
+// Eventos dos calendários: hoje e, se houver, amanhã. Só leitura; sem evento, o bloco não aparece.
+function blocoDaAgenda({ hoje: deHoje, amanha }) {
+  if (!deHoje.length && !amanha.length) return null;
+  const grupo = (titulo, eventos) =>
+    eventos.length
+      ? [
+          h('h3', { class: 'grupo-titulo' }, titulo),
+          h(
+            'ul',
+            {},
+            eventos.map((evento) =>
+              h(
+                'li',
+                { class: 'painel-evento' },
+                h('span', { class: 'hora' }, evento.hora ?? 'dia inteiro'),
+                h('div', {}, evento.titulo, h('span', { class: 'tarefa-sub' }, evento.calendario)),
+              ),
+            ),
+          ),
+        ]
+      : null;
+  return h(
+    'section',
+    { class: 'cartao painel-bloco' },
+    grupo('Agenda de hoje', deHoje),
+    grupo('Amanhã', amanha),
   );
 }
 
@@ -234,11 +266,21 @@ function render(raiz) {
     hora: agoraLocal().slice(11),
   });
   const { tarefas: deHoje } = resumo;
+  const { clima, agenda } = agendaEClimaDoDia();
 
-  // Os blocos de sequências e de tarefas devolvem null quando não há o que mostrar, e o
-  // replaceChildren do navegador escreveria a palavra "null" na tela: só entra o que é elemento.
+  // Os blocos de clima, agenda, sequências e tarefas devolvem null quando não há o que mostrar,
+  // e o replaceChildren do navegador escreveria a palavra "null" na tela: só entra o que é
+  // elemento.
   const blocos = [
-    h('p', { class: 'painel-data' }, fmtDia.format(new Date())),
+    // A data abre o calendário do mês.
+    h(
+      'button',
+      { type: 'button', class: 'painel-data cal-abrir', 'aria-haspopup': 'dialog', onclick: abrirCalendario },
+      fmtDia.format(new Date()),
+      icone('baixo', { tam: 18 }),
+    ),
+    clima ? h('p', { class: 'painel-data' }, clima) : null,
+    blocoDaAgenda(agenda),
     blocoDaRotina(rotina, resumo.rotina),
     h(
       'div',

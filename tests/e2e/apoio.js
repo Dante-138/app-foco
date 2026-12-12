@@ -16,6 +16,7 @@ export const lerSalvo = (pagina, chave) => pagina.evaluate((k) => localStorage.g
 // Sobe o servidor e o navegador para o arquivo de teste que chamar, e devolve "abrir".
 // salvo: texto gravado no armazenamento antes de o app carregar (undefined = nada salvo).
 // celular: tela do Galaxy A36, com toque e a regra de janela do Chrome do Android.
+// preparar: chamado com o contexto antes de o app carregar (relógio fixo, plugin de mentira).
 export function prepararNavegador() {
   let servidor;
   let url;
@@ -33,7 +34,7 @@ export function prepararNavegador() {
     servidor?.close();
   });
 
-  return async function abrir(t, { salvo, celular = false } = {}) {
+  return async function abrir(t, { salvo, celular = false, preparar } = {}) {
     const contexto = await navegador.newContext({
       viewport: { width: 500, height: 1000 },
       locale: 'pt-BR',
@@ -45,6 +46,7 @@ export function prepararNavegador() {
         : {}),
     });
     t.after(() => contexto.close());
+    await preparar?.(contexto);
 
     const erros = [];
     const pagina = await contexto.newPage();
