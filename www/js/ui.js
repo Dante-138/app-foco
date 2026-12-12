@@ -566,13 +566,15 @@ export function avisar(texto, { acao = null, duracao = AVISO_MS } = {}) {
 }
 
 // Segurar o dedo (ou o botão do mouse) sobre o elemento chama "acao", e o clique que
-// viria ao soltar não acontece. Rolar a tela ou tirar o dedo antes do tempo cancela.
-// O menu do sistema (long press no Android, botão direito no computador) também chama.
+// viria ao soltar não acontece. Rolar a tela, arrastar o dedo para longe ou tirá-lo antes do
+// tempo cancela. O menu do sistema (long press no Android, botão direito no computador) também chama.
 const TEMPO_DE_SEGURAR_MS = 550;
+const FOLGA_DO_DEDO_PX = 10;
 
 export function aoSegurar(elemento, acao) {
   let espera = null;
   let disparou = false;
+  let origem = null;
   const cancelar = () => clearTimeout(espera);
   const disparar = () => {
     if (disparou) return;
@@ -581,10 +583,15 @@ export function aoSegurar(elemento, acao) {
     vibrar('segurar');
     acao();
   };
-  elemento.addEventListener('pointerdown', () => {
+  elemento.addEventListener('pointerdown', (e) => {
     disparou = false;
+    origem = { x: e.clientX, y: e.clientY };
     cancelar();
     espera = setTimeout(disparar, TEMPO_DE_SEGURAR_MS);
+  });
+  // O dedo que anda além da folga está arrastando (rolar, por exemplo), não segurando.
+  elemento.addEventListener('pointermove', (e) => {
+    if (origem && Math.hypot(e.clientX - origem.x, e.clientY - origem.y) > FOLGA_DO_DEDO_PX) cancelar();
   });
   for (const tipo of ['pointerup', 'pointerleave', 'pointercancel'])
     elemento.addEventListener(tipo, cancelar);
