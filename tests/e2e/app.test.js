@@ -1083,7 +1083,7 @@ test('rotina: a caixa da seção marca e desmarca o bloco inteiro, e o desfazer 
 
 // ------------------------------------------------------------------- hábitos
 
-test('hábito de sim ou não: o toque alterna feito, folga e não feito', async (t) => {
+test('hábito de sim ou não: o toque curto marca e desmarca', async (t) => {
   const { pagina, erros } = await abrir(t);
 
   await botao(pagina, 'Hábitos').click();
@@ -1094,8 +1094,7 @@ test('hábito de sim ou não: o toque alterna feito, folga e não feito', async 
 
   for (const [antes, depois] of [
     ['não feito', 'feito'],
-    ['feito', 'folga'],
-    ['folga', 'não feito'],
+    ['feito', 'não feito'],
   ]) {
     await botao(pagina, `Leitura, hoje: ${antes}`).click();
     await visivel(botao(pagina, `Leitura, hoje: ${depois}`));
@@ -1147,16 +1146,16 @@ test('hábito: cumprir destaca a célula e o anel; as outras marcas só dão o p
   assert.equal(await pagina.locator('.anel.pulsa').count(), 1);
 
   await feita.click();
-  const pulada = botao(pagina, 'Leitura, hoje: folga');
-  await visivel(pulada);
-  assert.ok((await classes(pulada)).includes('marcou'));
-  assert.ok(!(await classes(pulada)).includes('concluiu'));
+  const desmarcada = botao(pagina, 'Leitura, hoje: não feito');
+  await visivel(desmarcada);
+  assert.ok((await classes(desmarcada)).includes('marcou'));
+  assert.ok(!(await classes(desmarcada)).includes('concluiu'));
   assert.equal(await pagina.locator('.anel.pulsa').count(), 0);
 
   // Um redesenho que não veio de um toque (aqui, a largura da tela mudou) não repete a animação.
   await pagina.setViewportSize({ width: 640, height: 1000 });
   await pagina.waitForFunction(() => !document.querySelector('.cel.marcou, .cel.concluiu'), null, ESPERA);
-  await visivel(pulada);
+  await visivel(desmarcada);
   assert.deepEqual(erros, []);
 });
 
@@ -1195,8 +1194,7 @@ test('hábito: a tela do hábito mostra a pontuação e as correntes, e o anel a
   assert.deepEqual(await correntes(), ['3']);
   await botao(pagina, 'Voltar').click();
 
-  // Ontem volta para "não feito" (feito -> pulado -> vazio): a corrente se parte em duas.
-  await pagina.locator('.habito .cel').nth(1).click();
+  // Ontem volta para "não feito" (um toque desmarca): a corrente se parte em duas.
   await pagina.locator('.habito .cel').nth(1).click();
   await pagina.waitForFunction(
     () => document.querySelectorAll('.habito .cel.vazio').length >= 1,

@@ -20,8 +20,9 @@ rotinas do dia, hábitos e tarefas com prazo.
   arquivado, ocultar marcado e ordenar por nome, cor, pontuação ou status) e o ⋮ (Ajustes).
   Segurar o nome seleciona (editar, mudar cor, arquivar, excluir) e, sem soltar, arrasta para
   mudar a ordem. O toque no nome abre a tela do hábito: visão geral, estabilidade, histórico,
-  calendário (com edição dos dias), correntes mais longas e frequência. Segurar um dia abre a
-  folha dele: o estado (feito, folga ou vazio; quantidade, no mensurável) e uma nota.
+  calendário (com edição dos dias), correntes mais longas e frequência. O toque curto na célula
+  marca e desmarca o dia (no mensurável, abre o campo do valor); segurar abre a folha dele: o
+  estado (feito, folga ou vazio; quantidade, no mensurável) e uma nota.
   Férias e feriados (em Ajustes) deixam todos os hábitos de folga nos dias da pausa: a sequência
   não quebra e a pontuação não cai.
 - **Tarefas**: listas com prazo e horário, agrupadas em Atrasadas, Hoje, Amanhã, datas e Sem data,

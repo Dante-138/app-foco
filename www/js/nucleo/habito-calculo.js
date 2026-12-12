@@ -74,11 +74,10 @@ export function visiveis(habitos, registros, dia, opcoes) {
   });
 }
 
-// Toque em hábito de sim ou não: vazio -> feito -> pulado -> vazio (null).
+// Toque curto em hábito de sim ou não: feito volta a vazio (null); vazio e pulado viram feito.
+// Pular o dia só se escolhe na folha do dia (segurar a célula).
 export function proximaMarca(atual) {
-  if (atual === 'feito') return 'pulado';
-  if (atual === 'pulado') return null;
-  return 'feito';
+  return atual === 'feito' ? null : 'feito';
 }
 
 // Parte do dia que foi cumprida, de 0 a 1. O numérico conta a fração da meta já feita.
