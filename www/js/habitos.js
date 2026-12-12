@@ -436,8 +436,7 @@ function arquivarHabitos(lista, arquivado) {
   salvar();
   redesenhar();
   if (arquivado && estado.ocultarArquivados) {
-    const quantos = lista.length === 1 ? 'Hábito arquivado' : `${lista.length} hábitos arquivados`;
-    avisar(`${quantos}. Para ver, abra o filtro e desmarque "Ocultar arquivado".`);
+    avisar(lista.length === 1 ? 'Hábito arquivado' : `${lista.length} hábitos arquivados`);
   }
 }
 
@@ -726,7 +725,7 @@ function render(raiz) {
   if (!selecionados.size && tirarGuardaDaSelecao) sairDaSelecao();
 
   if (!estado.habitos.length) {
-    raiz.replaceChildren(estadoVazio('Nenhum hábito ainda', 'Toque em + para criar o primeiro.'));
+    raiz.replaceChildren(estadoVazio('Nenhum hábito'));
     return;
   }
 
@@ -759,10 +758,7 @@ function render(raiz) {
       naLista.map((habito) => linhaDoHabito(habito, dias, diaHoje)),
       naLista.length
         ? null
-        : estadoVazio(
-            estado.ocultarConcluidos ? 'Tudo feito por hoje' : 'Nenhum hábito ativo',
-            'Toque no filtro para ver os hábitos ocultos.',
-          ),
+        : estadoVazio(estado.ocultarConcluidos ? 'Tudo feito hoje' : 'Nenhum hábito ativo'),
     ),
   );
   recemMarcada = null; // a animação é só do desenho logo depois do toque

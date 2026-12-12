@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CHAVE, ESPERA, botao, lerSalvo, prepararNavegador, visivel } from './apoio.js';
+import { CHAVE, ESPERA, aviso, botao, lerSalvo, porCima, prepararNavegador, visivel } from './apoio.js';
 
 const abrir = prepararNavegador();
 
@@ -92,7 +92,7 @@ test('tarefas: segurar e arrastar muda a ordem e liga a Minha ordem, com Desfaze
   assert.deepEqual(await titulos(), ['Prova', 'Trabalho', 'Ler o livro']);
   await arrastar(pagina, linha('Ler o livro'), linha('Prova'));
 
-  await visivel(pagina.getByText('Lista em Minha ordem'));
+  await porCima(aviso(pagina).filter({ hasText: /^Minha ordem/ }));
   assert.deepEqual(await titulos(), ['Ler o livro', 'Prova', 'Trabalho']);
   assert.equal(await pagina.getByRole('heading', { name: 'Sem data' }).count(), 0); // lista única
   let salvoAgora = await salvoDe(pagina);

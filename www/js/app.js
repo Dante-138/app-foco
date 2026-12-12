@@ -232,7 +232,7 @@ function iniciar() {
   if (problemaDeCarga === PROBLEMA.ILEGIVEL) {
     avisar('Os dados salvos estavam ilegíveis. Uma cópia foi guardada e o app começou do zero.');
   } else if (correcoesNaCarga > 0) {
-    avisar('Alguns dados salvos estavam inválidos e foram corrigidos.');
+    avisar('Dados corrigidos ao abrir');
   }
 }
 

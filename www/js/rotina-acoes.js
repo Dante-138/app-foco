@@ -231,11 +231,7 @@ export function escolherDias(rotina) {
       'form',
       { class: 'folha-form', onsubmit: aoSalvar },
       h('div', { class: 'rotulo' }, 'Abrir sozinha nestes dias', dias.grupo, dias.atalhos),
-      h(
-        'p',
-        { class: 'dica' },
-        'Ao virar o dia, o app abre a rotina do dia. Cada dia da semana fica com uma rotina só: escolher um dia aqui tira esse dia das outras.',
-      ),
+      h('p', { class: 'dica' }, 'Cada dia tem uma rotina só.'),
       h(
         'div',
         { class: 'linha-botoes' },
@@ -255,7 +251,7 @@ export function abrirLigacoes(rotina, { antesDeSalvar = () => {} } = {}) {
   const emUso = new Set(itens.map((i) => i.habitoId));
   const habitos = estado.habitos.filter((x) => !x.arquivado || emUso.has(x.id));
   if (!habitos.length || !itens.length) {
-    avisar(habitos.length ? 'Esta rotina não tem itens.' : 'Crie um hábito na aba Hábitos para poder ligar.');
+    avisar(habitos.length ? 'Rotina sem itens' : 'Crie um hábito antes');
     return;
   }
 
@@ -282,11 +278,7 @@ export function abrirLigacoes(rotina, { antesDeSalvar = () => {} } = {}) {
         novas += 1;
       }
     }
-    avisar(
-      novas
-        ? `${novas} ${novas === 1 ? 'sugestão' : 'sugestões'}. Confira e salve.`
-        : 'Nenhum nome parecido.',
-    );
+    avisar(novas ? `${novas} ${novas === 1 ? 'sugestão' : 'sugestões'}` : 'Nenhum nome parecido');
   };
 
   const aoSalvar = (e) => {
@@ -370,15 +362,7 @@ export function editarComoTexto(rotina, { antesDeSalvar = () => {} } = {}) {
       { class: 'folha-form', onsubmit: aoSalvar },
       campo('Nome', nome),
       campo('Itens', texto),
-      h(
-        'p',
-        { class: 'dica' },
-        'Uma linha por item. ',
-        h('code', {}, '# Nome'),
-        ' abre um item principal; as linhas de baixo são os subitens dele. Horário no começo é opcional: ',
-        h('code', {}, '22:30 Chegar em casa'),
-        '.',
-      ),
+      h('p', { class: 'dica' }, 'Uma linha por item.'),
       h(
         'div',
         { class: 'linha-botoes' },

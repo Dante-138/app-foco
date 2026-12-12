@@ -238,10 +238,7 @@ function desenharLista(raiz) {
   for (const id of selecionadas) if (!estado.rotinas.some((r) => r.id === id)) selecionadas.delete(id);
   if (!selecionadas.size && tirarGuardaDaSelecao) limparSelecao();
   if (!estado.rotinas.length) {
-    raiz.replaceChildren(
-      topoDaLista(),
-      estadoVazio('Nenhuma rotina ainda', 'Toque em + para criar a primeira.'),
-    );
+    raiz.replaceChildren(topoDaLista(), estadoVazio('Nenhuma rotina'));
     return;
   }
   const doDia = rotinaDoDia(estado.rotinas, hoje());
@@ -253,7 +250,7 @@ function desenharLista(raiz) {
       { class: 'notas' },
       emOrdemDeCartoes(estado.rotinas, doDia?.id).map((rotina) => cartao(rotina, rotina === doDia)),
     ),
-    h('p', { class: 'notas-nada', hidden: true }, 'Nenhuma rotina encontrada'),
+    h('p', { class: 'notas-nada', hidden: true }, 'Nada encontrado'),
   );
   aplicarBusca();
 }

@@ -471,16 +471,11 @@ function blocoDasConcluidas(concluidas) {
 
 function mensagemDeVazio(naEstrela, temConcluidas) {
   if (naEstrela) {
-    return estadoVazio(
-      'Nenhuma tarefa com estrela',
-      'Toque na estrela de uma tarefa para ela aparecer aqui.',
-    );
+    return estadoVazio('Nenhuma com estrela');
   }
-  return estadoVazio(
-    temConcluidas ? 'Tudo concluído' : 'Nenhuma tarefa aqui',
-    'Toque em + para adicionar uma tarefa.',
-    { compacto: temConcluidas },
-  );
+  return estadoVazio(temConcluidas ? 'Tudo concluído' : 'Nenhuma tarefa', undefined, {
+    compacto: temConcluidas,
+  });
 }
 
 // ------------------------------------------------------- arrastar e deslizar
@@ -496,7 +491,7 @@ const mesmaLista = (a, b) => a.length === b.length && a.every((t, i) => t === b[
 // Trocar de nível e ligar a Minha ordem trazem o Desfazer; null quando não há o que desfazer.
 function avisoDoArraste({ trocouDeNivel, eraSubtarefa, ligouMinhaOrdem, motivo }) {
   if (trocouDeNivel) return eraSubtarefa ? 'Subtarefa virou tarefa' : 'Tarefa virou subtarefa';
-  if (ligouMinhaOrdem) return motivo ? `${MOTIVOS[motivo]} Lista em Minha ordem.` : 'Lista em Minha ordem';
+  if (ligouMinhaOrdem) return motivo ? `${MOTIVOS[motivo]} Lista em Minha ordem.` : 'Minha ordem';
   return null;
 }
 
