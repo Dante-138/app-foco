@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CHAVE, ESPERA, botao, lerSalvo, prepararNavegador, visivel } from './apoio.js';
+import { CHAVE, ESPERA, aviso, botao, lerSalvo, porCima, prepararNavegador, visivel } from './apoio.js';
 
 const abrir = prepararNavegador();
 
@@ -249,7 +249,7 @@ test('tarefa aberta como no Tasks: muda de lista pelo seletor azul, estrela, dat
 
   // Voltar: a tarefa já está na outra lista.
   await botao(pagina, 'Voltar').click();
-  await visivel(pagina.getByText('Nenhuma tarefa aqui'));
+  await visivel(pagina.getByText('Nenhuma tarefa', { exact: true }));
   await botao(pagina, 'Faculdade').click();
   await visivel(pagina.locator('.tarefa-data', { hasText: 'Amanhã' }));
 
@@ -482,11 +482,9 @@ test('tarefa com data solta à direita em outra ordem: liga a Minha ordem, com D
   // (tem data), mas a ordem mudou e a lista passa para a Minha ordem.
   const agua = await linha('Água').boundingBox();
   await arrastarDeLado(pagina, linha('Conserto'), 60, agua.y + agua.height * 0.9);
-  await visivel(
-    pagina.getByText(
-      'Só vira subtarefa a tarefa sem data, detalhes, estrela e subtarefas. Lista em Minha ordem.',
-    ),
-  );
+  // O aviso é só "Minha ordem": o motivo de não virar subtarefa não vai junto.
+  await porCima(aviso(pagina).filter({ hasText: /^Minha ordem/ }));
+  assert.equal(await pagina.getByText('Só vira subtarefa', { exact: false }).count(), 0);
   let salvo2 = JSON.parse(await lerSalvo(pagina, CHAVE));
   assert.equal(salvo2.ordemTarefas, 'manual');
   assert.deepEqual(

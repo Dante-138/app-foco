@@ -3,7 +3,17 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CHAVE, ESPERA, botao, lerSalvo, prepararNavegador, visivel } from './apoio.js';
+import {
+  CHAVE,
+  ESPERA,
+  aviso,
+  botao,
+  lerSalvo,
+  porCima,
+  prepararNavegador,
+  semAviso,
+  visivel,
+} from './apoio.js';
 
 const abrir = prepararNavegador();
 
@@ -26,40 +36,9 @@ const semear = (extra = {}) =>
 const salvo = async (pagina) => JSON.parse(await lerSalvo(pagina, CHAVE));
 const fechada = (pagina) => pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
 const bloco = (pagina, chave) => pagina.locator(`[data-bloco="${chave}"]`);
-const aviso = (pagina) => pagina.locator('.aviso');
 // O botão de três pontos da tela aberta (a da tarefa ou a do hábito), não o da aba por baixo.
 const maisOpcoes = (pagina, tela) =>
   pagina.getByRole('dialog', { name: tela }).getByRole('button', { name: 'Mais opções' }).click();
-
-// O alvo está visível e é o que se vê no centro dele: o aviso de baixo fica no corpo da página,
-// atrás de qualquer folha aberta, e "visível" não olha o que está por cima. Repete até o limite.
-async function porCima(alvo) {
-  await visivel(alvo);
-  const limite = Date.now() + ESPERA.timeout;
-  // evaluateAll não espera o elemento: se o aviso some antes de aparecer por cima, a conferência
-  // reprova no limite em vez de ficar presa na espera do localizador.
-  const estaPorCima = async () =>
-    (
-      await alvo.evaluateAll((els) =>
-        els.map((el) => {
-          const caixa = el.getBoundingClientRect();
-          const topo = document.elementFromPoint(caixa.x + caixa.width / 2, caixa.y + caixa.height / 2);
-          return topo === el || el.contains(topo);
-        }),
-      )
-    ).includes(true);
-  while (!(await estaPorCima())) {
-    assert.ok(Date.now() < limite, 'outra camada cobre o aviso');
-    await alvo.page().waitForTimeout(50);
-  }
-}
-
-// Tira da página o aviso que sobrou do passo anterior (ele dura alguns segundos), para a
-// conferência seguinte não passar por ele.
-const semAviso = (pagina) =>
-  aviso(pagina).evaluateAll((els) => {
-    for (const el of els) el.remove();
-  });
 
 // Espera o armazenamento refletir o passo (o Salvar e o Desfazer gravam depois do clique).
 async function esperarSalvo(pagina, teste) {

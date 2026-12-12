@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { iniciarServidor } from '../../tools/serve.mjs';
 import { abrirComRedeEstavel, TENTATIVAS } from '../../tools/rede-dos-testes.mjs';
-import { entrarNaSecao, fecharAjustes, recarregar, resumoDaSecao } from './apoio.js';
+import { entrarNaSecao, fecharAjustes, porCima, recarregar, resumoDaSecao } from './apoio.js';
 
 const CHAVE = 'foco:v1';
 const CHAVE_COPIA = 'foco:v1:copia';
@@ -187,7 +187,7 @@ async function deslizar(pagina, de, para) {
 test('abre sem erros, no tema escuro, com as três abas e nada salvo', async (t) => {
   const { pagina, erros } = await abrir(t);
 
-  await visivel(pagina.getByText('Nenhuma rotina ainda'));
+  await visivel(pagina.getByText('Nenhuma rotina', { exact: true }));
   assert.equal(await pagina.title(), 'Rotinas - Foco');
   assert.equal(await tema(pagina), 'escuro');
   for (const nome of ['Rotinas', 'Hábitos', 'Tarefas']) await visivel(botao(pagina, nome));
@@ -285,7 +285,7 @@ test('rotina: sair da edição como texto com texto alterado pede confirmação'
   await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
   // A nota nova continua em branco: o voltar a descarta, como no Keep.
   await botao(pagina, 'Voltar').click();
-  await visivel(pagina.getByText('Nenhuma rotina ainda'));
+  await visivel(pagina.getByText('Nenhuma rotina', { exact: true }));
   assert.equal(await pagina.locator('dialog').count(), 0);
   assert.deepEqual(erros, []);
 });
@@ -597,7 +597,7 @@ test('rotina ligada a hábito: marcar o item marca o hábito; desfazer e desmarc
   await botao(pagina, 'Opções da rotina').click();
   await botao(pagina, 'Ligar itens a hábitos').click();
   await botao(pagina, 'Sugerir pelo nome').click();
-  await visivel(pagina.getByText('3 sugestões. Confira e salve.'));
+  await porCima(pagina.locator('.aviso').filter({ hasText: /^3 sugestões$/ }));
   assert.deepEqual(
     await pagina.locator('.ligacao select').evaluateAll((lista) => lista.map((s) => s.value)),
     ['cama', 'agua', 'agua', ''],
@@ -1344,7 +1344,7 @@ test('hábitos: ocultar marcado esconde o que já foi resolvido hoje, e o filtro
   // Com todos resolvidos, a grade avisa e o filtro continua ao alcance.
   await botao(pagina, 'Água, hoje: não feito').click();
   await sumiu('Água');
-  await visivel(pagina.getByText('Tudo feito por hoje'));
+  await visivel(pagina.getByText('Tudo feito hoje', { exact: true }));
 
   // Desmarcar traz os dois de volta, e a escolha fica salva.
   const caixa = await ocultarMarcado();
@@ -1375,7 +1375,7 @@ test('hábitos: arquivar tira da grade sem apagar; o filtro mostra e dá para de
 
   await pelaSelecao('Arquivar');
   await visivel(pagina.getByText('Nenhum hábito ativo'));
-  await visivel(pagina.getByText(/Hábito arquivado/));
+  await porCima(pagina.locator('.aviso').filter({ hasText: /^Hábito arquivado$/ }));
   const salvo = JSON.parse(await lerSalvo(pagina, CHAVE));
   assert.equal(salvo.habitos[0].arquivado, true);
   assert.deepEqual(Object.values(salvo.registros[salvo.habitos[0].id]), ['feito']); // o histórico fica
@@ -1484,16 +1484,20 @@ test('tarefas: lista só com concluídas mostra a mensagem no alto, com folga at
   await visivel(pagina.getByText('Tudo concluído'));
   await visivel(botao(pagina, 'Concluídas (1)'));
   const medidas = await pagina.evaluate(() => {
-    const dica = document.querySelector('.sem-conteudo.compacto p:last-child').getBoundingClientRect();
+    const mensagem = document.querySelector('.sem-conteudo.compacto p:last-child').getBoundingClientRect();
     const concluidas = document.querySelector('.concluidas-topo').getBoundingClientRect();
-    return { folga: concluidas.top - dica.bottom, topoDaDica: dica.top, alturaDaTela: window.innerHeight };
+    return {
+      folga: concluidas.top - mensagem.bottom,
+      topoDaMensagem: mensagem.top,
+      alturaDaTela: window.innerHeight,
+    };
   });
   assert.ok(medidas.folga >= 24, `folga de ${medidas.folga}px entre a mensagem e as concluídas`);
-  assert.ok(medidas.topoDaDica < medidas.alturaDaTela * 0.4, 'a mensagem não vai para o meio da tela');
+  assert.ok(medidas.topoDaMensagem < medidas.alturaDaTela * 0.4, 'a mensagem não vai para o meio da tela');
 
   // Lista sem nenhuma tarefa: não há nada abaixo, então a mensagem continua no meio da tela.
   await botao(pagina, 'Vazia').click();
-  await visivel(pagina.getByText('Nenhuma tarefa aqui'));
+  await visivel(pagina.getByText('Nenhuma tarefa', { exact: true }));
   assert.equal(await pagina.locator('.sem-conteudo.compacto').count(), 0);
   assert.deepEqual(erros, []);
 });
@@ -3088,7 +3092,7 @@ test('dados inválidos: o app abre, corrige e guarda uma cópia do original', as
   });
   const { pagina, erros } = await abrir(t, { salvo });
 
-  await visivel(pagina.getByText('Alguns dados salvos estavam inválidos e foram corrigidos.'));
+  await porCima(pagina.locator('.aviso').filter({ hasText: 'Dados corrigidos ao abrir' }));
   await visivel(botao(pagina, 'Minhas tarefas')); // a lista padrão foi recriada
   assert.equal(await lerSalvo(pagina, CHAVE_COPIA), salvo);
 
@@ -3101,7 +3105,7 @@ test('texto ilegível: o app começa do zero e guarda uma cópia', async (t) => 
   const { pagina, erros } = await abrir(t, { salvo: '{quebrado' });
 
   await visivel(pagina.getByText(/Os dados salvos estavam ilegíveis/));
-  await visivel(pagina.getByText('Nenhuma rotina ainda'));
+  await visivel(pagina.getByText('Nenhuma rotina', { exact: true }));
   assert.equal(await lerSalvo(pagina, CHAVE_COPIA), '{quebrado');
   assert.deepEqual(erros, []);
 });
@@ -3126,7 +3130,7 @@ test('duas abas: o que uma grava aparece na outra, sem sobrescrever', async (t) 
   const { pagina: abaA, erros, novaPagina } = await abrir(t);
   const abaB = await novaPagina();
   await abaB.goto(url);
-  await visivel(abaB.getByText('Nenhuma rotina ainda'));
+  await visivel(abaB.getByText('Nenhuma rotina', { exact: true }));
 
   // Aba A cria um hábito.
   await botao(abaA, 'Hábitos').click();
@@ -3271,7 +3275,7 @@ test('voltar fecha a folha aberta em vez de sair do app', async (t) => {
   await pagina.waitForFunction(() => document.querySelectorAll('dialog').length === 0, null, ESPERA);
 
   // O app continua aberto, na mesma aba, e a folha abre de novo normalmente.
-  await visivel(pagina.getByText('Nenhum hábito ainda'));
+  await visivel(pagina.getByText('Nenhum hábito', { exact: true }));
   await botao(pagina, 'Novo hábito').click();
   await botao(pagina, 'Sim ou não').click();
   await pagina.getByLabel('Nome').fill('Leitura');
@@ -3306,12 +3310,12 @@ test('voltar com texto não salvo na rotina pergunta antes de descartar', async 
   await pagina.waitForFunction(() => document.querySelectorAll('dialog').length === 0, null, ESPERA);
   // O voltar seguinte fecha a nota, que ficou em branco e é descartada.
   await voltar(pagina);
-  await visivel(pagina.getByText('Nenhuma rotina ainda'));
+  await visivel(pagina.getByText('Nenhuma rotina', { exact: true }));
 
   // A conta do histórico fechou: um voltar a mais não reabre nem quebra nada.
   await botao(pagina, 'Nova rotina').click();
   await voltar(pagina);
-  await visivel(pagina.getByText('Nenhuma rotina ainda'));
+  await visivel(pagina.getByText('Nenhuma rotina', { exact: true }));
   assert.equal(await pagina.locator('dialog').count(), 0);
   assert.deepEqual(erros, []);
 });
@@ -3350,7 +3354,7 @@ test('fechar uma folha e abrir outra em seguida não tira o app do lugar', async
 
 test('deslizar o dedo para o lado troca de aba e para nas pontas', async (t) => {
   const { pagina, erros } = await abrir(t, { toque: true });
-  await visivel(pagina.getByText('Nenhuma rotina ainda'));
+  await visivel(pagina.getByText('Nenhuma rotina', { exact: true }));
 
   // A ordem da barra é a do deslize. Na primeira vez o app abre em Rotinas, a terceira.
   const naBarra = (await pagina.locator('#abas button').allTextContents()).map((nome) => nome.trim());
@@ -3362,7 +3366,7 @@ test('deslizar o dedo para o lado troca de aba e para nas pontas', async (t) => 
 
   // Na última aba não há para onde avançar.
   await deslizar(pagina, [400, 500], [120, 510]);
-  await visivel(pagina.getByText('Nenhuma tarefa aqui'));
+  await visivel(pagina.getByText('Nenhuma tarefa', { exact: true }));
   assert.equal(await pagina.title(), 'Tarefas - Foco');
 
   // Dedo para a direita: volta uma aba por vez. A aba em que a pessoa parou fica salva.
@@ -3376,7 +3380,7 @@ test('deslizar o dedo para o lado troca de aba e para nas pontas', async (t) => 
   // Rolar a lista (movimento vertical) e um toque curto não trocam de aba.
   await deslizar(pagina, [250, 700], [270, 300]);
   await deslizar(pagina, [250, 500], [280, 500]);
-  await visivel(pagina.getByText('Nenhum hábito ainda'));
+  await visivel(pagina.getByText('Nenhum hábito', { exact: true }));
   assert.equal(await pagina.title(), 'Hábitos - Foco');
 
   // Mais um para a direita chega à primeira aba, e dali não há para onde voltar.
@@ -3395,7 +3399,7 @@ test('trocar de aba não tira o botão + do lugar, nem por um quadro (Chrome do 
   // preso ao canto de baixo à direita e, na lista de notas das Rotinas, é maior (o do Keep): o
   // que não pode mudar é esse canto.
   const { pagina, erros } = await abrir(t, { celular: true });
-  await visivel(pagina.getByText('Nenhuma rotina ainda'));
+  await visivel(pagina.getByText('Nenhuma rotina', { exact: true }));
   // Todas as abas da barra, da esquerda para a direita e de volta: as duas direções da animação.
   const nomes = (await pagina.locator('#abas button').allTextContents()).map((nome) => nome.trim());
   assert.ok(nomes.length >= 3, `abas na barra: ${nomes.join(', ')}`);
@@ -3453,7 +3457,7 @@ test('deslizar na nota aberta não troca de aba; na lista de notas, troca', asyn
 
 test('barras do sistema: o topo e a barra de abas respeitam a área segura', async (t) => {
   const { pagina, erros } = await abrir(t);
-  await visivel(pagina.getByText('Nenhuma rotina ainda'));
+  await visivel(pagina.getByText('Nenhuma rotina', { exact: true }));
   // Na lista de notas das Rotinas a busca é o topo, como no Keep; o topo do app fica nas outras.
   await pagina.locator('#abas button', { hasText: 'Hábitos' }).click();
   await visivel(pagina.locator('.topo'));
@@ -3491,7 +3495,7 @@ test('barras do sistema: o topo e a barra de abas respeitam a área segura', asy
 
 test('política de segurança: HTML em texto e conexão de rede são bloqueados', async (t) => {
   const { pagina, erros } = await abrir(t);
-  await visivel(pagina.getByText('Nenhuma rotina ainda'));
+  await visivel(pagina.getByText('Nenhuma rotina', { exact: true }));
 
   const resultado = await pagina.evaluate(async () => {
     const tentativa = {};
@@ -3525,7 +3529,7 @@ test('política de segurança: HTML em texto e conexão de rede são bloqueados'
 
 test('fonte: a Inter vem do próprio app e carrega com a política de segurança', async (t) => {
   const { pagina, erros } = await abrir(t);
-  await visivel(pagina.getByText('Nenhuma rotina ainda'));
+  await visivel(pagina.getByText('Nenhuma rotina', { exact: true }));
 
   const fonte = await pagina.evaluate(async () => {
     await document.fonts.ready;
@@ -3581,7 +3585,7 @@ test('hábito com dias da semana: fora deles o dia vira folga sem gravar nada', 
 
 test('título grande: encolhe ao rolar a lista e volta ao subir', async (t) => {
   const { pagina } = await abrir(t);
-  await visivel(pagina.getByText('Nenhuma rotina ainda'));
+  await visivel(pagina.getByText('Nenhuma rotina', { exact: true }));
   // O título fica no topo do app, que a lista de notas das Rotinas troca pela busca (como no Keep) e
   // a aba Hábitos troca pela barra do Loop e a Tarefas tem título próprio: vale a aba Painel.
   await pagina.locator('#abas button', { hasText: 'Painel' }).click();

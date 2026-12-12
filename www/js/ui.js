@@ -529,7 +529,7 @@ export function estadoVazio(titulo, dica, { compacto = false } = {}) {
     'div',
     { class: `sem-conteudo${compacto ? ' compacto' : ''}` },
     h('p', { class: 'sem-conteudo-titulo' }, titulo),
-    h('p', {}, dica),
+    dica ? h('p', {}, dica) : null,
   );
 }
 

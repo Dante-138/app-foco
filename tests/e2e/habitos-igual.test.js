@@ -3,7 +3,17 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CHAVE, ESPERA, botao, lerSalvo, prepararNavegador, recarregar, visivel } from './apoio.js';
+import {
+  CHAVE,
+  ESPERA,
+  aviso,
+  botao,
+  lerSalvo,
+  porCima,
+  prepararNavegador,
+  recarregar,
+  visivel,
+} from './apoio.js';
 
 const abrir = prepararNavegador();
 
@@ -290,7 +300,7 @@ test('arquivar pela tela do hábito volta para a lista; Ocultar arquivado marca 
 
   // Arquivar fecha a tela, e o aviso aparece na lista, de onde o hábito saiu.
   await pelaTela(pagina, 'Leitura', 'Arquivar');
-  await visivel(pagina.getByText(/^Hábito arquivado\. Para ver, abra o filtro/));
+  await porCima(aviso(pagina).filter({ hasText: /^Hábito arquivado$/ }));
   assert.deepEqual(await nomes(pagina), ['Água']);
   assert.equal((await salvoDe(pagina)).habitos[0].arquivado, true);
 
@@ -348,7 +358,8 @@ test('trocar o período do gráfico mostra o mais recente; outro redesenho mant�
     el.scrollLeft = 200;
   });
   await tela.getByRole('button', { name: 'Editar calendário' }).click();
-  await visivel(tela.getByText('Toque nos dias para mudar a marca.'));
+  await visivel(tela.getByRole('button', { name: 'Editar calendário', pressed: true }));
+  assert.equal(await tela.getByText('Toque nos dias para mudar a marca.').count(), 0);
   assert.equal(await rola.evaluate((el) => Math.round(el.scrollLeft)), 200);
   assert.deepEqual(erros, []);
 });

@@ -101,7 +101,7 @@ test('lista como no Keep: busca no alto, "Fixadas", cartões com prévia e a rot
   await busca.fill('presencial');
   assert.deepEqual(await cartoes(pagina), ['Presencial']);
   await busca.fill('viagem');
-  await visivel(pagina.getByText('Nenhuma rotina encontrada'));
+  await visivel(pagina.getByText('Nada encontrado'));
   assert.equal(await pagina.getByRole('heading', { name: 'Fixadas' }).isVisible(), false);
   await botao(pagina, 'Limpar a pesquisa').click();
   assert.deepEqual(await cartoes(pagina), ['Todo dia', 'Home Office', 'Presencial']);

@@ -566,11 +566,6 @@ button.quadrado:active {
   color: var(--sobre-acento);
 }
 
-.calendario-dica {
-  margin-top: 8px;
-  text-align: center;
-}
-
 /* Correntes mais longas: barra no meio, início à esquerda e fim à direita. */
 .correntes {
   --rotulo: 118px; /* largura de "30 de nov. de 2026" */

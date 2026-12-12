@@ -471,16 +471,11 @@ function blocoDasConcluidas(concluidas) {
 
 function mensagemDeVazio(naEstrela, temConcluidas) {
   if (naEstrela) {
-    return estadoVazio(
-      'Nenhuma tarefa com estrela',
-      'Toque na estrela de uma tarefa para ela aparecer aqui.',
-    );
+    return estadoVazio('Nenhuma com estrela');
   }
-  return estadoVazio(
-    temConcluidas ? 'Tudo concluído' : 'Nenhuma tarefa aqui',
-    'Toque em + para adicionar uma tarefa.',
-    { compacto: temConcluidas },
-  );
+  return estadoVazio(temConcluidas ? 'Tudo concluído' : 'Nenhuma tarefa', undefined, {
+    compacto: temConcluidas,
+  });
 }
 
 // ------------------------------------------------------- arrastar e deslizar
@@ -494,9 +489,9 @@ const mesmaLista = (a, b) => a.length === b.length && a.every((t, i) => t === b[
 
 // O aviso depois de soltar: o que mudou e, quando a tarefa não pôde virar subtarefa, o porquê.
 // Trocar de nível e ligar a Minha ordem trazem o Desfazer; null quando não há o que desfazer.
-function avisoDoArraste({ trocouDeNivel, eraSubtarefa, ligouMinhaOrdem, motivo }) {
+function avisoDoArraste({ trocouDeNivel, eraSubtarefa, ligouMinhaOrdem }) {
   if (trocouDeNivel) return eraSubtarefa ? 'Subtarefa virou tarefa' : 'Tarefa virou subtarefa';
-  if (ligouMinhaOrdem) return motivo ? `${MOTIVOS[motivo]} Lista em Minha ordem.` : 'Lista em Minha ordem';
+  if (ligouMinhaOrdem) return 'Minha ordem';
   return null;
 }
 
@@ -532,7 +527,7 @@ function aoSoltarLinha(raiz) {
     if (ligouMinhaOrdem) estado.ordemTarefas = 'manual';
     salvar();
     redesenhar();
-    const aviso = avisoDoArraste({ trocouDeNivel, eraSubtarefa, ligouMinhaOrdem, motivo });
+    const aviso = avisoDoArraste({ trocouDeNivel, eraSubtarefa, ligouMinhaOrdem });
     if (!aviso) {
       if (motivo) avisar(MOTIVOS[motivo]);
       return;

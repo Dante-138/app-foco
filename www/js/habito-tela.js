@@ -294,7 +294,6 @@ function calendario(habito, registro, dia, { editando, aoTocar, alternarEdicao }
   return secao(
     'Calendário',
     h('div', { class: 'calendario-caixa' }, rolaX('calendario', grade), nomes),
-    editando ? h('p', { class: 'dica calendario-dica' }, 'Toque nos dias para mudar a marca.') : null,
     h(
       'button',
       {

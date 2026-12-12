@@ -2,6 +2,7 @@
 // dois PRs não acrescentarem testes no mesmo trecho). Mesmo jeito de abrir do app.test.js: o app
 // de verdade, servido pelo servidor do projeto, em um Chrome real, com contexto novo por teste.
 
+import assert from 'node:assert/strict';
 import { after, before } from 'node:test';
 import { chromium } from 'playwright-core';
 import { iniciarServidor } from '../../tools/serve.mjs';
@@ -13,6 +14,37 @@ export const ESPERA = { timeout: 5000 };
 export const visivel = (alvo) => alvo.waitFor({ state: 'visible', ...ESPERA });
 export const botao = (pagina, nome) => pagina.getByRole('button', { name: nome, exact: true });
 export const lerSalvo = (pagina, chave) => pagina.evaluate((k) => localStorage.getItem(k), chave);
+export const aviso = (pagina) => pagina.locator('.aviso');
+
+// O alvo está visível e é o que se vê no centro dele: o aviso de baixo fica no corpo da página,
+// atrás de qualquer folha aberta, e "visível" não olha o que está por cima. Repete até o limite.
+export async function porCima(alvo) {
+  await visivel(alvo);
+  const limite = Date.now() + ESPERA.timeout;
+  // evaluateAll não espera o elemento: se o aviso some antes de aparecer por cima, a conferência
+  // reprova no limite em vez de ficar presa na espera do localizador.
+  const estaPorCima = async () =>
+    (
+      await alvo.evaluateAll((els) =>
+        els.map((el) => {
+          const caixa = el.getBoundingClientRect();
+          const topo = document.elementFromPoint(caixa.x + caixa.width / 2, caixa.y + caixa.height / 2);
+          return topo === el || el.contains(topo);
+        }),
+      )
+    ).includes(true);
+  while (!(await estaPorCima())) {
+    assert.ok(Date.now() < limite, 'outra camada cobre o aviso');
+    await alvo.page().waitForTimeout(50);
+  }
+}
+
+// Tira da página o aviso que sobrou do passo anterior (ele dura alguns segundos), para a
+// conferência seguinte não passar por ele.
+export const semAviso = (pagina) =>
+  aviso(pagina).evaluateAll((els) => {
+    for (const el of els) el.remove();
+  });
 
 // Recarrega a página depois que o histórico assentou. Fechar uma folha desfaz a guarda
 // do histórico com um history.back() que só termina um instante depois; recarregar no
