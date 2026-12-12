@@ -358,3 +358,69 @@ test('rotina: na nota, a alça arrasta item e item principal; o marcado fica no 
   assert.equal(await pagina.locator('.nota-lista-marcados .nota-linha.item').count(), 1);
   assert.deepEqual(erros, []);
 });
+
+// Os dois fins de gesto que deixam a tela como estava: soltar no lugar (pointerup) e o sistema
+// tomar o gesto (pointercancel).
+for (const [fim, caso] of [
+  ['pointerup', 'tocar rápido a alça de um item principal'],
+  ['pointercancel', 'o sistema tomar o gesto logo depois de apertar a alça'],
+]) {
+  test(`rotina: ${caso} não faz as linhas de baixo pularem`, async (t) => {
+    const item = (id, texto) => ({ id, tipo: 'item', texto, hora: null, habitoId: null });
+    const secao = (id, texto) => ({ id, tipo: 'secao', texto, hora: null, habitoId: null });
+    const salvo = JSON.stringify({
+      versao: 5,
+      aba: 'rotinas',
+      rotinas: [
+        {
+          id: 'r',
+          nome: 'Manhã',
+          itens: [
+            secao('s1', 'ACORDAR'),
+            item('i1', 'Levantar'),
+            item('i2', 'Beber água'),
+            secao('s2', 'SAIR'),
+            item('i3', 'Pegar a chave'),
+            item('i4', 'Fechar a porta'),
+          ],
+        },
+      ],
+    });
+    const { pagina, erros } = await abrir(t, { salvo });
+    await botao(pagina, 'Manhã').click();
+    await visivel(pagina.getByRole('textbox', { name: 'Título' }));
+    await assentada(pagina);
+
+    // O gesto inteiro (apertar, levantar, terminar) e a medida acontecem no mesmo evaluate, em uma
+    // tarefa só: o relógio de página não anda entre eles, então a medida cai dentro dos 180 ms do
+    // deslize de qualquer máquina. A duração medida fica no resultado para o teste conferir.
+    const r = await pagina.evaluate((fimDoGesto) => {
+      const linhas = () => [...document.querySelectorAll('.nota-pendentes > *')];
+      const caixas = () =>
+        linhas().map((el) => {
+          const c = el.getBoundingClientRect();
+          return { top: c.top, left: c.left, width: c.width, height: c.height };
+        });
+      const repouso = caixas();
+      const alca = document.querySelector('.nota-pendentes li[data-linha="s1"] .alca');
+      const c = alca.getBoundingClientRect();
+      const dados = { pointerId: 7, button: 0, bubbles: true, cancelable: true };
+      const x = c.left + c.width / 2;
+      const y = c.top + c.height / 2;
+      const inicio = performance.now();
+      alca.dispatchEvent(new PointerEvent('pointerdown', { ...dados, clientX: x, clientY: y }));
+      const levantou = document.querySelector('.arrastando') !== null;
+      window.dispatchEvent(new PointerEvent(fimDoGesto, { ...dados, clientX: x, clientY: y }));
+      const depois = caixas();
+      const animando = linhas().reduce((n, el) => n + el.getAnimations().length, 0);
+      return { repouso, depois, animando, levantou, duracao: performance.now() - inicio };
+    }, fim);
+
+    assert.equal(r.levantou, true); // o gesto levantou a linha de verdade
+    assert.ok(r.duracao < 180, `o gesto durou ${r.duracao} ms, não cabe nos 180 ms do deslize`);
+    assert.equal(r.animando, 0); // nenhuma linha continua deslizando
+    assert.deepEqual(r.depois, r.repouso); // e cada uma está onde estava
+    assert.equal(await pagina.locator('.arrastando').count(), 0);
+    assert.deepEqual(erros, []);
+  });
+}

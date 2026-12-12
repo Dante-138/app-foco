@@ -780,9 +780,13 @@ export function reordenavel(
       window.removeEventListener('pointerup', terminar);
       window.removeEventListener('pointercancel', terminar);
       cancelAnimationFrame(quadro);
-      const concluir = () => {
+      // "voltou": a tela fica como estava, sem redesenhar. O deslize que abriu o lugar ao levantar
+      // pode ainda estar rodando nas vizinhas; sem cancelar, ele passaria por cima do lugar já
+      // restaurado e as linhas de baixo pulariam. Com mudança, a gravação redesenha a tela.
+      const concluir = (voltou) => {
         linha.classList.remove('arrastando');
         for (const el of juntas) el.hidden = false;
+        if (voltou) for (const el of vizinhas()) animacoesDeLugar.get(el)?.cancel();
         arrastando = null;
         emArraste = false;
         fimDoUltimoArraste = performance.now();
@@ -793,7 +797,7 @@ export function reordenavel(
       // O sistema tomou o gesto (pointercancel): a linha volta para onde estava e nada grava.
       if (e.type === 'pointercancel') {
         lugar.pai.insertBefore(linha, lugar.proxima);
-        concluir();
+        concluir(true);
         return;
       }
       const depois = ids();
@@ -804,7 +808,7 @@ export function reordenavel(
       // tela. As escondidas não ocupam espaço, então o deslocamento da soltura continua valendo.
       if (!mudou) lugar.pai.insertBefore(linha, lugar.proxima);
       const gravar = () => {
-        concluir();
+        concluir(!mudou);
         if (mudou || lados) aoSoltar(depois, id, { dx: dedoX - dedoX0, mudou });
       };
       if (semMovimento() || Math.abs(solta) < 1) {
