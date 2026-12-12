@@ -415,8 +415,8 @@ liga a sincronia com o Foco Web, e "Sair" desliga (o arquivo no Drive fica onde 
   nada é carimbado e `desde` fica 0: quem entra recebe tudo do Drive por cima do estado de
   fábrica. Sair mantém os carimbos. Arquivo de versão mais nova que a conhecida não é lido nem
   sobrescrito.
-- O que o plugin faz: `ContaGoogle` (`ContaGooglePlugin.java`) só pede ao Google a autorização do
-  escopo e entrega o token a cada rodada; o token não é guardado, e "Sair" pede ao Google para
+- O que o plugin faz: `ContaGoogle` (parte nativa do app, que chega com o APK) só pede ao Google
+  a autorização do escopo e entrega o token a cada rodada; o token não é guardado, e "Sair" pede ao Google para
   tirar o token do cache deste aparelho (a autorização da conta continua concedida). As chamadas ao Drive saem pelo
   `CapacitorHttp`, chamado direto, sem o remendo global de `fetch`, e a política de segurança da
   página (CSP) não muda. O app roda uma rodada ao abrir, ao voltar para ele (a menos que a última

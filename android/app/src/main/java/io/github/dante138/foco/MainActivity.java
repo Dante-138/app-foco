@@ -9,10 +9,9 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
-        // Plugins locais (resposta tátil, carimbo do APK e conta do Google): o registro vem antes do onCreate.
+        // Plugins locais (resposta tátil e carimbo do APK): o registro vem antes do onCreate.
         registerPlugin(HapticaPlugin.class);
         registerPlugin(CarimboPlugin.class);
-        registerPlugin(ContaGooglePlugin.class);
         super.onCreate(savedInstanceState);
 
         // O botão voltar do Android anda para trás no histórico da página: é assim que o app

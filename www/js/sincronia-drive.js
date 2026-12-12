@@ -1,8 +1,8 @@
 // Sincronia com o Foco Web pelo Google Drive (só no app Android). Lê e grava foco-sync.json na
 // pasta oculta do app (appDataFolder) pela API REST do Drive v3, com o CapacitorHttp, e junta com
-// os dados daqui por nucleo/sincronia-drive.js. O token vem do plugin local ContaGoogle
-// (ContaGooglePlugin.java) a cada rodada e não é guardado: fica só no aparelho, fora dos dados e
-// do backup. Desligada por padrão: sem entrar, nada vai para a rede.
+// os dados daqui por nucleo/sincronia-drive.js. O token vem do plugin local ContaGoogle (parte
+// nativa do app, que chega com o APK) a cada rodada e não é guardado: fica só no aparelho, fora
+// dos dados e do backup. Desligada por padrão: sem entrar, nada vai para a rede.
 // Roda ao abrir, ao voltar para o app (se a última tentativa foi há 30 s ou mais) e 5 s depois de
 // cada mudança, uma rodada por vez.
 
