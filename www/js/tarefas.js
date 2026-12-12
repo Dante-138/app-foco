@@ -34,6 +34,11 @@ import { ligarDeslizeDasLinhas } from './tarefas-deslize.js';
 
 export { concluirTarefa };
 
+// Usado pelo calendário do mês para abrir uma tarefa.
+export function editarTarefa(tarefa) {
+  abrirDetalhe(tarefa);
+}
+
 let concluidasAbertas = false;
 
 // Tempo da resposta ao concluir: a marca aparece, a linha se recolhe e só então a lista é redesenhada.
