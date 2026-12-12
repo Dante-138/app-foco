@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { abrirComRedeEstavel, ehErroDeAmbiente } from '../e2e/rede.js';
+import { abrirComRedeEstavel, ehErroDeAmbiente, TENTATIVAS } from '../../tools/rede-dos-testes.mjs';
 
 const TROCA = 'net::ERR_NETWORK_CHANGED';
 const GOTO_CAIU = `page.goto: ${TROCA} at http://localhost:1/`;
@@ -92,6 +92,27 @@ test('troca de rede lançada em todas as tentativas: lança sem desfazer nada e 
   assert.deepEqual(desfeitos, []);
 });
 
+test('sem dizer "tentativas", o limite é o TENTATIVAS do módulo', async () => {
+  const chamadas = [];
+  const tentar = (n) => {
+    chamadas.push(n);
+    return { falhas: [TROCA] };
+  };
+  await assert.rejects(abrirComRedeEstavel(tentar), {
+    message: `a rede mudou em ${TENTATIVAS} tentativas seguidas: ${TROCA}`,
+  });
+  assert.equal(chamadas.length, TENTATIVAS);
+});
+
+test('o que foi lançado sem ser um erro é relançado como veio', async () => {
+  for (const lancado of [null, undefined, 'texto solto']) {
+    const tentar = () => {
+      throw lancado;
+    };
+    await assert.rejects(abrirComRedeEstavel(tentar), (recebido) => recebido === lancado);
+  }
+});
+
 test('sem desfazer nem avisar, tenta de novo do mesmo jeito', async () => {
   const limpo = { falhas: [] };
   const { tentar } = montar({ falhas: [TROCA] }, limpo);
@@ -103,6 +124,14 @@ test('a lista de erros pode ser trocada', async () => {
   const { tentar, opcoes, chamadas } = montar({ falhas: ['net::ERR_FAILED'] }, limpo);
   assert.equal(await abrirComRedeEstavel(tentar, { ...opcoes, erros: ['net::ERR_FAILED'] }), limpo);
   assert.deepEqual(chamadas, [1, 2]);
+});
+
+test('ehErroDeAmbiente: basta um erro da lista aparecer no texto, e lista vazia não casa nada', () => {
+  const lista = [TROCA, 'net::ERR_FAILED'];
+  assert.equal(ehErroDeAmbiente('net::ERR_FAILED', lista), true);
+  assert.equal(ehErroDeAmbiente(GOTO_CAIU, lista), true);
+  assert.equal(ehErroDeAmbiente('net::ERR_ABORTED', lista), false);
+  assert.equal(ehErroDeAmbiente(TROCA, []), false);
 });
 
 test('ehErroDeAmbiente: só a troca de rede conta', () => {

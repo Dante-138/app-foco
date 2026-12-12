@@ -5,9 +5,7 @@
 import { after, before } from 'node:test';
 import { chromium } from 'playwright-core';
 import { iniciarServidor } from '../../tools/serve.mjs';
-import { abrirComRedeEstavel } from './rede.js';
-
-const TENTATIVAS = 3;
+import { abrirComRedeEstavel, TENTATIVAS } from '../../tools/rede-dos-testes.mjs';
 
 export const CHAVE = 'foco:v1';
 export const ESPERA = { timeout: 5000 };
@@ -36,7 +34,7 @@ export async function recarregar(pagina) {
 // salvo: texto gravado no armazenamento antes de o app carregar (undefined = nada salvo).
 // celular: tela do Galaxy A36, com toque e a regra de janela do Chrome do Android.
 // preparar: chamado com o contexto antes de o app carregar (relógio fixo, plugin de mentira).
-// errosDeAmbiente: só para o teste do próprio apoio; o padrão é a lista estrita de rede.js.
+// errosDeAmbiente: só para o teste do próprio apoio; o padrão é a lista de tools/rede-dos-testes.mjs.
 // Se a rede da máquina muda no meio da carga, abre de novo do zero (contexto novo), até 3 vezes.
 export function prepararNavegador({ errosDeAmbiente } = {}) {
   let servidor;
@@ -103,7 +101,6 @@ export function prepararNavegador({ errosDeAmbiente } = {}) {
     const { contexto, pagina, erros } = await abrirComRedeEstavel(
       () => tentar({ salvo, celular, preparar }),
       {
-        tentativas: TENTATIVAS,
         erros: errosDeAmbiente,
         desfazer: (aberto) => aberto.contexto.close(),
         avisar: (n) =>

@@ -7,8 +7,8 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { iniciarServidor } from '../../tools/serve.mjs';
+import { abrirComRedeEstavel, TENTATIVAS } from '../../tools/rede-dos-testes.mjs';
 import { entrarNaSecao, fecharAjustes, recarregar, resumoDaSecao } from './apoio.js';
-import { abrirComRedeEstavel } from './rede.js';
 
 const CHAVE = 'foco:v1';
 const CHAVE_COPIA = 'foco:v1:copia';
@@ -88,7 +88,8 @@ async function abrir(t, { salvo, esquemaDeCor = 'dark', toque = false, celular =
 
   const { contexto, pagina, erros, novaPagina } = await abrirComRedeEstavel(tentar, {
     desfazer: (aberto) => aberto.contexto.close(),
-    avisar: (n) => t.diagnostic(`rede mudou durante a carga: abrindo de novo (tentativa ${n + 1} de 3)`),
+    avisar: (n) =>
+      t.diagnostic(`rede mudou durante a carga: abrindo de novo (tentativa ${n + 1} de ${TENTATIVAS})`),
   });
   t.after(() => contexto.close());
   return { pagina, erros, novaPagina };
