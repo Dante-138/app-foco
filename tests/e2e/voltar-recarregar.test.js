@@ -4,8 +4,8 @@
 //
 // Cada teste monta o histórico [app, página anterior, app]: o voltar que sai do app termina na
 // página anterior (do mesmo servidor, para o app semeado não estranhar), e é por ela que se sabe
-// que saiu. O gesto da tela é toque; o voltar do Android é
-// o goBack do navegador (o mesmo que o app ouve no popstate).
+// que saiu. O gesto da tela é toque; o voltar do Android é o goBack do navegador (o mesmo que o
+// app ouve no popstate).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -34,10 +34,25 @@ const emAjustes = (pagina) =>
   pagina.locator('dialog[open] .ajuste-lista').waitFor({ state: 'visible', ...ESPERA });
 const semFolha = (pagina) => pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
 
+// Abre os Ajustes com o dedo. Guarda qual era a entrada do histórico antes do toque: logo depois de
+// recarregar ela ainda pode ser a guarda velha, que o app está retirando.
 async function abrirAjustes(pagina) {
+  await pagina.evaluate(() => {
+    window.entradaAntesDosAjustes = navigation.currentEntry.key;
+  });
   await botao(pagina, 'Ajustes').tap();
   await emAjustes(pagina);
 }
+
+// A guarda desta abertura dos Ajustes já está no histórico: é guarda e não é a entrada de antes do
+// toque. Só o estado não basta, porque a guarda velha também tem { folha: true }.
+const comGuardaNova = (pagina) =>
+  pagina.waitForFunction(
+    () =>
+      window.history.state?.folha === true && navigation.currentEntry.key !== window.entradaAntesDosAjustes,
+    null,
+    ESPERA,
+  );
 
 // Depois do arranque assentar: nenhuma folha aberta e a entrada do histórico não é uma guarda.
 const semGuarda = (pagina) =>
@@ -77,8 +92,8 @@ test('voltar: recarregar com os Ajustes abertos e abrir de novo: um voltar fecha
   await recarregarComAjustes(pagina);
   await abrirAjustes(pagina);
 
-  // A guarda desta abertura já está no histórico; o voltar fecha os Ajustes e o app fica na tela.
-  await pagina.waitForFunction(() => window.history.state?.folha === true, null, ESPERA);
+  // Com a guarda desta abertura no histórico, o voltar fecha os Ajustes e o app fica na tela.
+  await comGuardaNova(pagina);
   await pagina.goBack();
   await semFolha(pagina);
   await visivel(pagina.locator('.painel-data'));

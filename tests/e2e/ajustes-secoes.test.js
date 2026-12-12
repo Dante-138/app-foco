@@ -146,8 +146,8 @@ const telaAssentada = (pagina) =>
 const titulo = (pagina) => pagina.locator('dialog[open] .tela-titulo').textContent();
 
 // Abre os Ajustes com o dedo. Guarda qual era a entrada do histórico antes, para o voltar do Android
-// esperar a guarda nova e não uma entrada velha que sobrou de antes (depois de recarregar, o
-// history.state continua { folha: true } da entrada anterior).
+// esperar a guarda nova e não uma guarda velha (depois de recarregar com os Ajustes abertos ela
+// fica no histórico até o app retirá-la, logo depois de carregar).
 async function abrirAjustes(pagina) {
   await pagina.evaluate(() => {
     window.entradaAntesDosAjustes = navigation.currentEntry.key;
