@@ -110,6 +110,10 @@ async function abrirSecao(pagina) {
   await visivel(pagina.getByText('Sincronizar com o Google Drive'));
 }
 
+// O que o app guarda da sincronia (ligada, carimbos, última), ou null se ainda não guardou nada.
+const guardada = async (pagina) =>
+  JSON.parse((await pagina.evaluate(() => localStorage.getItem('foco:sync'))) ?? 'null');
+
 const estadoDaSecao = (pagina) => pagina.locator('[role="status"]');
 
 test('sem entrar: nada vai para a rede, nem ao abrir, nem ao mudar dados, nem ao voltar ao app', async (t) => {
@@ -127,7 +131,10 @@ test('sem entrar: nada vai para a rede, nem ao abrir, nem ao mudar dados, nem ao
 
   assert.equal(await chamadas(pagina), 0);
   assert.deepEqual(await pedidos(pagina), { autorizar: 0, token: 0 });
-  assert.equal(await pagina.evaluate(() => localStorage.getItem('foco:sync')), null);
+  // Desligada, mas a edição já foi carimbada, para valer na primeira rodada.
+  const antes = await guardada(pagina);
+  assert.equal(antes.ligada, false);
+  assert.ok(Object.keys(antes.carimbos).some((k) => k.includes('tarefas')));
   await abrirSecao(pagina);
   assert.match(await estadoDaSecao(pagina).textContent(), /Desligada/);
   assert.deepEqual(erros, []);
@@ -221,7 +228,7 @@ test('falha de rede: aparece "Sem internet", nada quebra e não há erro no cons
   assert.deepEqual(titulos(await salvas(pagina)), ['A']);
   await botao(pagina, 'Sair').click();
   assert.match(await estadoDaSecao(pagina).textContent(), /Desligada/);
-  assert.equal(await pagina.evaluate(() => localStorage.getItem('foco:sync')), null);
+  assert.equal((await guardada(pagina)).ligada, false);
   assert.deepEqual(erros, []);
 });
 
@@ -238,7 +245,7 @@ test('o Google nega a entrada: continua desligada e não grava nada', async (t) 
   );
 
   assert.equal(await chamadas(pagina), 0);
-  assert.equal(await pagina.evaluate(() => localStorage.getItem('foco:sync')), null);
+  assert.notEqual((await guardada(pagina))?.ligada, true);
   assert.deepEqual(erros, []);
 });
 
@@ -309,8 +316,74 @@ test('Sair no meio de uma rodada: ela para, não grava no Drive e não religa a 
   await pagina.waitForTimeout(500);
 
   assert.equal(await pagina.evaluate(() => window.drive.gravacoes), 0);
-  assert.equal(await pagina.evaluate(() => localStorage.getItem('foco:sync')), null);
+  assert.equal((await guardada(pagina)).ligada, false);
   assert.deepEqual(titulos(await salvas(pagina)), ['A']);
   assert.match(await estadoDaSecao(pagina).textContent(), /Desligada/);
+  assert.deepEqual(erros, []);
+});
+
+test('edição feita antes de entrar é carimbada: vence cópia mais velha do site e perde para a mais nova', async (t) => {
+  const { pagina, erros } = await abrir(t, {
+    celular: true,
+    salvo: JSON.stringify(estadoCom([tarefa('t1', 'A'), tarefa('t2', 'B')])),
+  });
+  await ligarAndroid(pagina);
+  // Sincronia desligada: as duas tarefas são editadas aqui, pelo mesmo caminho do app.
+  const editadoEm = await pagina.evaluate(async () => {
+    const { estado, salvar } = await import('/js/store.js');
+    estado.tarefas[0].titulo = 'A local';
+    estado.tarefas[1].titulo = 'B local';
+    salvar();
+    return Date.now();
+  });
+  // O site tem a t1 de uma hora antes e a t2 de um instante depois da edição daqui.
+  const p = pedacos(estadoCom([tarefa('t1', 'A do site'), tarefa('t2', 'B do site')]));
+  const noSite = paraArquivo({
+    pedacos: p,
+    carimbos: {
+      [JSON.stringify(['item', 'tarefas', 't1'])]: editadoEm - 3_600_000,
+      [JSON.stringify(['item', 'tarefas', 't2'])]: editadoEm + 200,
+    },
+  });
+  await pagina.evaluate((texto) => {
+    window.drive.arquivo = texto;
+    window.drive.id = 'arq1';
+  }, noSite);
+  await pagina.waitForTimeout(500);
+
+  await abrirSecao(pagina);
+  await botao(pagina, 'Entrar').click();
+  await pagina.waitForFunction(
+    () => document.querySelector('[role="status"]')?.textContent.startsWith('Sincronizado às'),
+    null,
+    ESPERA,
+  );
+
+  const finais = Object.fromEntries((await salvas(pagina)).map((x) => [x.id, x.titulo]));
+  assert.deepEqual(finais, { t1: 'A local', t2: 'B do site' });
+  assert.deepEqual(erros, []);
+});
+
+test('APK antigo, sem o plugin: a seção diz que a sincronia chega com a próxima versão instalada', async (t) => {
+  const { pagina, erros } = await abrir(t, { celular: true });
+  await pagina.context().addInitScript(() => {
+    window.Capacitor = {
+      isNativePlatform: () => true,
+      Plugins: {
+        CapacitorHttp: {
+          request: () => {
+            window.chamouHttp = true;
+            return Promise.reject(new Error('não devia chamar'));
+          },
+        },
+      },
+    };
+  });
+  await pagina.reload();
+  await abrirSecao(pagina);
+  await visivel(pagina.getByText('A sincronia chega com a próxima versão instalada do app.'));
+  assert.equal(await botao(pagina, 'Entrar').count(), 0);
+  await pagina.waitForTimeout(300);
+  assert.equal(await pagina.evaluate(() => window.chamouHttp ?? false), false);
   assert.deepEqual(erros, []);
 });

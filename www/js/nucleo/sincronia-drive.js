@@ -29,7 +29,9 @@ export const ERRO = Object.freeze({
 const ehObjeto = (valor) => valor !== null && typeof valor === 'object' && !Array.isArray(valor);
 
 // O que o app guarda da sincronia, fora dos dados e fora do backup (não é do formato v11):
-// { ligada, carimbos, ultima }. Texto ilegível ou de tipo errado vale como "desligada".
+// { ligada, carimbos, ultima }. Os carimbos são guardados mesmo com a sincronia desligada: toda
+// edição é carimbada ao salvar, para valer na primeira rodada. Texto ilegível ou de tipo errado
+// vale como "desligada", sem carimbos.
 export const sincroDesligada = () => ({ ligada: false, carimbos: {}, ultima: null });
 
 // Texto JSON lido, ou null se não for JSON (dado de fora nunca derruba a sincronia).
@@ -43,15 +45,23 @@ function lerJson(texto) {
 
 export function lerSincro(texto) {
   const dados = lerJson(texto);
-  if (!ehObjeto(dados) || dados.ligada !== true) return sincroDesligada();
+  if (!ehObjeto(dados)) return sincroDesligada();
+  const ligada = dados.ligada === true;
   return {
-    ligada: true,
+    ligada,
     carimbos: ehObjeto(dados.carimbos) ? dados.carimbos : {},
-    ultima: Number.isSafeInteger(dados.ultima) && dados.ultima > 0 ? dados.ultima : null,
+    ultima: ligada && Number.isSafeInteger(dados.ultima) && dados.ultima > 0 ? dados.ultima : null,
   };
 }
 
-export const ligarSincro = () => ({ ligada: true, carimbos: {}, ultima: null });
+// Ao ligar: o pedaço daqui que ainda não tem carimbo (nada o editou desde que o app carimba)
+// recebe a hora de ligar. O aparelho que está entrando vale como atual para o que não tem hora
+// conhecida; o que já tem carimbo (edição feita antes de entrar) mantém o seu.
+export function ligarSincro(carimbos, estado, agora) {
+  const novos = { ...carimbos };
+  for (const c of pedacos(estado).keys()) if (!Object.hasOwn(novos, c)) novos[c] = agora;
+  return { ligada: true, carimbos: novos, ultima: null };
+}
 
 const mudou = (antes, depois) => {
   if (antes.size !== depois.size) return true;
@@ -64,6 +74,41 @@ const mudou = (antes, depois) => {
 export function registrarMudancas(carimbos, antes, estado, agora) {
   const depois = pedacos(estado);
   return { carimbos: carimbar(carimbos, antes, depois, agora), pedacos: depois, mudou: mudou(antes, depois) };
+}
+
+// ------------------------------------------------------------- endereços e corpo (Drive v3)
+
+const API = 'https://www.googleapis.com';
+
+export const urlDeBusca = () =>
+  `${API}/drive/v3/files?spaces=appDataFolder&q=${encodeURIComponent(`name='${NOME_DO_ARQUIVO}'`)}&fields=files(id)`;
+
+export const urlDeLeitura = (id) => `${API}/drive/v3/files/${encodeURIComponent(id)}?alt=media`;
+
+// Sem id cria o arquivo (POST); com id troca o conteúdo (PATCH). Os dois em multipart.
+export const urlDeGravacao = (id) =>
+  `${API}/upload/drive/v3/files${id === null ? '' : `/${encodeURIComponent(id)}`}?uploadType=multipart`;
+
+// O id do primeiro arquivo da resposta da busca, ou null se não há ou se a resposta é torta.
+export function idDaBusca(texto) {
+  const id = lerJson(texto)?.files?.[0]?.id;
+  return typeof id === 'string' && id !== '' ? id : null;
+}
+
+// Corpo multipart/related: metadados (na criação, o nome e a pasta oculta) e o conteúdo.
+export function corpoDeGravacao(id, conteudo, limite) {
+  const metadados = id === null ? { name: NOME_DO_ARQUIVO, parents: ['appDataFolder'] } : {};
+  return [
+    `--${limite}`,
+    'Content-Type: application/json; charset=UTF-8',
+    '',
+    JSON.stringify(metadados),
+    `--${limite}`,
+    'Content-Type: application/json',
+    '',
+    conteudo,
+    `--${limite}--`,
+  ].join('\r\n');
 }
 
 // ------------------------------------------------------------- arquivo
@@ -137,3 +182,10 @@ export function descreverSituacao(s) {
   if (s.erro) return TEXTO_DO_ERRO[s.erro];
   return s.ultima === null ? 'Ainda não sincronizou.' : `Sincronizado às ${hora(s.ultima)}`;
 }
+
+// O que a seção de Ajustes diz quando não dá para sincronizar. nativo: a tela roda dentro do app
+// Android (a tela chega pela atualização pela internet, mas o plugin só vem com o APK instalado).
+export const textoSemSincronia = (nativo) =>
+  nativo
+    ? 'A sincronia chega com a próxima versão instalada do app.'
+    : 'A sincronia do app funciona no Android; no computador use o Foco Web.';

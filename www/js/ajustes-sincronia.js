@@ -1,7 +1,7 @@
 // Seção "Sincronizar com o Google Drive" dos Ajustes: entrar, sair, estado e "Sincronizar agora".
 
 import { h } from './ui.js';
-import { descreverSituacao, ERRO } from './nucleo/sincronia-drive.js';
+import { descreverSituacao, ERRO, textoSemSincronia } from './nucleo/sincronia-drive.js';
 import {
   aoMudarSituacao,
   entrar,
@@ -19,7 +19,7 @@ export function secaoDeSincronia() {
       'div',
       { class: 'rotulo' },
       TITULO,
-      h('p', { class: 'dica' }, 'A sincronia do app funciona no Android; no computador use o Foco Web.'),
+      h('p', { class: 'dica' }, textoSemSincronia(window.Capacitor?.isNativePlatform?.() === true)),
     );
   }
 

@@ -11,17 +11,19 @@ import { uid } from './nucleo/ids.js';
 import { pedacos } from './nucleo/mesclar.js';
 import {
   ERRO,
-  NOME_DO_ARQUIVO,
   PAUSA_APOS_MUDANCA_MS,
   RESULTADO,
+  corpoDeGravacao,
+  idDaBusca,
   juntar,
   lerSincro,
   ligarSincro,
   registrarMudancas,
   sincroDesligada,
+  urlDeBusca,
+  urlDeGravacao,
+  urlDeLeitura,
 } from './nucleo/sincronia-drive.js';
-
-const API = 'https://www.googleapis.com';
 
 const plugins = () => window.Capacitor?.Plugins ?? {};
 export const sincroDisponivel = () => Boolean(plugins().ContaGoogle && plugins().CapacitorHttp);
@@ -87,36 +89,19 @@ async function pedir(token, { url, method = 'GET', headers = {}, data }) {
 
 // O id e o texto do arquivo, ou null se ele ainda não existe.
 async function lerArquivo(token) {
-  const consulta = encodeURIComponent(`name='${NOME_DO_ARQUIVO}'`);
-  const lista = await pedir(token, {
-    url: `${API}/drive/v3/files?spaces=appDataFolder&q=${consulta}&fields=files(id)`,
-  });
-  const id = JSON.parse(lista).files?.[0]?.id;
-  if (typeof id !== 'string') return null;
-  const texto = await pedir(token, { url: `${API}/drive/v3/files/${id}?alt=media` });
-  return { id, texto };
+  const id = idDaBusca(await pedir(token, { url: urlDeBusca() }));
+  if (id === null) return null;
+  return { id, texto: await pedir(token, { url: urlDeLeitura(id) }) };
 }
 
 // Cria (sem id) ou troca o conteúdo do arquivo, no mesmo formato nos dois casos.
 async function gravarArquivo(token, id, conteudo) {
   const limite = `foco${Date.now()}`;
-  const metadados = id === null ? { name: NOME_DO_ARQUIVO, parents: ['appDataFolder'] } : {};
-  const corpo = [
-    `--${limite}`,
-    'Content-Type: application/json; charset=UTF-8',
-    '',
-    JSON.stringify(metadados),
-    `--${limite}`,
-    'Content-Type: application/json',
-    '',
-    conteudo,
-    `--${limite}--`,
-  ].join('\r\n');
   await pedir(token, {
-    url: `${API}/upload/drive/v3/files${id === null ? '' : `/${id}`}?uploadType=multipart`,
+    url: urlDeGravacao(id),
     method: id === null ? 'POST' : 'PATCH',
     headers: { 'Content-Type': `multipart/related; boundary=${limite}` },
-    data: corpo,
+    data: corpoDeGravacao(id, conteudo, limite),
   });
 }
 
@@ -209,10 +194,7 @@ export async function entrar() {
     return;
   }
   fase.erro = null;
-  if (!guardado.ligada) {
-    guardado = ligarSincro();
-    base = pedacos(estado);
-  }
+  if (!guardado.ligada) guardado = ligarSincro(guardado.carimbos, estado, Date.now());
   guardarSincro();
   avisarOuvintes();
   await sincronizar();
@@ -221,23 +203,25 @@ export async function entrar() {
 export function sair() {
   geracao += 1;
   clearTimeout(espera);
-  guardado = sincroDesligada();
+  // Os carimbos ficam: a sincronia desligada continua carimbando as edições.
+  guardado = { ...sincroDesligada(), carimbos: guardado.carimbos };
   fase.erro = null;
-  guardarSincroGuardada(null);
+  guardarSincro();
   avisarOuvintes();
 }
 
 // ------------------------------------------------------------- gatilhos
 
 export function iniciarSincronia() {
-  // Cada gravação dos dados carimba o que mudou e, se mudou algo, marca uma rodada para daqui a 5 s.
+  // Cada gravação dos dados carimba o que mudou, mesmo com a sincronia desligada, para a edição
+  // feita antes de entrar valer na primeira rodada. Se estiver ligada, marca uma rodada para daqui a 5 s.
   window.addEventListener('foco:salvo', () => {
-    if (!guardado.ligada) return;
     const registro = registrarMudancas(guardado.carimbos, base, estado, Date.now());
     base = registro.pedacos;
     if (!registro.mudou) return;
     guardado = { ...guardado, carimbos: registro.carimbos };
     guardarSincro();
+    if (!guardado.ligada) return;
     clearTimeout(espera);
     espera = setTimeout(sincronizar, PAUSA_APOS_MUDANCA_MS);
   });
