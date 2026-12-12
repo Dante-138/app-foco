@@ -197,6 +197,13 @@ dialog.folha.janela.menu-suspenso {
   color: #5c5c62;
 }
 
+/* O "x" do dia não feito, no tamanho e no peso do print do Loop: na caixa de 17 px o desenho fica
+   com cerca de 8 px de ponta a ponta e traço de 1,9 px (tela de 501 px). */
+.cel.vazio svg {
+  width: 17px;
+  height: 17px;
+}
+
 :root[data-tema='claro'] .cel.vazio {
   color: #b4b4ba;
 }

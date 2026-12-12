@@ -89,10 +89,10 @@ test('cumprido em hábito numérico exige atingir a meta', () => {
   assert.equal(cumprido(copos, undefined), false);
 });
 
-test('proximaMarca alterna vazio -> feito -> pulado -> vazio', () => {
+test('proximaMarca: o toque curto marca e desmarca; pulado vira feito', () => {
   assert.equal(proximaMarca(undefined), 'feito');
-  assert.equal(proximaMarca('feito'), 'pulado');
-  assert.equal(proximaMarca('pulado'), null);
+  assert.equal(proximaMarca('feito'), null);
+  assert.equal(proximaMarca('pulado'), 'feito');
 });
 
 test('resolvido: cumprido ou pulado; vazio e numérico abaixo da meta ainda pedem ação', () => {
