@@ -378,6 +378,8 @@ www/js/nucleo/          lógica pura: roda sem navegador, não toca DOM nem arma
   gesto.js              deslize do dedo para trocar de aba
   painel.js             o que a aba Painel mostra: rotina de agora, hábitos, tarefas, agenda, aviso e barras
   atualizacao.js        qual código vale no APK: o do APK ou um pacote baixado
+  mesclar.js            junção dos dados por pedaços e carimbos
+  sincronia-drive.js    sincronia pelo Drive sem rede: arquivo, junção, endereços e textos
   datas.js              datas no fuso local
   paleta.js             cores dos hábitos
   ids.js                identificadores
@@ -391,6 +393,8 @@ www/js/                 interface: monta o DOM e chama o núcleo
   lembretes.js          agenda as notificações pelo plugin do Capacitor
   agenda.js             busca os calendários e o clima pelo plugin de HTTP do Capacitor
   atualizador.js        baixa e troca o pacote do app pelo plugin de atualização
+  sincronia-drive.js    sincronia pelo Drive (plugin ContaGoogle e CapacitorHttp)
+  ajustes-sincronia.js  seção de sincronia dos Ajustes
   ajustes.js, tema.js, tema-inicial.js
 
 tests/unidade/          testes do núcleo e das ferramentas (node --test)
@@ -398,11 +402,47 @@ tests/e2e/              testes de ponta a ponta no Chrome
 tools/                  servidor de desenvolvimento e portão de commits
 ```
 
+## Sincronia pelo Google Drive
+
+Só no app Android, e desligada por padrão: sem entrar, nada vai para a rede. Em Ajustes, "Entrar"
+liga a sincronia com o Foco Web, e "Sair" desliga (o arquivo no Drive fica onde está).
+
+- O que sincroniza: os dados do app (rotinas, hábitos, tarefas e as preferências que valem nos
+  dois lados), junto com o que o Foco Web guarda no mesmo arquivo. O que é só da tela deste
+  aparelho (aba aberta, lista aberta) não viaja. O formato dos dados continua na versão 11.
+- Onde fica: o arquivo `foco-sync.json`, na pasta oculta do app no Drive da própria pessoa
+  (`appDataFolder`, escopo `drive.appdata`). O contrato do arquivo é o do Foco Web.
+- Como junta: cada pedaço dos dados tem um carimbo de hora; na junção vence o mais novo, e a
+  exclusão viaja como lápide. Só edição muda carimbo, e o app carimba a edição mesmo desligado,
+  na conferência: 5 segundos depois da última gravação, ao ir para o fundo, ao entrar e no
+  começo de cada rodada (nunca a cada gravação, para tocar num hábito não ficar mais lento). O
+  carimbo é a hora da última gravação, não a da conferência: uma edição do site feita nesses
+  segundos, mais nova, vence. Desligada, a sincronia guarda só os carimbos das edições. Na primeira execução com a
+  sincronia o app só guarda `desde`, a hora daquele momento (uma vez só); quem entra dá `desde` a
+  tudo o que ainda não tem carimbo, e entrar não muda o carimbo de edição nenhum. Assim, uma
+  edição do site feita depois disso, em algo que o celular não tocou, vence, e uma cópia velha do
+  site perde para o celular. Num aparelho recém-instalado (nenhum dado gravado antes) `desde` fica
+  0: quem entra recebe tudo do Drive por cima do estado de fábrica. Sair mantém os carimbos.
+  Arquivo de versão mais nova que a conhecida não é lido nem sobrescrito.
+- O que o plugin faz: `ContaGoogle` (parte nativa do app, que chega com o APK) só pede ao Google
+  a autorização do escopo e entrega o token a cada rodada; o token não é guardado, e "Sair" pede ao Google para
+  tirar o token do cache deste aparelho (a autorização da conta continua concedida). As chamadas ao Drive saem pelo
+  `CapacitorHttp`, chamado direto, sem o remendo global de `fetch`, e a política de segurança da
+  página (CSP) não muda. O app roda uma rodada ao abrir, ao voltar para ele (a menos que a última
+  tentativa tenha sido há menos de 30 segundos) e 5 segundos depois da última mudança.
+- Cliente OAuth: o cliente do tipo Android vale por pacote e por assinatura (SHA-1). O app de
+  verdade e a variante de PR (`io.github.dante138.foco.pr`, com chave de depuração do runner) são
+  pacotes diferentes: a variante de PR precisa de cliente próprio para entrar. Nenhum ID de
+  cliente fica neste repositório.
+- Um APK antigo, sem o plugin, recebe a tela pela atualização pela internet e mostra que a
+  sincronia chega com a próxima versão instalada do app; não faz chamada nenhuma.
+
 ## Dados e segurança
 
 - Os dados ficam só no aparelho (`localStorage`). A única conexão de rede da página é a leitura
   do anúncio de versão nova no GitHub Pages (ver Atualização pela internet), e a política de
-  segurança da página (CSP) bloqueia qualquer outra.
+  segurança da página (CSP) bloqueia qualquer outra. A sincronia pelo Drive, quando a pessoa a
+  liga, sai pelo `CapacitorHttp` (rede nativa), e não pela página.
 - A agenda e o clima, no app Android e só depois de ligados em Ajustes, saem pelo plugin nativo de
   HTTP, não pela página (a CSP não os alcança), e só para três destinos, conferidos no código
   antes de cada chamada: `api.open-meteo.com`, `calendar.google.com` e endereços terminados em
