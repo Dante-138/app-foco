@@ -17,12 +17,15 @@ export const lerSalvo = (pagina, chave) => pagina.evaluate((k) => localStorage.g
 // do histórico com um history.back() que só termina um instante depois; recarregar no
 // meio disso aborta a navegação (net::ERR_ABORTED). Assentado quer dizer: a guarda
 // existe se, e somente se, há uma folha aberta.
-export async function recarregar(pagina) {
-  await pagina.waitForFunction(
+export const assentado = (pagina) =>
+  pagina.waitForFunction(
     () => (document.querySelector('dialog[open]') !== null) === (window.history.state?.folha === true),
     null,
     ESPERA,
   );
+
+export async function recarregar(pagina) {
+  await assentado(pagina);
   await pagina.reload();
 }
 

@@ -2004,11 +2004,13 @@ test('pausas: férias e feriados deixam os hábitos de folga e a pontuação nã
     return texto;
   };
   // A linha de Pausas na lista mostra a pausa em curso ou a próxima; sem nenhuma das duas, nada.
-  const abrirPausas = async (resumo) => {
+  // nomes: as pausas mostradas na página, na ordem em que aparecem (a mais recente primeiro).
+  const abrirPausas = async (resumo, nomes) => {
     await abrirAjustesDosHabitos(pagina);
     assert.equal(await resumoDaSecao(pagina, 'pausas'), resumo);
     await entrarNaSecao(pagina, 'pausas');
     await visivel(pagina.getByRole('heading', { name: 'Pausas' }));
+    assert.deepEqual(await pagina.locator('dialog[open] .tarefa-titulo').allTextContents(), nomes);
   };
   const fecharPausas = async () => {
     await fecharAjustes(pagina);
@@ -2021,7 +2023,7 @@ test('pausas: férias e feriados deixam os hábitos de folga e a pontuação nã
   assert.equal(await sexta.getAttribute('aria-label'), 'Leitura, sex., dia 13: não feito');
 
   // Feriado na sexta (sem a data final, vale um dia só): a sequência volta e nada é gravado no dia.
-  await abrirPausas('');
+  await abrirPausas('', []);
   await visivel(pagina.getByText('Nenhuma pausa cadastrada.'));
   await pagina.getByLabel('Nome', { exact: true }).fill('Feriado');
   await pagina.getByLabel('De', { exact: true }).fill('2026-11-13');
@@ -2035,7 +2037,7 @@ test('pausas: férias e feriados deixam os hábitos de folga e a pontuação nã
   assert.equal(Object.hasOwn(JSON.parse(await lerSalvo(pagina, CHAVE)).registros.h, '2026-11-13'), false);
 
   // Férias com as datas trocadas entram em ordem; cobrindo hoje, o Painel tira o hábito da conta.
-  await abrirPausas('');
+  await abrirPausas('', ['Feriado']);
   await pagina.getByLabel('De', { exact: true }).fill('2026-11-16');
   await pagina.getByLabel('Até (opcional)').fill('2026-11-14');
   await botao(pagina, 'Adicionar').click();
@@ -2053,7 +2055,7 @@ test('pausas: férias e feriados deixam os hábitos de folga e a pontuação nã
 
   // Excluir o feriado: a sexta volta a ser um dia em branco e a sequência quebra de novo.
   await botao(pagina, 'Hábitos').click();
-  await abrirPausas('Pausa até seg., 16 de nov.');
+  await abrirPausas('Pausa até seg., 16 de nov.', ['Pausa', 'Feriado']);
   await botao(pagina, 'Excluir a pausa Feriado').click();
   await fecharPausas();
   assert.deepEqual(await pausasSalvas(), [['Pausa', '2026-11-14', '2026-11-16']]);
