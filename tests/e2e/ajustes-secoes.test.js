@@ -576,7 +576,7 @@ test('ajustes: a dica de um interruptor fica na linha dele, e o texto muda com a
         dentro: texto.top >= linha.top && texto.bottom <= linha.bottom,
         soltas: [...el.closest('.ajuste-pagina').querySelectorAll(':scope > .dica')]
           .map((p) => p.textContent)
-          .filter((texto) => texto === dica.textContent),
+          .filter((frase) => frase === dica.textContent),
       };
     });
 
