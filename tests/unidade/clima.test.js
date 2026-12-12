@@ -129,15 +129,15 @@ test('sanearClima: confere o formato guardado e devolve só os campos conhecidos
   for (const invalido of invalidos) assert.equal(sanearClima(invalido), null, JSON.stringify(invalido));
 });
 
-test('linha do Painel: cidade, temperatura de agora, mínima e máxima e chuva do dia', () => {
-  assert.equal(linhaDoClima(guardado(), '2026-11-16', true), 'São Paulo · 24° agora · 18° a 27° · chuva 60%');
+test('linha do Painel: temperatura de agora, mínima e máxima e chuva do dia', () => {
+  assert.equal(linhaDoClima(guardado(), '2026-11-16', true), '24° agora · 18° a 27° · chuva 60%');
   // Leitura antiga: a temperatura "agora" já não vale, a previsão do dia sim.
-  assert.equal(linhaDoClima(guardado(), '2026-11-17', false), 'São Paulo · 18° a 25° · chuva 14%');
+  assert.equal(linhaDoClima(guardado(), '2026-11-17', false), '18° a 25° · chuva 14%');
 });
 
 test('linha do Painel: sem chuva prevista, com frio abaixo de zero e sem previsão para o dia', () => {
   const frio = { atual: -0.4, dias: [{ dia: '2026-11-16', minima: -3.6, maxima: 0.2, chuva: null }] };
-  assert.equal(linhaDoClima(frio, '2026-11-16', true), 'São Paulo · 0° agora · -4° a 0°');
+  assert.equal(linhaDoClima(frio, '2026-11-16', true), '0° agora · -4° a 0°');
   assert.equal(linhaDoClima(guardado(), '2026-11-18', true), null);
   assert.equal(linhaDoClima(null, '2026-11-16', true), null);
 });

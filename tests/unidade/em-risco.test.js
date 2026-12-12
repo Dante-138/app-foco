@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EM_RISCO_NO_PAINEL, MINIMO_EM_RISCO, sequenciasEmRisco } from '../../www/js/nucleo/em-risco.js';
+import { MINIMO_EM_RISCO, sequenciasEmRisco } from '../../www/js/nucleo/em-risco.js';
 import { somaDias } from '../../www/js/nucleo/datas.js';
 
 const HOJE = '2026-11-13';
@@ -12,9 +12,8 @@ const seguidos = (n, ate, valor = 'feito') =>
 const ONTEM = somaDias(HOJE, -1);
 const resumo = (lista) => lista.map(({ habito, dias }) => [habito.id, dias]);
 
-test('os limites do Painel', () => {
+test('o limite mínimo da sequência', () => {
   assert.equal(MINIMO_EM_RISCO, 2);
-  assert.equal(EM_RISCO_NO_PAINEL, 5);
 });
 
 test('em risco: sequência viva até ontem e hoje ainda em branco, da mais longa para a mais curta', () => {

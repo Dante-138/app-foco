@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DIAS_DA_AGENDA,
-  agendaDoDia,
+  agendaPorDia,
   eventosDoCalendario,
   trocarEventos,
 } from '../../www/js/nucleo/agenda.js';
@@ -95,7 +95,7 @@ test('trocar os eventos de um calendário não mexe nos dos outros', () => {
   assert.equal(eventos.length, 2); // a lista original fica como estava
 });
 
-test('agenda do dia: hoje e amanhã, dia inteiro primeiro, depois pelo relógio, com o nome do calendário', () => {
+test('agenda por dia: dia inteiro primeiro, depois pelo relógio, com o nome do calendário; só dias com evento', () => {
   const calendarios = [
     { id: 'c1', nome: 'Pessoal', url: GOOGLE },
     { id: 'c2', nome: 'Faculdade', url: GOOGLE },
@@ -108,20 +108,37 @@ test('agenda do dia: hoje e amanhã, dia inteiro primeiro, depois pelo relógio,
     { calendarioId: 'c1', titulo: 'Academia', dia: HOJE, hora: '08:00' },
     { calendarioId: 'c1', titulo: 'Aniversário', dia: HOJE, hora: null },
     { calendarioId: 'c1', titulo: 'Depois de amanhã', dia: '2026-11-18', hora: null },
+    { calendarioId: 'c1', titulo: 'Fora da janela', dia: '2026-11-19', hora: null },
     { calendarioId: 'apagado', titulo: 'De calendário removido', dia: HOJE, hora: null },
   ];
-  assert.deepEqual(agendaDoDia(eventos, calendarios, HOJE), {
-    hoje: [
-      { hora: null, titulo: 'Aniversário', calendario: 'Pessoal' },
-      { hora: null, titulo: 'Entrega do trabalho', calendario: 'Faculdade' },
-      { hora: '08:00', titulo: 'Academia', calendario: 'Pessoal' },
-      { hora: '08:00', titulo: 'Aula', calendario: 'Faculdade' },
-      { hora: '14:00', titulo: 'Dentista', calendario: 'Pessoal' },
-    ],
-    amanha: [{ hora: '19:30', titulo: 'Prova', calendario: 'Faculdade' }],
-  });
-  assert.deepEqual(agendaDoDia([], calendarios, HOJE), { hoje: [], amanha: [] });
-  // Na virada do mês, amanhã é o dia 1.
+  assert.deepEqual(agendaPorDia(eventos, calendarios, HOJE, 3), [
+    {
+      dia: HOJE,
+      rotulo: 'Hoje',
+      eventos: [
+        { hora: null, titulo: 'Aniversário', calendario: 'Pessoal' },
+        { hora: null, titulo: 'Entrega do trabalho', calendario: 'Faculdade' },
+        { hora: '08:00', titulo: 'Academia', calendario: 'Pessoal' },
+        { hora: '08:00', titulo: 'Aula', calendario: 'Faculdade' },
+        { hora: '14:00', titulo: 'Dentista', calendario: 'Pessoal' },
+      ],
+    },
+    {
+      dia: '2026-11-17',
+      rotulo: 'Amanhã',
+      eventos: [{ hora: '19:30', titulo: 'Prova', calendario: 'Faculdade' }],
+    },
+    {
+      dia: '2026-11-18',
+      rotulo: 'qua., 18 de nov.',
+      eventos: [{ hora: null, titulo: 'Depois de amanhã', calendario: 'Pessoal' }],
+    },
+  ]);
+  assert.deepEqual(agendaPorDia([], calendarios, HOJE, 3), []);
+  // Dia sem evento no meio não aparece; na virada do mês, amanhã é o dia 1.
   const virada = [{ calendarioId: 'c1', titulo: 'Dia 1', dia: '2026-12-01', hora: null }];
-  assert.equal(agendaDoDia(virada, calendarios, '2026-11-30').amanha.length, 1);
+  assert.deepEqual(
+    agendaPorDia(virada, calendarios, '2026-11-30', 3).map((g) => [g.dia, g.rotulo]),
+    [['2026-12-01', 'Amanhã']],
+  );
 });

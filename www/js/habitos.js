@@ -779,12 +779,17 @@ export function marcarHabitoNoDia(habitoId, dia) {
   gravar(habito, dia, 'feito');
 }
 
-// O Painel marca o hábito de hoje pelo mesmo caminho da grade: sim ou não vira feito na
-// hora; o numérico abre a folha da quantidade.
-export function marcarHabitoHoje(habito) {
-  if (habito.tipo === 'numero') pedirValor(habito, hoje());
-  else gravar(habito, hoje(), 'feito');
-}
+// O Painel desenha a mesma célula da grade, só a de hoje: toque marca (o numérico abre a folha da
+// quantidade) e segurar abre a folha do dia. O nome abre a tela do hábito.
+export const celulaDoHabito = celula;
+export const abrirHabito = abrirTela;
+
+// O hábito que acabou de ser marcado fica na lista do Painel por um instante, para a resposta ao
+// toque aparecer (como na grade, com "ocultar marcado"). O Painel lê e esquece depois de desenhar.
+export const habitoRecemMarcado = () => recemMarcada?.habitoId ?? null;
+export const esquecerHabitoRecemMarcado = () => {
+  recemMarcada = null;
+};
 
 // Sem o + flutuante e sem o botão de Ajustes: o +, o filtro e o ⋮ ficam na barra do topo, como no
 // Loop. Sair da aba termina a seleção.

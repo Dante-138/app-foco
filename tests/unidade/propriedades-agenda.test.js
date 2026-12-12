@@ -21,7 +21,7 @@ import {
   lerRedeSalva,
   sanearRede,
 } from '../../www/js/nucleo/rede.js';
-import { agendaDoDia, eventosDoCalendario } from '../../www/js/nucleo/agenda.js';
+import { agendaPorDia, eventosDoCalendario } from '../../www/js/nucleo/agenda.js';
 
 const DIA = '2026-11-16';
 const OPCOES = { seed: 20261116, numRuns: 500 };
@@ -411,10 +411,7 @@ test('propriedade: ler o clima nunca lança exceção; o que sai é nulo ou est�
       }
       assert.deepEqual(sanearClima(clima), clima);
       assert.ok(clima.dias.length >= 1 && clima.dias.length <= 2);
-      assert.match(
-        linhaDoClima(clima, clima.dias[0].dia, comAtual),
-        /^São Paulo · (-?\d+° agora · )?-?\d+° a -?\d+°/,
-      );
+      assert.match(linhaDoClima(clima, clima.dias[0].dia, comAtual), /^(-?\d+° agora · )?-?\d+° a -?\d+°/);
     }),
     OPCOES,
   );
@@ -533,14 +530,18 @@ test('propriedade: do iCal ao Painel, os eventos passam pelo saneador e saem do 
       const rede = sanearRede({ calendarios, cache: { agenda: { em: 1, eventos } } });
       assert.deepEqual(rede.cache.agenda.eventos, eventos);
 
-      const { hoje, amanha } = agendaDoDia(eventos, calendarios, DIA);
-      assert.equal(hoje.length, eventos.filter((e) => e.dia === DIA).length);
-      assert.equal(amanha.length, eventos.filter((e) => e.dia === somaDias(DIA, 1)).length);
-      for (const lista of [hoje, amanha]) {
+      const grupos = agendaPorDia(eventos, calendarios, DIA, 3);
+      for (const { dia, eventos: lista } of grupos) {
+        assert.equal(lista.length, eventos.filter((e) => e.dia === dia).length);
         const horas = lista.map((e) => e.hora ?? '');
         assert.deepEqual(horas, [...horas].sort());
         assert.ok(lista.every((e) => e.calendario === 'Pessoal'));
       }
+      const dias = [DIA, somaDias(DIA, 1), somaDias(DIA, 2)];
+      assert.deepEqual(
+        grupos.map((g) => g.dia),
+        dias.filter((dia) => eventos.some((e) => e.dia === dia)),
+      );
     }),
     OPCOES,
   );

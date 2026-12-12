@@ -1,12 +1,6 @@
 /* Calendário do mês: a data do Painel que abre a folha, a grade e a lista do dia. */
 
-/* A data do Painel vira botão; continua com a cara da linha de data, com uma seta pequena. */
-button.painel-data {
-  display: block;
-  min-height: 48px;
-  text-align: left;
-}
-
+/* A data do Painel é um botão com uma seta pequena (o desenho dele está em painel.css). */
 .cal-abrir .icone {
   margin-left: 4px;
   vertical-align: -4px;

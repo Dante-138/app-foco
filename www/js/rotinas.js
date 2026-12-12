@@ -317,12 +317,6 @@ export function desfazerMarcaDoPainel() {
   return { icone: 'desfazer', rotulo: 'Desfazer a última marca', acao: () => desfazerUltimaMarca(ativa) };
 }
 
-// "Ver rotina completa" no Painel: abre a nota da rotina na aba Rotinas.
-export function verRotinaCompleta(rotina) {
-  abrirNota(rotina);
-  document.dispatchEvent(new CustomEvent('foco:ir-para-aba', { detail: 'rotinas' }));
-}
-
 export const rotinas = {
   id: 'rotinas',
   titulo: 'Rotinas',

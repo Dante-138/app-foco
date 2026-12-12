@@ -42,12 +42,17 @@ rotinas do dia, hábitos e tarefas com prazo.
   rotina no relógio (cada item com horário avisa na hora, se ainda não foi marcado) e o
   lembrete do hábito, na hora escolhida na edição dele, com o botão "Feito" na própria
   notificação. Hábito ligado a um item de rotina com horário é avisado pela rotina, sem repetir.
-- **Painel**: o dia numa tela só, com o anel da rotina aberta, os próximos itens, os hábitos e as
-  tarefas de hoje. Marca item e conclui tarefa ali mesmo. Em rotina com horários, a lista começa
-  no item do horário atual ("agora") e mostra quanto falta para o próximo. As sequências em
-  risco (hábitos que vêm de dois dias seguidos ou mais e ainda estão em branco hoje) aparecem
-  num bloco próprio, e dá para marcar ali.
-- **Agenda e clima**: no app Android, o Painel mostra os eventos de hoje e de amanhã dos
+- **Painel**: o painel do dia, de cima para baixo: a data (abre o calendário) com o clima numa
+  linha; três barras, Disciplina, Execução e Entrega, que mostram o número e abrem uma folha
+  com de onde ele vem; "Agora", com o item da rotina do horário atual em destaque e os três
+  seguintes (rotina toda feita vira a linha "Rotina feita"); os hábitos que faltam hoje, com a
+  mesma célula da aba Hábitos (toque marca, segurar abre o dia) e, na linha do hábito, um sinal
+  discreto se a sequência acaba hoje; as tarefas atrasadas (com a data) e as de hoje, com a
+  última linha "Amanhã: N"; a agenda de hoje e dos dois dias seguintes; e o próximo aviso que o
+  app vai disparar. Bloco sem nada não aparece. O título de cada bloco (ou segurar o bloco) abre
+  a aba. Marcar ali muda o mesmo dado da aba de origem, sem a tela pular. O Painel abre na hora
+  com o que está guardado; a agenda e o clima vêm do que foi lido por último.
+- **Agenda e clima**: no app Android, o Painel mostra os eventos de hoje e dos dois dias seguintes dos
   calendários cadastrados em Ajustes (link iCal do Google Calendar ou do Blackboard, até cinco) e
   uma linha com o clima de São Paulo, pelo [Open-Meteo](https://open-meteo.com). Os dois nascem
   desligados. O que foi lido fica guardado: sem rede, o Painel mostra a última leitura.
@@ -58,7 +63,7 @@ rotinas do dia, hábitos e tarefas com prazo.
   hábitos; dá para concluir a tarefa ali e tocar nela para abrir. Os eventos vêm da última
   leitura da agenda, sem chamada de rede nova. A leitura guarda a janela de 7 dias antes de hoje
   até 42 dias depois (50 dias, com até 300 eventos por calendário): fora dela, os dias aparecem
-  sem eventos. O Painel continua mostrando só hoje e amanhã.
+  sem eventos. O Painel mostra só hoje e os dois dias seguintes.
 - **Gestos**: deslizar o dedo para o lado troca de aba, na ordem da barra: Painel, Hábitos,
   Rotinas, Tarefas. O app abre na última aba usada; na primeira vez, em Rotinas.
 - **Tema**: escuro (padrão), claro ou o do sistema, em Ajustes.
@@ -366,12 +371,12 @@ www/js/nucleo/          lógica pura: roda sem navegador, não toca DOM nem arma
   ical.js               leitor de iCal: eventos, repetições e exceções dentro de uma janela de dias
   clima.js              consulta ao Open-Meteo e leitura da resposta
   rede.js               lista de destinos da rede e formato do que fica guardado da agenda e do clima
-  agenda.js             eventos de hoje e de amanhã para o Painel
+  agenda.js             eventos de hoje e dos próximos dias, agrupados por dia, para o Painel
   habito-calculo.js     leitura de números, metas, pontuação, sequências e filtros
   habito-graficos.js    dados dos gráficos da tela do hábito (períodos, calendário, frequência)
   habito-ordem.js       ordem da lista de hábitos (nome, cor, pontuação, status)
   gesto.js              deslize do dedo para trocar de aba
-  painel.js             resumo do dia para a aba Painel
+  painel.js             o que a aba Painel mostra: rotina de agora, hábitos, tarefas, agenda, aviso e barras
   atualizacao.js        qual código vale no APK: o do APK ou um pacote baixado
   mesclar.js            junção dos dados por pedaços e carimbos
   sincronia-drive.js    sincronia pelo Drive sem rede: arquivo, junção, endereços e textos

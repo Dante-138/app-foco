@@ -24,7 +24,7 @@ import {
   vencido,
 } from './nucleo/rede.js';
 import { lerClima, linhaDoClima, urlDoClima } from './nucleo/clima.js';
-import { agendaDoDia, eventosDoCalendario, trocarEventos } from './nucleo/agenda.js';
+import { eventosDoCalendario, trocarEventos } from './nucleo/agenda.js';
 import { redesenhar } from './ui.js';
 
 const ESPERA_MS = 15_000; // para conectar e para cada trecho da resposta
@@ -191,12 +191,14 @@ export const agendaGuardada = () => ({
 
 // ----------------------------------------------------------------- painel
 
-// O que o Painel mostra: a linha do clima (ou null) e a agenda de hoje e de amanhã.
+// O que o Painel mostra, só do que está guardado (nunca espera a rede): a linha do clima (ou null)
+// e os eventos com os nomes dos calendários, de onde o núcleo tira a agenda dos dias.
 export function agendaEClimaDoDia() {
   const dia = hoje();
   const { em, dados } = rede.cache.clima;
   return {
     clima: rede.clima ? linhaDoClima(dados, dia, !vencido(em, Date.now(), ATUAL_VALE_MS)) : null,
-    agenda: agendaDoDia(rede.cache.agenda.eventos, rede.calendarios, dia),
+    eventos: rede.cache.agenda.eventos,
+    calendarios: rede.calendarios.map(({ id, nome }) => ({ id, nome })),
   };
 }
