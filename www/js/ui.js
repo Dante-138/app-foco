@@ -145,7 +145,8 @@ export function icone(nome, { cheio = false, tam = 24 } = {}) {
 // abrir outra em seguida" não gera um vai e volta no histórico, e uma volta
 // pedida pelo app nunca corre junto com uma entrada nova.
 const folhasAbertas = []; // pilha: a última é a folha de cima
-let guardaNoHistorico = false; // a entrada de guarda existe
+// Depois de recarregar com folha aberta a entrada de guarda continua no histórico.
+let guardaNoHistorico = window.history.state?.folha === true; // a entrada de guarda existe
 let voltaEmAndamento = false; // o app pediu history.back() e o popstate ainda não chegou
 let acertoAgendado = false;
 
@@ -168,6 +169,9 @@ function agendarAcerto() {
   acertoAgendado = true;
   setTimeout(acertarHistorico, 0);
 }
+
+// Sobrou guarda e não há folha aberta: o acerto a retira, como retira qualquer outra.
+if (guardaNoHistorico) agendarAcerto();
 
 window.addEventListener('popstate', () => {
   if (voltaEmAndamento) {

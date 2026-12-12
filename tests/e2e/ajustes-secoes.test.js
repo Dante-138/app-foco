@@ -9,6 +9,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { setTimeout as esperar } from 'node:timers/promises';
 import {
   CHAVE,
   ESPERA,
@@ -128,17 +129,32 @@ const abrirCelular = (t, opcoes = {}) => abrir(t, { salvo, celular: true, prepar
 
 const emListaAberta = (pagina) => pagina.locator('.ajuste-lista').waitFor({ state: 'visible', ...ESPERA });
 const semTelas = (pagina) => pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
+// Espera a tela de Ajustes assentar: nenhuma animação de tempo rodando nela. Ela entra deslizando
+// (tela-entra, 485 ms) e a caixa lida no meio do deslize não é a de repouso: a largura de uma linha
+// chegou a sair 501.0000305175781 em vez de 501. As animações presas à rolagem (o título que
+// encolhe) não terminam nunca e ficam de fora.
+const telaAssentada = (pagina) =>
+  pagina.waitForFunction(
+    () =>
+      document
+        .querySelector('dialog[open]')
+        .getAnimations({ subtree: true })
+        .every((a) => !(a.timeline instanceof DocumentTimeline) || a.playState === 'finished'),
+    null,
+    ESPERA,
+  );
 const titulo = (pagina) => pagina.locator('dialog[open] .tela-titulo').textContent();
 
 // Abre os Ajustes com o dedo. Guarda qual era a entrada do histórico antes, para o voltar do Android
-// esperar a guarda nova e não uma entrada velha que sobrou de antes (depois de recarregar, o
-// history.state continua { folha: true } da entrada anterior).
+// esperar a guarda nova e não uma guarda velha (depois de recarregar com os Ajustes abertos ela
+// fica no histórico até o app retirá-la, logo depois de carregar).
 async function abrirAjustes(pagina) {
   await pagina.evaluate(() => {
     window.entradaAntesDosAjustes = navigation.currentEntry.key;
   });
   await botao(pagina, 'Ajustes').tap();
   await emListaAberta(pagina);
+  await telaAssentada(pagina);
 }
 
 async function entrarNaSecao(pagina, id) {
@@ -174,6 +190,8 @@ async function naSecao(pagina, id, fazer) {
 
 const json = async (pagina, chave) => JSON.parse(await lerSalvo(pagina, chave));
 
+const INTERVALO_DE_LEITURA = 25; // ms entre uma leitura do que foi gravado e a seguinte
+
 // Espera o que foi gravado ficar igual ao esperado (o toque termina um instante antes do clique) e
 // compara por conteúdo: a validação regrava o JSON em ordem canônica, então o texto não serve.
 async function gravadoIgual(ler, esperado) {
@@ -186,6 +204,7 @@ async function gravadoIgual(ler, esperado) {
     } catch (erro) {
       if (Date.now() > limite) throw erro;
     }
+    await esperar(INTERVALO_DE_LEITURA);
   }
 }
 
@@ -661,7 +680,7 @@ function medirAlinhamento() {
       faixa.selectNodeContents(no);
       const caixa = faixa.getBoundingClientRect();
       if (caixa.width === 0) continue;
-      // O rótulo de um campo começa onde o campo começa (na segunda coluna, não é a margem).
+      // Rótulo de campo: medido contra o campo, que fica na segunda coluna (a margem vale para o campo).
       const campo = el.matches('label') ? el.querySelector('.entrada') : null;
       const alvo = campo ? campo.getBoundingClientRect().left : esquerda;
       if (Math.abs(caixa.left - alvo) > folga) {
