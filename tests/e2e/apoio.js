@@ -35,7 +35,7 @@ export async function recarregar(pagina) {
 // celular: tela do Galaxy A36, com toque e a regra de janela do Chrome do Android.
 // preparar: chamado com o contexto antes de o app carregar (relógio fixo, plugin de mentira).
 // errosDeAmbiente: só para o teste do próprio apoio; o padrão é a lista de tools/rede-dos-testes.mjs.
-// Se a rede da máquina muda no meio da carga, abre de novo do zero (contexto novo), até 3 vezes.
+// Se a rede da máquina muda no meio da carga, abre de novo do zero (contexto novo), até TENTATIVAS vezes.
 export function prepararNavegador({ errosDeAmbiente } = {}) {
   let servidor;
   let url;

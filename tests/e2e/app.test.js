@@ -35,7 +35,7 @@ after(async () => {
 // tela de toque no navegador, para os testes de gesto.
 async function abrir(t, { salvo, esquemaDeCor = 'dark', toque = false, celular = false, preparar } = {}) {
   // Uma tentativa é a abertura inteira. Se a rede da máquina muda no meio da carga, abre de novo
-  // do zero (contexto novo), até 3 vezes; qualquer outro erro segue como antes.
+  // do zero (contexto novo), até TENTATIVAS vezes; qualquer outro erro segue como antes.
   const tentar = async () => {
     const contexto = await navegador.newContext({
       viewport: { width: 500, height: 1000 },
