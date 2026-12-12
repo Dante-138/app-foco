@@ -137,11 +137,18 @@ test('sem entrar: nada vai para a rede, nem ao abrir, nem ao mudar dados, nem ao
 
   assert.equal(await chamadas(pagina), 0);
   assert.deepEqual(await pedidos(pagina), { autorizar: 0, token: 0, limpar: 0 });
-  // Desligada, mas a edição já foi carimbada, para valer na primeira rodada.
+  // Desligada, mas a edição é carimbada (5 s depois da última gravação), para valer na primeira rodada.
+  await pagina.waitForFunction(
+    () =>
+      Object.keys(JSON.parse(localStorage.getItem('foco:sync')).carimbos).some((k) => k.includes('tarefas')),
+    null,
+    { timeout: 12_000 },
+  );
+  assert.equal(await chamadas(pagina), 0);
   const antes = await guardada(pagina);
   assert.equal(antes.ligada, false);
   assert.ok(Object.keys(antes.carimbos).some((k) => k.includes('tarefas')));
-  assert.ok(antes.desde > 0, 'a primeira execução guardou a hora em que carimbou o que já existia');
+  assert.ok(antes.desde > 0, 'a primeira execução guardou a hora de início');
   await abrirSecao(pagina);
   assert.match(await estadoDaSecao(pagina).textContent(), /Desligada/);
   assert.deepEqual(erros, []);
@@ -343,13 +350,14 @@ test('edição feita antes de entrar é carimbada: vence cópia mais velha do si
     salvar();
     return Date.now();
   });
-  // O site tem a t1 de uma hora antes e a t2 de um instante depois da edição daqui.
+  // O site tem a t1 de uma hora antes e a t2 de um minuto depois da edição daqui (a conferência
+  // que carimba a edição roda ao entrar, uns instantes depois dela).
   const p = pedacos(estadoCom([tarefa('t1', 'A do site'), tarefa('t2', 'B do site')]));
   const noSite = paraArquivo({
     pedacos: p,
     carimbos: {
       [JSON.stringify(['item', 'tarefas', 't1'])]: editadoEm - 3_600_000,
-      [JSON.stringify(['item', 'tarefas', 't2'])]: editadoEm + 200,
+      [JSON.stringify(['item', 'tarefas', 't2'])]: editadoEm + 60_000,
     },
   });
   await pagina.evaluate((texto) => {
@@ -476,7 +484,204 @@ test('instalação nova: nada é carimbado, "desde" é 0 e ao entrar o Drive ven
     salvar();
     return Date.now();
   });
+  // O carimbo nasce 5 s depois da gravação (o do Drive era 1.000.000).
+  await pagina.waitForFunction(
+    () => JSON.parse(localStorage.getItem('foco:sync')).carimbos['["item","tarefas","t1"]'] > 1_000_000,
+    null,
+    { timeout: 12_000 },
+  );
   const carimbo = (await guardada(pagina)).carimbos[JSON.stringify(['item', 'tarefas', 't1'])];
-  assert.ok(carimbo >= editadoEm - 5000 && carimbo <= editadoEm + 5000);
+  assert.ok(carimbo >= editadoEm - 5000 && carimbo <= editadoEm + 12_000);
+  assert.deepEqual(erros, []);
+});
+
+// ------------------------------------------------------------- quando o carimbo nasce
+
+const caminhoDe = (id) => JSON.stringify(['item', 'tarefas', id]);
+
+// Edita os títulos pelo mesmo caminho do app (uma gravação por tarefa).
+const editar = (pagina, ids, sufixo = ' editada') =>
+  pagina.evaluate(
+    async ([lista, texto]) => {
+      const { estado, salvar } = await import('/js/store.js');
+      for (const id of lista) {
+        estado.tarefas.find((x) => x.id === id).titulo += texto;
+        salvar();
+      }
+    },
+    [ids, sufixo],
+  );
+
+// Anda o relógio da página (Date.now) sem esperar de verdade.
+const adiantarRelogio = (pagina, ms) =>
+  pagina.evaluate((passo) => {
+    const real = Date.now;
+    Date.now = () => real() + passo;
+  }, ms);
+
+// O app foi para o fundo.
+const irParaOFundo = (pagina) =>
+  pagina.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+
+const tresTarefas = () => estadoCom([tarefa('t1', 'A'), tarefa('t2', 'B'), tarefa('t3', 'C')]);
+const leiturasDoArquivo = (pagina) =>
+  pagina.evaluate(() => window.drive.chamadas.filter((c) => c.url.includes('alt=media')).length);
+
+test('dados que já existiam, sincronia desligada: só "desde" é guardado, nenhum carimbo', async (t) => {
+  const { pagina, erros } = await abrir(t, { celular: true, salvo: JSON.stringify(tresTarefas()) });
+  await ligarAndroid(pagina);
+
+  const sync = await guardada(pagina);
+  assert.ok(sync.desde > 0);
+  assert.deepEqual(sync.carimbos, {});
+  assert.equal(sync.ligada, false);
+  assert.deepEqual(erros, []);
+});
+
+test('três edições seguidas: logo depois nenhum carimbo novo; passados 5 s, os três pedaços têm carimbo', async (t) => {
+  const { pagina, erros } = await abrir(t, { celular: true, salvo: JSON.stringify(tresTarefas()) });
+  await ligarAndroid(pagina);
+
+  await editar(pagina, ['t1', 't2', 't3']);
+  assert.deepEqual((await guardada(pagina)).carimbos, {}, 'logo depois: nada carimbado');
+  await pagina.waitForFunction(
+    () => Object.keys(JSON.parse(localStorage.getItem('foco:sync')).carimbos).length >= 3,
+    null,
+    { timeout: 12_000 },
+  );
+  const { carimbos, desde } = await guardada(pagina);
+  assert.deepEqual(Object.keys(carimbos).sort(), [caminhoDe('t1'), caminhoDe('t2'), caminhoDe('t3')]);
+  assert.ok(Object.values(carimbos).every((hora) => hora >= desde));
+  assert.deepEqual(erros, []);
+});
+
+test('edição e app para o fundo antes dos 5 s: o carimbo aparece na hora', async (t) => {
+  const { pagina, erros } = await abrir(t, { celular: true, salvo: JSON.stringify(tresTarefas()) });
+  await ligarAndroid(pagina);
+
+  await editar(pagina, ['t2']);
+  assert.deepEqual((await guardada(pagina)).carimbos, {});
+  await irParaOFundo(pagina);
+  assert.deepEqual(Object.keys((await guardada(pagina)).carimbos), [caminhoDe('t2')]);
+  assert.deepEqual(erros, []);
+});
+
+test('edição e "Entrar" antes dos 5 s: o pedaço editado fica com carimbo maior que "desde", e os outros com "desde"', async (t) => {
+  const { pagina, erros } = await abrir(t, { celular: true, salvo: JSON.stringify(tresTarefas()) });
+  // Sem rede: a rodada não chega a conferir de novo, então só a conferência de entrar carimba a edição.
+  await ligarAndroid(pagina, { modo: 'rede' });
+  const { desde } = await guardada(pagina);
+  await adiantarRelogio(pagina, 10_000);
+
+  await editar(pagina, ['t1']);
+  await abrirSecao(pagina);
+  await botao(pagina, 'Entrar').click();
+  await pagina.waitForFunction(
+    () => document.querySelector('[role="status"]')?.textContent === 'Sem internet',
+    null,
+    ESPERA,
+  );
+
+  const sync = await guardada(pagina);
+  assert.equal(sync.ligada, true);
+  assert.ok(sync.carimbos[caminhoDe('t1')] >= desde + 10_000, 'a edição tem a hora de agora');
+  assert.equal(sync.carimbos[caminhoDe('t2')], desde);
+  assert.equal(sync.carimbos[caminhoDe('t3')], desde);
+  assert.equal(sync.carimbos[JSON.stringify(['ordem', 'tarefas'])], desde);
+  assert.deepEqual(erros, []);
+});
+
+test('edição e "Sair" antes dos 5 s: a edição ganha o carimbo antes de sair', async (t) => {
+  const { pagina, erros } = await abrir(t, { celular: true, salvo: JSON.stringify(tresTarefas()) });
+  await ligarAndroid(pagina);
+  await abrirSecao(pagina);
+  await botao(pagina, 'Entrar').click();
+  await pagina.waitForFunction(
+    () => document.querySelector('[role="status"]')?.textContent.startsWith('Sincronizado às'),
+    null,
+    ESPERA,
+  );
+  const { desde } = await guardada(pagina);
+  await adiantarRelogio(pagina, 10_000);
+
+  await editar(pagina, ['t3']);
+  await botao(pagina, 'Sair').click();
+
+  const sync = await guardada(pagina);
+  assert.equal(sync.ligada, false);
+  assert.ok(sync.carimbos[caminhoDe('t3')] >= desde + 10_000);
+  assert.equal(sync.carimbos[caminhoDe('t1')], desde);
+  assert.deepEqual(erros, []);
+});
+
+test('edição feita durante a leitura do arquivo vai com carimbo de edição, e a rodada não se repete', async (t) => {
+  const { pagina, erros } = await abrir(t, {
+    celular: true,
+    salvo: JSON.stringify(estadoCom([tarefa('t1', 'A'), tarefa('t2', 'B')])),
+  });
+  // O site tem a t1 de 10 s à frente (relógio da página) e a t3, que só ele conhece.
+  const noSite = arquivoDoSite([tarefa('t1', 'A do site'), tarefa('t3', 'Só do site')], Date.now() + 10_000);
+  await ligarAndroid(pagina, { arquivo: noSite, modo: 'lento' });
+
+  await abrirSecao(pagina);
+  await botao(pagina, 'Entrar').click();
+  await pagina.waitForFunction(() => typeof window.liberarLeitura === 'function', null, ESPERA);
+  // A edição acontece com o arquivo ainda sendo lido, 20 s depois do começo (relógio da página).
+  await adiantarRelogio(pagina, 20_000);
+  await editar(pagina, ['t1'], ' daqui');
+  await pagina.evaluate(() => window.liberarLeitura());
+  await pagina.waitForFunction(
+    () => document.querySelector('[role="status"]')?.textContent.startsWith('Sincronizado às'),
+    null,
+    ESPERA,
+  );
+
+  const noDrive = JSON.parse(await doDrive(pagina));
+  assert.equal(JSON.parse(noDrive.pedacos[caminhoDe('t1')]).titulo, 'A daqui');
+  assert.ok(noDrive.carimbos[caminhoDe('t1')] >= Date.now() + 10_000, 'carimbo de edição, não "desde"');
+  assert.deepEqual(titulos(await salvas(pagina)), ['A daqui', 'B', 'Só do site']);
+  assert.equal(await leiturasDoArquivo(pagina), 1);
+
+  // O que veio do Drive foi aplicado aqui; passada a espera de 5 s, não há outra rodada.
+  await pagina.waitForTimeout(6500);
+  assert.equal(await leiturasDoArquivo(pagina), 1, 'nenhuma leitura nova do arquivo');
+  assert.deepEqual(erros, []);
+});
+
+test('com muitos dias de registros e a sincronia desligada, o que a sincronia guarda continua pequeno', async (t) => {
+  const habito = (id, nome) => ({ id, nome, cor: 'azul', tipo: 'simnao' });
+  const registros = { h1: {}, h2: {}, h3: {} };
+  const inicio = Date.UTC(2020, 0, 1);
+  for (let i = 0; i < 2000; i += 1) {
+    const dia = new Date(inicio + i * 86_400_000).toISOString().slice(0, 10);
+    for (const id of Object.keys(registros)) registros[id][dia] = 'feito';
+  }
+  const salvo = JSON.stringify({
+    versao: 11,
+    habitos: [habito('h1', 'Água'), habito('h2', 'Leitura'), habito('h3', 'Caminhada')],
+    registros,
+  });
+  const { pagina, erros } = await abrir(t, { celular: true, salvo });
+  await ligarAndroid(pagina);
+
+  const dias = JSON.parse(await lerSalvo(pagina, CHAVE)).registros;
+  assert.equal(Object.values(dias).flatMap((d) => Object.keys(d)).length, 6000, 'os dados foram semeados');
+  // Uma edição (uma célula de hábito) conferida: só ela ganha carimbo.
+  await pagina.evaluate(async () => {
+    const { estado, salvar } = await import('/js/store.js');
+    estado.registros.h1['2020-01-05'] = undefined;
+    delete estado.registros.h1['2020-01-05'];
+    salvar();
+  });
+  await irParaOFundo(pagina);
+
+  const bruto = await pagina.evaluate(() => localStorage.getItem('foco:sync'));
+  assert.ok(bruto.length < 2000, `foco:sync tem ${bruto.length} caracteres`);
+  assert.deepEqual(Object.keys(JSON.parse(bruto).carimbos), [
+    JSON.stringify(['celula', 'registros', 'h1', '2020-01-05']),
+  ]);
   assert.deepEqual(erros, []);
 });

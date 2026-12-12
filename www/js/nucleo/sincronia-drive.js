@@ -32,9 +32,11 @@ const ehObjeto = (valor) => valor !== null && typeof valor === 'object' && !Arra
 
 // O que o app guarda da sincronia, fora dos dados e fora do backup (não é do formato v11):
 // { ligada, carimbos, ultima, desde }. Os carimbos são guardados mesmo com a sincronia desligada:
-// toda edição é carimbada ao salvar, para valer na primeira rodada. "desde" é a hora em que os
-// dados que já existiam foram carimbados, uma vez só, na primeira execução com a sincronia (0 na
-// instalação nova, que não tem nada daqui para valer); null = essa execução ainda não houve.
+// toda edição é carimbada na conferência (5 s depois da última gravação, ao ir para o fundo, ao
+// entrar e no começo da rodada), para valer na primeira rodada. Só edição carimba: o que já existia
+// quando a sincronia chegou fica sem carimbo até alguém entrar. "desde" é a hora da primeira
+// execução com a sincronia, guardada uma vez só (0 na instalação nova, que não tem nada daqui
+// para valer); null = essa execução ainda não houve.
 // Texto ilegível ou de tipo errado vale como "desligada", sem carimbos.
 export const sincroDesligada = () => ({ ligada: false, carimbos: {}, ultima: null, desde: null });
 
@@ -66,19 +68,21 @@ function carimbarOsSemHora(carimbos, estado, hora) {
   return novos;
 }
 
-// Primeira execução com a sincronia (guardado sem "desde"): todo pedaço que existe e ainda não
-// tem carimbo recebe "agora", e "desde" guarda essa hora. Uma vez só. Assim uma edição do site
-// feita depois disso, em pedaço que este aparelho não tocou, vence; e uma cópia velha do site
-// perde para a daqui. Instalação nova (não havia dado gravado antes desta execução): nada é
-// carimbado e "desde" fica 0, e quem entrar recebe tudo do Drive por cima do estado de fábrica.
-export function iniciarSincro(guardado, estado, agora, instalacaoNova) {
+// Primeira execução com a sincronia (guardado sem "desde"): só guarda "desde" (agora), uma vez só.
+// Nenhum pedaço é carimbado aqui: carimbar os milhares de células de hábito pesaria em toda
+// gravação sem a sincronia estar ligada. Quem dá "desde" aos pedaços sem carimbo é entrarNaSincro.
+// Assim uma edição do site feita depois disso, em pedaço que este aparelho não tocou, vence; e uma
+// cópia velha do site perde para a daqui. Instalação nova (não havia dado gravado antes desta
+// execução): "desde" fica 0, e quem entrar recebe tudo do Drive por cima do estado de fábrica.
+export function iniciarSincro(guardado, agora, instalacaoNova) {
   if (guardado.desde !== null) return guardado;
-  if (instalacaoNova) return { ...guardado, desde: 0 };
-  return { ...guardado, carimbos: carimbarOsSemHora(guardado.carimbos, estado, agora), desde: agora };
+  return { ...guardado, desde: instalacaoNova ? 0 : agora };
 }
 
-// Entrar: liga a sincronia e não muda carimbo nenhum. Se aparecer um pedaço sem carimbo (não
-// deveria, a primeira execução já deu um a todos), ele recebe "desde", nunca a hora de entrar.
+// Entrar: liga a sincronia e não muda carimbo de edição nenhum. Todo pedaço ainda sem carimbo (o
+// que existia antes da primeira execução e ninguém editou) recebe "desde", nunca a hora de
+// entrar. A edição ainda não conferida precisa ser conferida antes (conferir), para ficar com a
+// hora dela.
 export function entrarNaSincro(guardado, estado) {
   if (guardado.ligada) return guardado;
   return {
@@ -103,24 +107,26 @@ const mudou = (antes, depois) => {
   return false;
 };
 
-// Chamado a cada gravação dos dados: "antes" são os pedaços da gravação anterior (Map). Devolve
-// { carimbos, pedacos, mudou }, com carimbo novo nos pedaços que mudaram, apareceram ou sumiram.
+// "antes" são os pedaços da conferência anterior (Map). Devolve { carimbos, pedacos, mudou }, com
+// carimbo novo nos pedaços que mudaram, apareceram ou sumiram.
 export function registrarMudancas(carimbos, antes, estado, agora) {
   const depois = pedacos(estado);
   return { carimbos: carimbar(carimbos, antes, depois, agora), pedacos: depois, mudou: mudou(antes, depois) };
 }
 
-// A decisão de cada gravação dos dados. Carimba o que mudou, ligada ou não. Devolve { guardado,
-// pedacos, gravar, agendar }: o estado da sincronia depois da gravação, os pedaços para a
-// próxima comparação, se o estado da sincronia precisa ser guardado e se uma rodada deve ser
-// marcada (só com a sincronia ligada e algo mudado).
-export function aoSalvar(guardado, antes, estado, agora) {
+// A conferência. Roda quando a espera de 5 s depois da última gravação vence, ao ir para o fundo,
+// ao entrar e no começo de cada rodada; nunca a cada gravação. Compara os pedaços de agora com os
+// da conferência anterior ("antes") e carimba com "agora" o que mudou, ligada ou não. Devolve
+// { guardado, pedacos, gravar, rodar }: o estado da sincronia depois da conferência, os pedaços
+// para a próxima comparação, se o estado da sincronia precisa ser guardado e se uma rodada deve
+// começar (só com a sincronia ligada e algo mudado).
+export function conferir(guardado, antes, estado, agora) {
   const registro = registrarMudancas(guardado.carimbos, antes, estado, agora);
   return {
     guardado: registro.mudou ? { ...guardado, carimbos: registro.carimbos } : guardado,
     pedacos: registro.pedacos,
     gravar: registro.mudou,
-    agendar: registro.mudou && guardado.ligada,
+    rodar: registro.mudou && guardado.ligada,
   };
 }
 
@@ -201,8 +207,10 @@ const iguais = (a, b) => {
 //   { resultado: OK, carimbos, estado, arquivo }
 // carimbos: os novos, para guardar; estado: os dados juntos e validados, ou null se nada mudou
 // aqui; arquivo: o texto para gravar no Drive, ou null se o Drive já está igual.
-export function juntar({ estado, carimbos, textoRemoto, contexto }) {
-  const local = { pedacos: pedacos(estado), carimbos };
+// prontos (opcional): os pedaços de "estado" que a conferência acabou de calcular, para não
+// calcular duas vezes; sem eles, são calculados aqui.
+export function juntar({ estado, carimbos, textoRemoto, contexto, pedacos: prontos }) {
+  const local = { pedacos: prontos ?? pedacos(estado), carimbos };
   const remoto = textoRemoto === null ? { pedacos: new Map(), carimbos: {} } : deArquivo(textoRemoto);
   if (remoto === null) return { resultado: RESULTADO.RECUSADO };
 

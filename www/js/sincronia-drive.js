@@ -3,8 +3,10 @@
 // os dados daqui por nucleo/sincronia-drive.js. O token vem do plugin local ContaGoogle (parte
 // nativa do app, que chega com o APK) a cada rodada e não é guardado: fica só no aparelho, fora
 // dos dados e do backup. Desligada por padrão: sem entrar, nada vai para a rede.
-// Roda ao abrir, ao voltar para o app (se a última tentativa foi há 30 s ou mais) e 5 s depois de
-// cada mudança, uma rodada por vez.
+// Roda ao abrir, ao voltar para o app (se a última tentativa foi há 30 s ou mais) e 5 s depois da
+// última mudança, uma rodada por vez.
+// O carimbo das edições nasce na conferência, não a cada gravação (que só arma uma espera de 5 s):
+// quando a espera vence, ao ir para o fundo, ao entrar e no começo da rodada. A decisão é do núcleo.
 
 import {
   estado,
@@ -20,7 +22,7 @@ import {
   ERRO,
   PAUSA_APOS_MUDANCA_MS,
   RESULTADO,
-  aoSalvar,
+  conferir,
   corpoDeGravacao,
   deveSincronizarAoVoltar,
   entrarNaSincro,
@@ -47,17 +49,37 @@ class FalhaDeSincronia extends Error {
 // ------------------------------------------------------------- estado
 
 let guardado = lerSincro(lerSincroGuardada());
-// Os pedaços dos dados na última gravação, para carimbar só o que mudou.
+// Os pedaços dos dados na última conferência, para carimbar só o que mudou.
 let base = pedacos(estado);
+// true enquanto a rodada aplica o que veio do Drive: a gravação que isso provoca não é edição daqui.
+let aplicando = false;
 const fase = { rodando: false, denovo: false, erro: null };
 // Quando começou a última tentativa de rodada (null: ainda nenhuma), só em memória.
 let ultimaTentativa = null;
 // Sobe a cada Sair: a rodada em andamento vê que mudou e para sem gravar mais nada.
 let geracao = 0;
+// A espera de 5 s armada depois de uma gravação (null: nenhuma edição por conferir).
 let espera = null;
 const ouvintes = new Set();
 
 const guardarSincro = () => guardarSincroGuardada(JSON.stringify(guardado));
+
+// Confere agora o que mudou desde a conferência anterior e carimba (nucleo/sincronia-drive.js).
+// Devolve true se a sincronia está ligada e algo mudou, isto é, se uma rodada deve começar.
+function conferirAgora() {
+  clearTimeout(espera);
+  espera = null;
+  const feito = conferir(guardado, base, estado, Date.now());
+  base = feito.pedacos;
+  guardado = feito.guardado;
+  if (feito.gravar) guardarSincro();
+  return feito.rodar;
+}
+
+function aoVencerAEspera() {
+  espera = null;
+  if (conferirAgora()) sincronizar();
+}
 
 function avisarOuvintes() {
   for (const ouvinte of ouvintes) ouvinte();
@@ -137,20 +159,29 @@ async function umaRodada() {
   parar();
   const remoto = await lerArquivo(token);
   parar();
+  // Sem await entre a conferência, o juntar e o aplicar: o que foi editado durante o download
+  // entra com carimbo de edição, e o que a pessoa editar durante o envio é carimbado por cima
+  // destes carimbos e vai na próxima rodada.
+  conferirAgora();
   const feito = juntar({
     estado,
+    pedacos: base,
     carimbos: guardado.carimbos,
     textoRemoto: remoto?.texto ?? null,
     contexto: { dia: hoje(), gerarId: uid },
   });
   if (feito.resultado === RESULTADO.RECUSADO) throw new FalhaDeSincronia(ERRO.VERSAO);
 
-  // Sem esperar rede entre juntar e aplicar: o que a pessoa editar durante o envio é carimbado
-  // por cima destes carimbos e vai na próxima rodada.
   guardado = { ...guardado, carimbos: feito.carimbos };
   if (feito.estado) {
+    // O estado aplicado vira a base da conferência e a gravação que ele provoca não é edição daqui.
     base = pedacos(feito.estado);
-    aplicarEstadoDaSincronia(feito.estado);
+    aplicando = true;
+    try {
+      aplicarEstadoDaSincronia(feito.estado);
+    } finally {
+      aplicando = false;
+    }
     document.dispatchEvent(new Event('foco:redesenhar'));
   }
   guardarSincro();
@@ -206,6 +237,8 @@ export async function entrar() {
     return;
   }
   fase.erro = null;
+  // A edição ainda sem carimbo recebe a hora de agora, e não "desde".
+  conferirAgora();
   guardado = entrarNaSincro(guardado, estado);
   guardarSincro();
   avisarOuvintes();
@@ -224,7 +257,7 @@ async function limparToken() {
 
 export function sair() {
   geracao += 1;
-  clearTimeout(espera);
+  conferirAgora(); // a edição que ainda esperava a conferência ganha o carimbo antes de sair
   guardado = sairDaSincro(guardado);
   fase.erro = null;
   guardarSincro();
@@ -235,25 +268,26 @@ export function sair() {
 // ------------------------------------------------------------- gatilhos
 
 export function iniciarSincronia() {
-  // Primeira execução com a sincronia: carimba o que já existia, uma vez só (nucleo/sincronia-drive.js).
-  const inicio = iniciarSincro(guardado, estado, Date.now(), instalacaoNova);
+  // Primeira execução com a sincronia: guarda "desde", uma vez só (nucleo/sincronia-drive.js).
+  const inicio = iniciarSincro(guardado, Date.now(), instalacaoNova);
   if (inicio !== guardado) {
     guardado = inicio;
     guardarSincro();
   }
-  // Cada gravação dos dados carimba o que mudou, mesmo com a sincronia desligada, para a edição
-  // feita antes de entrar valer na primeira rodada. Ligada, marca uma rodada para daqui a 5 s.
+  // Cada gravação dos dados só arma (ou rearma) a espera de 5 s, com a sincronia ligada ou não; a
+  // conferência que carimba roda quando ela vence.
   window.addEventListener('foco:salvo', () => {
-    const feito = aoSalvar(guardado, base, estado, Date.now());
-    base = feito.pedacos;
-    guardado = feito.guardado;
-    if (feito.gravar) guardarSincro();
-    if (!feito.agendar) return;
+    if (aplicando) return;
     clearTimeout(espera);
-    espera = setTimeout(sincronizar, PAUSA_APOS_MUDANCA_MS);
+    espera = setTimeout(aoVencerAEspera, PAUSA_APOS_MUDANCA_MS);
   });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && deveSincronizarAoVoltar(ultimaTentativa, Date.now())) sincronizar();
+    if (document.hidden) {
+      // Indo para o fundo: a edição ainda sem carimbo não pode esperar (o sistema pode encerrar o app).
+      if (espera !== null) aoVencerAEspera();
+      return;
+    }
+    if (deveSincronizarAoVoltar(ultimaTentativa, Date.now())) sincronizar();
   });
   sincronizar();
 }

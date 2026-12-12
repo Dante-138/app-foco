@@ -10,7 +10,7 @@ import {
   PISO_AO_VOLTAR_MS,
   RESULTADO,
   VERSAO_DO_ARQUIVO,
-  aoSalvar,
+  conferir,
   corpoDeGravacao,
   deArquivo,
   descreverSituacao,
@@ -98,42 +98,44 @@ const ORDEM = c('ordem', 'tarefas');
 const remotoCom = (tarefas, carimbos) => paraArquivo({ pedacos: pedacos(estadoCom(tarefas)), carimbos });
 const titulosDe = (estado) => Object.fromEntries(estado.tarefas.map((t) => [t.id, t.titulo]));
 
-test('primeira execução: tudo recebe a hora de agora, "desde" guarda essa hora, e a segunda não recarimba', () => {
+test('primeira execução: guarda "desde" e não carimba pedaço nenhum; a segunda não muda nada', () => {
   const estado = estadoCom([tarefa('t1', 'A'), tarefa('t2', 'B')]);
-  const primeira = iniciarSincro(sincroDesligada(), estado, 500, false);
+  assert.ok(pedacos(estado).size > 2, 'há dados que existiam antes');
+  const primeira = iniciarSincro(sincroDesligada(), 500, false);
   assert.equal(primeira.desde, 500);
   assert.equal(primeira.ligada, false);
-  for (const caminho of pedacos(estado).keys()) assert.equal(primeira.carimbos[caminho], 500, caminho);
-  assert.equal(primeira.carimbos[T1], 500);
-  assert.equal(primeira.carimbos[ORDEM], 500);
+  assert.deepEqual(primeira.carimbos, {});
 
   // Depois de guardar e ler de novo (o app fechou e abriu), mais tarde: nada muda.
   const lida = lerSincro(JSON.stringify(primeira));
   assert.equal(lida.desde, 500);
-  const segunda = iniciarSincro(lida, estado, 900, false);
+  const segunda = iniciarSincro(lida, 900, false);
   assert.equal(segunda, lida);
-  assert.deepEqual(segunda.carimbos, primeira.carimbos);
   assert.equal(segunda.desde, 500);
-  // Nem a instalação nova da segunda vez recarimba.
-  assert.equal(iniciarSincro(lida, estado, 900, true), lida);
+  // Nem a instalação nova da segunda vez muda.
+  assert.equal(iniciarSincro(lida, 900, true), lida);
+  // Instalação nova: "desde" 0 e nenhum carimbo.
+  assert.deepEqual(iniciarSincro(sincroDesligada(), 900, true), { ...sincroDesligada(), desde: 0 });
 });
 
-test('primeira execução: carimbo que já existe (edição de verdade) não é trocado por "agora"', () => {
-  const estado = estadoCom([tarefa('t1', 'A'), tarefa('t2', 'B')]);
-  const inicio = iniciarSincro({ ...sincroDesligada(), carimbos: { [T1]: 120 } }, estado, 500, false);
-  assert.equal(inicio.carimbos[T1], 120);
-  assert.equal(inicio.carimbos[T2], 500);
+test('primeira execução: carimbo que já existe (edição de verdade) não é tocado', () => {
+  const inicio = iniciarSincro({ ...sincroDesligada(), carimbos: { [T1]: 120 } }, 500, false);
+  assert.deepEqual(inicio.carimbos, { [T1]: 120 });
+  assert.equal(inicio.desde, 500);
 });
 
-test('entrar não muda carimbo nenhum e liga a sincronia', () => {
+test('entrar dá "desde" aos pedaços sem carimbo, não muda o carimbo de edição e liga a sincronia', () => {
   const estado = estadoCom([tarefa('t1', 'A'), tarefa('t2', 'B')]);
-  const antes = { ...iniciarSincro(sincroDesligada(), estado, 500, false), ultima: null };
-  const editado = { ...antes, carimbos: { ...antes.carimbos, [T1]: 700 } };
+  const antes = { ...iniciarSincro(sincroDesligada(), 500, false), ultima: null };
+  const editado = { ...antes, carimbos: { [T1]: 700 } };
   const dentro = entrarNaSincro(editado, estado);
   assert.equal(dentro.ligada, true);
   assert.equal(dentro.ultima, null);
   assert.equal(dentro.desde, 500);
-  assert.deepEqual(dentro.carimbos, editado.carimbos);
+  assert.equal(dentro.carimbos[T1], 700);
+  for (const caminho of pedacos(estado).keys()) {
+    assert.equal(dentro.carimbos[caminho], caminho === T1 ? 700 : 500, caminho);
+  }
   // Já ligada: nada muda.
   assert.equal(entrarNaSincro(dentro, estado), dentro);
 });
@@ -152,6 +154,54 @@ test('entrar: pedaço que aparecer sem carimbo recebe "desde", nunca a hora de e
   assert.equal(entrarNaSincro(sincroDesligada(), estado).carimbos[T1], 0);
 });
 
+test('edição conferida antes de entrar fica com a hora da conferência; o resto fica com "desde"', () => {
+  const inicial = estadoCom([tarefa('t1', 'A'), tarefa('t2', 'B')]);
+  const guardado = iniciarSincro(sincroDesligada(), 100, false);
+  const editado = estadoCom([tarefa('t1', 'A editada'), tarefa('t2', 'B')]);
+  const conferido = conferir(guardado, pedacos(inicial), editado, 250);
+  assert.deepEqual(conferido.guardado.carimbos, { [T1]: 250 });
+  const dentro = entrarNaSincro(conferido.guardado, editado);
+  assert.equal(dentro.carimbos[T1], 250, 'a hora da conferência, e não "desde"');
+  assert.equal(dentro.carimbos[T2], 100);
+  assert.equal(dentro.carimbos[ORDEM], 100);
+  // Sem a conferência, a mesma edição sairia com "desde": é o que a ordem de entrar evita.
+  assert.equal(entrarNaSincro(guardado, editado).carimbos[T1], 100);
+});
+
+test('conferir: só o que mudou desde a conferência anterior é carimbado, e só ligada pede rodada', () => {
+  const inicial = estadoCom([tarefa('t1', 'A'), tarefa('t2', 'B')]);
+  const guardado = iniciarSincro(sincroDesligada(), 100, false);
+  const base = pedacos(inicial);
+  // Três edições seguidas, uma conferência só: os três pedaços ganham a hora da conferência.
+  const editado = estadoCom([tarefa('t1', 'A2'), tarefa('t2', 'B2'), tarefa('t3', 'C2')]);
+  const feito = conferir(guardado, base, editado, 400);
+  assert.deepEqual(feito.guardado.carimbos, { [T1]: 400, [T2]: 400, [T3]: 400, [ORDEM]: 400 });
+  assert.equal(feito.gravar, true);
+  assert.equal(feito.rodar, false, 'desligada: carimba, mas não começa rodada');
+  assert.deepEqual(feito.pedacos, pedacos(editado));
+  // Conferir de novo, sem mudança, não carimba nem pede nada.
+  const outra = conferir(feito.guardado, feito.pedacos, editado, 900);
+  assert.equal(outra.guardado, feito.guardado);
+  assert.equal(outra.gravar, false);
+  assert.equal(outra.rodar, false);
+  // Ligada e com mudança: pede rodada.
+  const ligada = { ...feito.guardado, ligada: true };
+  assert.equal(conferir(ligada, base, editado, 900).rodar, true);
+});
+
+test('juntar com os pedaços já calculados dá o mesmo resultado que calculá-los', () => {
+  const estado = estadoCom([tarefa('t1', 'A'), tarefa('t2', 'B')]);
+  const remoto = remotoCom([tarefa('t1', 'A do site'), tarefa('t3', 'C')], { [T1]: 300, [T3]: 300 });
+  const carimbos = { [T1]: 200, [T2]: 200 };
+  const sem = juntar({ estado, carimbos, textoRemoto: remoto, contexto });
+  const com = juntar({ estado, carimbos, textoRemoto: remoto, contexto, pedacos: pedacos(estado) });
+  assert.deepEqual(com, sem);
+  // Os pedaços entregues é que valem para o lado de cá (a conferência acabou de calculá-los).
+  const outros = new Map([[T1, JSON.stringify(tarefa('t1', 'Só nos pedaços'))]]);
+  const usados = juntar({ estado, carimbos: { [T1]: 900 }, textoRemoto: null, contexto, pedacos: outros });
+  assert.equal(deArquivo(usados.arquivo).pedacos.get(T1), outros.get(T1));
+});
+
 test('sair desliga e esquece a última rodada, mas mantém os carimbos e o "desde"', () => {
   const sai = sairDaSincro({ ligada: true, carimbos: { [T1]: 700 }, ultima: 900, desde: 500 });
   assert.deepEqual(sai, { ligada: false, carimbos: { [T1]: 700 }, ultima: null, desde: 500 });
@@ -159,10 +209,10 @@ test('sair desliga e esquece a última rodada, mas mantém os carimbos e o "desd
 
 test('regra do carimbo (a): edição daqui antes de entrar vence cópia remota mais antiga e perde para a mais nova', () => {
   const inicial = estadoCom([tarefa('t1', 'A'), tarefa('t2', 'B')]);
-  const guardado = iniciarSincro(sincroDesligada(), inicial, 100, false);
+  const guardado = iniciarSincro(sincroDesligada(), 100, false);
   // As duas tarefas são editadas aqui às 200, com a sincronia desligada.
   const editado = estadoCom([tarefa('t1', 'A daqui'), tarefa('t2', 'B daqui')]);
-  const salvo = aoSalvar(guardado, pedacos(inicial), editado, 200);
+  const salvo = conferir(guardado, pedacos(inicial), editado, 200);
   const dentro = entrarNaSincro(salvo.guardado, editado);
   const remoto = remotoCom([tarefa('t1', 'A do site'), tarefa('t2', 'B do site')], { [T1]: 150, [T2]: 250 });
   const feito = juntar({ estado: editado, carimbos: dentro.carimbos, textoRemoto: remoto, contexto });
@@ -172,7 +222,7 @@ test('regra do carimbo (a): edição daqui antes de entrar vence cópia remota m
 
 test('regra do carimbo (b): edição do site feita depois de "desde", em pedaço que o celular não tocou, vence ao entrar', () => {
   const estado = estadoCom([tarefa('t1', 'Daqui 1'), tarefa('t2', 'Daqui 2')]);
-  const guardado = iniciarSincro(sincroDesligada(), estado, 100, false);
+  const guardado = iniciarSincro(sincroDesligada(), 100, false);
   // O site editou a t1 às 200 (depois de "desde"); a t2 o site também tem, mas de antes do app.
   const remoto = remotoCom([tarefa('t1', 'Site 1'), tarefa('t2', 'Site 2')], { [T1]: 200, [T2]: 40 });
   const dentro = entrarNaSincro(guardado, estado);
@@ -184,7 +234,7 @@ test('regra do carimbo (b): edição do site feita depois de "desde", em pedaço
 
 test('regra do carimbo (c): cópia remota mais antiga que "desde" perde para o celular', () => {
   const estado = estadoCom([tarefa('t1', 'Daqui')]);
-  const guardado = iniciarSincro(sincroDesligada(), estado, 300, false);
+  const guardado = iniciarSincro(sincroDesligada(), 300, false);
   const remoto = remotoCom([tarefa('t1', 'Site velho')], { [T1]: 299, [ORDEM]: 299 });
   const dentro = entrarNaSincro(guardado, estado);
   const feito = juntar({ estado, carimbos: dentro.carimbos, textoRemoto: remoto, contexto });
@@ -194,7 +244,7 @@ test('regra do carimbo (c): cópia remota mais antiga que "desde" perde para o c
 
 test('regra do carimbo (d): o que só existe de um lado continua existindo dos dois', () => {
   const estado = estadoCom([tarefa('t1', 'Só daqui')]);
-  const guardado = iniciarSincro(sincroDesligada(), estado, 300, false);
+  const guardado = iniciarSincro(sincroDesligada(), 300, false);
   const remoto = remotoCom([tarefa('t3', 'Só do site')], { [T3]: 400 });
   const dentro = entrarNaSincro(guardado, estado);
   const feito = juntar({ estado, carimbos: dentro.carimbos, textoRemoto: remoto, contexto });
@@ -205,9 +255,9 @@ test('regra do carimbo (d): o que só existe de um lado continua existindo dos d
 
 test('regra do carimbo (e): exclusão feita aqui não ressuscita com a cópia mais velha do site', () => {
   const inicial = estadoCom([tarefa('t1', 'Apagada'), tarefa('t2', 'Ficou')]);
-  const guardado = iniciarSincro(sincroDesligada(), inicial, 100, false);
+  const guardado = iniciarSincro(sincroDesligada(), 100, false);
   const depois = estadoCom([tarefa('t2', 'Ficou')]);
-  const salvo = aoSalvar(guardado, pedacos(inicial), depois, 200); // a t1 vira lápide com 200
+  const salvo = conferir(guardado, pedacos(inicial), depois, 200); // a t1 vira lápide com 200
   const remoto = remotoCom([tarefa('t1', 'Apagada')], { [T1]: 150 });
   const dentro = entrarNaSincro(salvo.guardado, depois);
   const feito = juntar({ estado: depois, carimbos: dentro.carimbos, textoRemoto: remoto, contexto });
@@ -218,7 +268,7 @@ test('regra do carimbo (e): exclusão feita aqui não ressuscita com a cópia ma
 
 test('instalação nova: nada carimbado, "desde" 0, tudo do Drive vence o estado de fábrica e a 1ª edição ganha carimbo de verdade', () => {
   const fabrica = estadoInicial({ dia: '2026-12-11', gerarId: () => 'lista-nova' });
-  const guardado = iniciarSincro(sincroDesligada(), fabrica, 500, true);
+  const guardado = iniciarSincro(sincroDesligada(), 500, true);
   assert.equal(guardado.desde, 0);
   assert.deepEqual(guardado.carimbos, {});
 
@@ -236,7 +286,7 @@ test('instalação nova: nada carimbado, "desde" 0, tudo do Drive vence o estado
 
   // A primeira edição depois disso tem a hora de verdade e vence a cópia do Drive.
   const editado = { ...feito.estado, tarefas: [{ ...feito.estado.tarefas[0], titulo: 'Editada aqui' }] };
-  const salvo = aoSalvar({ ...dentro, carimbos: feito.carimbos }, pedacos(feito.estado), editado, 900);
+  const salvo = conferir({ ...dentro, carimbos: feito.carimbos }, pedacos(feito.estado), editado, 900);
   assert.equal(salvo.guardado.carimbos[T1], 900);
   const outra = juntar({
     estado: editado,
@@ -254,14 +304,14 @@ function carimbarTudo(estado, quando) {
 
 test('sequência salvar desligada, entrar, juntar e sair: os carimbos nascem e sobrevivem', () => {
   const inicial = estadoCom([tarefa('t1', 'A')]);
-  let guardado = iniciarSincro(sincroDesligada(), inicial, 100, false);
+  let guardado = iniciarSincro(sincroDesligada(), 100, false);
 
   // Salvar com a sincronia desligada carimba, pede para guardar e não marca rodada.
   const editado = estadoCom([tarefa('t1', 'A editada')]);
-  const salvo = aoSalvar(guardado, pedacos(inicial), editado, 200);
+  const salvo = conferir(guardado, pedacos(inicial), editado, 200);
   assert.equal(salvo.guardado.carimbos[T1], 200);
   assert.equal(salvo.gravar, true);
-  assert.equal(salvo.agendar, false);
+  assert.equal(salvo.rodar, false);
   guardado = salvo.guardado;
 
   // Entrar não muda carimbo; juntar com um Drive vazio grava tudo e guarda os carimbos juntos.
@@ -272,8 +322,8 @@ test('sequência salvar desligada, entrar, juntar e sair: os carimbos nascem e s
   assert.equal(guardado.carimbos[T1], 200);
 
   // Salvar com a sincronia ligada marca uma rodada.
-  const ligado = aoSalvar(guardado, salvo.pedacos, estadoCom([tarefa('t1', 'A de novo')]), 300);
-  assert.equal(ligado.agendar, true);
+  const ligado = conferir(guardado, salvo.pedacos, estadoCom([tarefa('t1', 'A de novo')]), 300);
+  assert.equal(ligado.rodar, true);
   assert.equal(ligado.guardado.carimbos[T1], 300);
   guardado = ligado.guardado;
 
@@ -282,18 +332,18 @@ test('sequência salvar desligada, entrar, juntar e sair: os carimbos nascem e s
   assert.equal(guardado.ligada, false);
   assert.equal(guardado.carimbos[T1], 300);
   assert.equal(guardado.desde, 100);
-  const depois = aoSalvar(guardado, ligado.pedacos, estadoCom([tarefa('t1', 'A fora')]), 400);
+  const depois = conferir(guardado, ligado.pedacos, estadoCom([tarefa('t1', 'A fora')]), 400);
   assert.equal(depois.guardado.carimbos[T1], 400);
-  assert.equal(depois.agendar, false);
+  assert.equal(depois.rodar, false);
 });
 
 test('salvar sem mudança nos dados não carimba, não grava e não marca rodada', () => {
   const estado = estadoCom([tarefa('t1', 'A')]);
-  const guardado = { ...entrarNaSincro(iniciarSincro(sincroDesligada(), estado, 100, false), estado) };
-  const feito = aoSalvar(guardado, pedacos(estado), estadoCom([tarefa('t1', 'A')]), 200);
+  const guardado = { ...entrarNaSincro(iniciarSincro(sincroDesligada(), 100, false), estado) };
+  const feito = conferir(guardado, pedacos(estado), estadoCom([tarefa('t1', 'A')]), 200);
   assert.equal(feito.guardado, guardado);
   assert.equal(feito.gravar, false);
-  assert.equal(feito.agendar, false);
+  assert.equal(feito.rodar, false);
 });
 
 test('ao voltar ao app: só sincroniza se a última tentativa foi há 30 s ou mais, ou se o relógio voltou', () => {
