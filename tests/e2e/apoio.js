@@ -5,6 +5,9 @@
 import { after, before } from 'node:test';
 import { chromium } from 'playwright-core';
 import { iniciarServidor } from '../../tools/serve.mjs';
+import { abrirComRedeEstavel } from './rede.js';
+
+const TENTATIVAS = 3;
 
 export const CHAVE = 'foco:v1';
 export const ESPERA = { timeout: 5000 };
@@ -33,7 +36,9 @@ export async function recarregar(pagina) {
 // salvo: texto gravado no armazenamento antes de o app carregar (undefined = nada salvo).
 // celular: tela do Galaxy A36, com toque e a regra de janela do Chrome do Android.
 // preparar: chamado com o contexto antes de o app carregar (relógio fixo, plugin de mentira).
-export function prepararNavegador() {
+// errosDeAmbiente: só para o teste do próprio apoio; o padrão é a lista estrita de rede.js.
+// Se a rede da máquina muda no meio da carga, abre de novo do zero (contexto novo), até 3 vezes.
+export function prepararNavegador({ errosDeAmbiente } = {}) {
   let servidor;
   let url;
   let navegador;
@@ -50,7 +55,8 @@ export function prepararNavegador() {
     servidor?.close();
   });
 
-  return async function abrir(t, { salvo, celular = false, preparar } = {}) {
+  // Uma tentativa é a abertura inteira: contexto novo, preparar, página, escutas, semente e goto.
+  async function tentar({ salvo, celular, preparar }) {
     const contexto = await navegador.newContext({
       viewport: { width: 500, height: 1000 },
       locale: 'pt-BR',
@@ -61,29 +67,50 @@ export function prepararNavegador() {
         ? { isMobile: true, viewport: { width: 501, height: 1085 }, deviceScaleFactor: 2.15625 }
         : {}),
     });
-    t.after(() => contexto.close());
-    await preparar?.(contexto);
+    try {
+      await preparar?.(contexto);
 
-    const erros = [];
-    const pagina = await contexto.newPage();
-    pagina.on('pageerror', (erro) => erros.push(`exceção: ${erro.message}`));
-    pagina.on('console', (mensagem) => {
-      if (mensagem.type() === 'error') erros.push(`console: ${mensagem.text()}`);
-    });
+      const erros = [];
+      const falhas = [];
+      const pagina = await contexto.newPage();
+      pagina.on('pageerror', (erro) => erros.push(`exceção: ${erro.message}`));
+      pagina.on('console', (mensagem) => {
+        if (mensagem.type() === 'error') erros.push(`console: ${mensagem.text()}`);
+      });
+      pagina.on('requestfailed', (requisicao) => falhas.push(requisicao.failure()?.errorText ?? ''));
 
-    if (salvo !== undefined) {
-      // Só na primeira abertura da aba: recarregar a página não repõe o valor original.
-      await contexto.addInitScript(
-        ([chave, valor]) => {
-          if (sessionStorage.getItem('teste:semeado')) return;
-          sessionStorage.setItem('teste:semeado', '1');
-          localStorage.setItem(chave, valor);
-        },
-        [CHAVE, salvo],
-      );
+      if (salvo !== undefined) {
+        // Só na primeira abertura da aba: recarregar a página não repõe o valor original.
+        await contexto.addInitScript(
+          ([chave, valor]) => {
+            if (sessionStorage.getItem('teste:semeado')) return;
+            sessionStorage.setItem('teste:semeado', '1');
+            localStorage.setItem(chave, valor);
+          },
+          [CHAVE, salvo],
+        );
+      }
+
+      await pagina.goto(url);
+      return { contexto, pagina, erros, falhas };
+    } catch (erro) {
+      await contexto.close();
+      throw erro;
     }
+  }
 
-    await pagina.goto(url);
+  return async function abrir(t, { salvo, celular = false, preparar } = {}) {
+    const { contexto, pagina, erros } = await abrirComRedeEstavel(
+      () => tentar({ salvo, celular, preparar }),
+      {
+        tentativas: TENTATIVAS,
+        erros: errosDeAmbiente,
+        desfazer: (aberto) => aberto.contexto.close(),
+        avisar: (n) =>
+          t.diagnostic(`rede mudou durante a carga: abrindo de novo (tentativa ${n + 1} de ${TENTATIVAS})`),
+      },
+    );
+    t.after(() => contexto.close());
     return { pagina, erros };
   };
 }
