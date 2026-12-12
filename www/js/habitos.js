@@ -38,6 +38,7 @@ import {
 } from './ui.js';
 import { reordenar } from './nucleo/reordenar.js';
 import { abrirAjustes } from './ajustes.js';
+import { porHabitoNaRotina } from './fluxo-acoes.js';
 import { abrirMenuSuspenso } from './menu-suspenso.js';
 import { iconeHabito } from './habito-icones.js';
 import { corCss, editarHabito, escolherCor, novoHabito } from './habito-edicao.js';
@@ -490,6 +491,7 @@ const ACOES_DA_TELA = {
     arquivarHabitos([habito], !habito.arquivado);
   },
   excluir: (habito, fecharTela) => excluirHabitos([habito], fecharTela),
+  porNaRotina: porHabitoNaRotina,
 };
 
 const abrirTela = (habito) => abrirTelaDoHabito(habito, ACOES_DA_TELA);

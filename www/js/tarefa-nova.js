@@ -2,19 +2,40 @@
 // de detalhes, data/hora e estrela, com o Salvar à direita (só vale com texto). Enter salva e
 // deixa a folha aberta para a próxima; o Salvar salva e fecha. Fechar sem salvar guarda o que foi
 // digitado para a próxima vez que a folha abrir.
+// No Painel, uma linha de três escolhas no alto: Tarefa (o padrão), Ideia e Problema. Ideia e
+// problema são tarefas das listas reservadas (nucleo/fluxo.js): só o texto e os detalhes, sem data
+// nem estrela. Fora do Painel a folha abre sem as escolhas, e a tarefa nasce na lista aberta.
 
 import { estado, salvar } from './store.js';
 import { uid } from './nucleo/ids.js';
 import { hoje } from './nucleo/datas.js';
 import { LIMITES, VISAO_ESTRELA } from './nucleo/esquema.js';
 import { rotuloDoChip } from './nucleo/tarefas-lista.js';
+import {
+  LISTA_IDEIAS,
+  LISTA_PROBLEMAS,
+  capturar,
+  listaDaNovaTarefa,
+  textoDaCaptura,
+} from './nucleo/fluxo.js';
 import { pedirPermissaoSeFaltar } from './lembretes.js';
-import { h, icone, redesenhar } from './ui.js';
+import { avisar, h, icone, redesenhar } from './ui.js';
+import { SEM_LISTA_DE_TAREFAS, aplicar } from './fluxo-acoes.js';
 import { abrirFolhaTarefas } from './tarefas-folhas.js';
 import { iconeTarefas } from './tarefas-icones.js';
 import { escolherDataHora, semData } from './tarefa-data.js';
 
 let rascunho = null;
+
+const TAREFA = 'tarefa';
+
+// Os três jeitos de anotar: o rótulo da escolha e os textos do campo e dos detalhes. No problema,
+// os detalhes são a solução.
+const MODOS = [
+  { id: TAREFA, rotulo: 'Tarefa', campo: 'Nova tarefa', detalhes: 'detalhes' },
+  { id: LISTA_IDEIAS, rotulo: 'Ideia', campo: 'Nova ideia', detalhes: 'detalhes' },
+  { id: LISTA_PROBLEMAS, rotulo: 'Problema', campo: 'Novo problema', detalhes: 'solução' },
+];
 
 const vazia = () => ({
   titulo: '',
@@ -24,13 +45,16 @@ const vazia = () => ({
   estrela: estado.listaAtiva === VISAO_ESTRELA,
 });
 
-// Grava a tarefa nova na lista aberta (na visão "com estrela", na primeira lista, já com estrela).
-// Em Minha ordem a nova entra no alto, como no Google Tasks; nas outras, a ordem vem da regra.
-function criar(dados) {
-  const listaAtiva = estado.listas.find((l) => l.id === estado.listaAtiva) ?? estado.listas[0];
+// Grava a tarefa nova: na aba Tarefas, na lista aberta (na visão "com estrela", na primeira lista
+// comum, já com estrela); fora dela, na lista das tarefas comuns, nunca numa reservada. Sem lista
+// comum, nada é criado (quem chama fecha a folha e avisa o que falta). Em Minha ordem a nova entra
+// no alto, como no Google Tasks; nas outras, a ordem vem da regra. Devolve se gravou.
+function criar(dados, naAbaTarefas) {
+  const listaId = listaDaNovaTarefa(estado, naAbaTarefas);
+  if (listaId === null) return false;
   const nova = {
     id: uid(),
-    listaId: listaAtiva.id,
+    listaId,
     titulo: dados.titulo,
     notas: dados.notas,
     prazo: dados.prazo,
@@ -49,10 +73,13 @@ function criar(dados) {
   redesenhar();
   // Tarefa com data pode avisar: é a hora de pedir a permissão, se ainda não foi pedida.
   if (nova.prazo) pedirPermissaoSeFaltar();
+  return true;
 }
 
-export function abrirNovaTarefa() {
+// noPainel: aberta pelo "+" do Painel (com as três escolhas, e a tarefa comum fora da aba Tarefas).
+export function abrirNovaTarefa({ noPainel = false } = {}) {
   let dados = rascunho ?? vazia();
+  let modo = noPainel ? (dados.modo ?? TAREFA) : TAREFA;
   rascunho = null;
   let salvou = false;
 
@@ -60,7 +87,6 @@ export function abrirNovaTarefa() {
     class: 'tasks-nova-titulo',
     type: 'text',
     'aria-label': 'Título',
-    placeholder: 'Nova tarefa',
     value: dados.titulo,
     maxLength: LIMITES.tituloTarefa,
     autocomplete: 'off',
@@ -75,6 +101,26 @@ export function abrirNovaTarefa() {
     maxLength: LIMITES.notasTarefa,
     hidden: !dados.notas,
   });
+  const tipos = noPainel
+    ? h('div', { class: 'segmentos tasks-nova-tipos', role: 'radiogroup', 'aria-label': 'Tipo' })
+    : null;
+  const botaoDetalhes = h(
+    'button',
+    {
+      type: 'button',
+      class: 'botao-icone',
+      onclick: () => {
+        notas.hidden = false;
+        notas.focus();
+      },
+    },
+    iconeTarefas('detalhes'),
+  );
+  const botaoData = h(
+    'button',
+    { type: 'button', class: 'botao-icone', 'aria-label': 'Definir data/hora' },
+    iconeTarefas('relogio'),
+  );
   const chips = h('div', { class: 'tasks-nova-chips' });
   const estrela = h('button', { type: 'button', class: 'botao-icone tasks-nova-estrela' });
   const botaoSalvar = h('button', { type: 'button', class: 'tasks-texto-botao' }, 'Salvar');
@@ -85,9 +131,48 @@ export function abrirNovaTarefa() {
       desenhar();
       titulo.focus();
     });
+  botaoData.addEventListener('click', definirData);
+
+  // Ideia e problema: só o texto e os detalhes.
+  const ehTarefa = () => modo === TAREFA;
+
+  // Dá para gravar? O que o núcleo aceita, nos três modos: vazio ou notas acima do limite não
+  // cabem. Texto de mais de 200 caracteres (rascunho de ideia, ou troca de Ideia para Tarefa) é
+  // dividido como na ideia: o título é o começo, cortado em fim de palavra, e o texto vai inteiro
+  // para as notas.
+  const cabe = () => textoDaCaptura(titulo.value, notas.value) !== null;
 
   function desenhar() {
-    botaoSalvar.disabled = !titulo.value.trim();
+    const textos = MODOS.find((m) => m.id === modo);
+    titulo.placeholder = textos.campo;
+    titulo.setAttribute('aria-label', ehTarefa() ? 'Título' : 'Texto');
+    titulo.maxLength = ehTarefa() ? LIMITES.tituloTarefa : LIMITES.notasTarefa;
+    notas.placeholder = `Adicionar ${textos.detalhes}`;
+    notas.setAttribute('aria-label', textos.detalhes === 'solução' ? 'Solução' : 'Detalhes');
+    botaoDetalhes.setAttribute('aria-label', `Adicionar ${textos.detalhes}`);
+    botaoData.hidden = !ehTarefa();
+    estrela.hidden = !ehTarefa();
+    chips.hidden = !ehTarefa();
+    tipos?.replaceChildren(
+      ...MODOS.map((m) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            class: `segmento${m.id === modo ? ' ativo' : ''}`,
+            role: 'radio',
+            'aria-checked': String(m.id === modo),
+            onclick: () => {
+              modo = m.id;
+              desenhar();
+              titulo.focus();
+            },
+          },
+          m.rotulo,
+        ),
+      ),
+    );
+    botaoSalvar.disabled = !cabe();
     estrela.classList.toggle('ativa', dados.estrela);
     estrela.setAttribute('aria-pressed', String(dados.estrela));
     estrela.setAttribute('aria-label', 'Adicionar estrela');
@@ -128,15 +213,33 @@ export function abrirNovaTarefa() {
     );
   }
 
-  // Devolve se gravou: sem título não grava.
+  // Devolve se gravou: sem texto, ou com texto que não cabe, não grava e o campo fica como está.
+  // Sem lista de tarefas, a folha fecha antes do aviso (o aviso fica atrás de qualquer folha
+  // aberta) e o texto fica guardado como rascunho, com o modo. Devolver false nesse caso é o que
+  // mantém o rascunho: o Salvar só marca "salvou" quando gravar devolve true, e o aoFechar guarda
+  // o texto enquanto não salvou.
   const gravar = () => {
-    const texto = titulo.value.trim();
-    if (!texto) return false;
-    criar({ ...dados, titulo: texto, notas: notas.value.trim() });
+    if (!cabe()) return false;
+    if (ehTarefa()) {
+      if (criar({ ...dados, ...textoDaCaptura(titulo.value, notas.value) }, !noPainel)) return true;
+      fechar();
+      avisar(SEM_LISTA_DE_TAREFAS);
+      return false;
+    }
+    const novo = capturar(estado, {
+      id: uid(),
+      texto: titulo.value,
+      detalhes: notas.value,
+      agora: Date.now(),
+      lista: modo,
+    });
+    if (novo === estado) return false;
+    aplicar(novo);
     return true;
   };
 
   titulo.addEventListener('input', desenhar);
+  notas.addEventListener('input', desenhar);
   titulo.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
@@ -164,30 +267,15 @@ export function abrirNovaTarefa() {
     corpo: h(
       'div',
       { class: 'tasks-nova-corpo' },
+      tipos,
       titulo,
       notas,
       chips,
       h(
         'div',
         { class: 'tasks-nova-barra' },
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'botao-icone',
-            'aria-label': 'Adicionar detalhes',
-            onclick: () => {
-              notas.hidden = false;
-              notas.focus();
-            },
-          },
-          iconeTarefas('detalhes'),
-        ),
-        h(
-          'button',
-          { type: 'button', class: 'botao-icone', 'aria-label': 'Definir data/hora', onclick: definirData },
-          iconeTarefas('relogio'),
-        ),
+        botaoDetalhes,
+        botaoData,
         estrela,
         h('span', { class: 'espaco' }),
         botaoSalvar,
@@ -196,7 +284,7 @@ export function abrirNovaTarefa() {
     aoFechar: () => {
       // Fechou com texto e sem salvar: fica guardado para a próxima abertura.
       const sobrou = titulo.value.trim() || notas.value.trim();
-      rascunho = !salvou && sobrou ? { ...dados, titulo: titulo.value, notas: notas.value } : null;
+      rascunho = !salvou && sobrou ? { ...dados, titulo: titulo.value, notas: notas.value, modo } : null;
     },
   });
   desenhar();

@@ -4,15 +4,17 @@
 // Marcar ali muda o mesmo dado da aba de origem; bloco sem nada para mostrar não é desenhado.
 // Não guarda nada próprio: lê os dados das abas e, de js/agenda.js, a agenda e o clima do cache.
 
-import { estado, marcasDeHoje } from './store.js';
+import { estado, marcasDeHoje, salvar } from './store.js';
 import { agoraLocal, deIso, hoje } from './nucleo/datas.js';
 import { resumoDoDia } from './nucleo/painel.js';
+import { ideiasDoPainel } from './nucleo/fluxo.js';
 import { emQuanto } from './nucleo/rotina-horario.js';
 import { h, icone, abrirFolha, aoSegurar, redesenhar } from './ui.js';
 import { alternarItemDaRotina, desfazerMarcaDoPainel } from './rotinas.js';
 import { abrirHabito, celulaDoHabito, esquecerHabitoRecemMarcado, habitoRecemMarcado } from './habitos.js';
 import { corCss } from './habito-edicao.js';
-import { tarefas, concluirTarefa, editarTarefa } from './tarefas.js';
+import { concluirTarefa, editarTarefa } from './tarefas.js';
+import { abrirNovaTarefa } from './tarefa-nova.js';
 import { agendaEClimaDoDia } from './agenda.js';
 import { avisosPlanejados } from './lembretes.js';
 import { abrirCalendario } from './calendario.js';
@@ -238,6 +240,39 @@ function blocoDasTarefas(resumo) {
   );
 }
 
+// ---------------------------------------------------------------- ideias
+
+// Ideias e problemas em aberto (tarefas das listas reservadas): as mais recentes, com o total no
+// título. O título abre a lista na aba Tarefas; a linha abre a tarefa. Sem nenhuma, não aparece.
+function blocoDasIdeias(resumo) {
+  if (!resumo) return null;
+  const abrir = () => {
+    estado.listaAtiva = resumo.lista;
+    salvar();
+    irPara('tarefas');
+  };
+  return bloco(
+    'ideias',
+    { titulo: 'Ideias', meta: String(resumo.total), abrir },
+    h(
+      'ul',
+      {},
+      resumo.linhas.map(({ tarefa, rotulo }) =>
+        h(
+          'li',
+          { class: 'tarefa' },
+          h(
+            'button',
+            { type: 'button', class: 'tarefa-corpo painel-ideia', onclick: () => editarTarefa(tarefa) },
+            rotulo ? h('small', { class: 'painel-ideia-rotulo' }, rotulo) : null,
+            h('span', { class: 'tarefa-titulo' }, tarefa.titulo),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 // ---------------------------------------------------------------- agenda
 
 function blocoDaAgenda(dias) {
@@ -315,6 +350,7 @@ function render(raiz) {
     blocoDaRotina(rotina, resumo.rotina),
     blocoDosHabitos(resumo.habitos, dia),
     blocoDasTarefas(resumo.tarefas),
+    blocoDasIdeias(ideiasDoPainel(estado.tarefas)),
     blocoDaAgenda(resumo.agenda),
     blocoDoAviso(resumo.aviso),
   ];
@@ -333,7 +369,7 @@ export const painel = {
   titulo: 'Painel',
   rotuloAdicionar: 'Nova tarefa',
   render,
-  aoAdicionar: () => tarefas.aoAdicionar(),
+  aoAdicionar: () => abrirNovaTarefa({ noPainel: true }),
   // Desfazer a última marca da rotina: o painel também marca itens.
   flutuante: desfazerMarcaDoPainel,
 };
