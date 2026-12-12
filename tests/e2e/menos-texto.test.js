@@ -72,7 +72,7 @@ test('arquivar um hábito avisa só "Hábito arquivado"', async (t) => {
   assert.deepEqual(erros, []);
 });
 
-test('Editar como texto guarda uma linha de ajuda só, com o que a tela não mostra', async (t) => {
+test('Editar como texto guarda uma linha de ajuda só; a sintaxe fica no exemplo do campo', async (t) => {
   const { pagina, erros } = await abrir(t, { salvo: semear({ aba: 'rotinas' }), celular: true });
   await botao(pagina, 'Nova rotina').click();
   await pagina.getByRole('textbox', { name: 'Título' }).fill('Manhã');
@@ -80,8 +80,10 @@ test('Editar como texto guarda uma linha de ajuda só, com o que a tela não mos
   await botao(pagina, 'Editar como texto').click();
   await visivel(pagina.getByRole('heading', { name: 'Editar como texto' }));
   const folha = pagina.locator('form.folha-form').filter({ has: pagina.getByLabel('Itens') });
-  const ajuda = await folha.locator('p.dica').allTextContents();
-  assert.deepEqual(ajuda, ['# Nome abre um item com subitens; 22:30 no começo é a hora.']);
-  assert.ok(ajuda[0].length <= 60, 'a ajuda cabe numa linha de até 60 caracteres');
+  assert.deepEqual(await folha.locator('p.dica').allTextContents(), ['Uma linha por item.']);
+  // O item principal (#) e a hora no começo da linha aparecem no exemplo do campo vazio.
+  const exemplo = await folha.getByLabel('Itens').getAttribute('placeholder');
+  assert.match(exemplo, /^# \S/m);
+  assert.match(exemplo, /^\d\d:\d\d \S/m);
   assert.deepEqual(erros, []);
 });

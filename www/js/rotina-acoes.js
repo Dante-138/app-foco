@@ -362,14 +362,7 @@ export function editarComoTexto(rotina, { antesDeSalvar = () => {} } = {}) {
       { class: 'folha-form', onsubmit: aoSalvar },
       campo('Nome', nome),
       campo('Itens', texto),
-      h(
-        'p',
-        { class: 'dica' },
-        h('code', {}, '# Nome'),
-        ' abre um item com subitens; ',
-        h('code', {}, '22:30'),
-        ' no começo é a hora.',
-      ),
+      h('p', { class: 'dica' }, 'Uma linha por item.'),
       h(
         'div',
         { class: 'linha-botoes' },
