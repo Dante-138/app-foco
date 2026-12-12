@@ -159,7 +159,7 @@ function linhaDeChave({ rotulo, sub, ligado, aoAlternar }) {
       'span',
       { class: 'ajuste-texto' },
       h('span', { class: 'ajuste-nome' }, rotulo),
-      sub ? h('span', { class: 'ajuste-sub' }, sub) : null,
+      sub === undefined ? null : h('span', { class: 'ajuste-sub' }, sub),
     ),
     h('span', { class: 'chave', 'aria-hidden': 'true' }),
   );
@@ -223,9 +223,9 @@ function paginaDeNotificacoes() {
     );
   }
 
-  const situacao = h('p', { class: 'dica' });
   const interruptor = linhaDeChave({
     rotulo: '',
+    sub: '', // o que vale para os lembretes agora; muda com a permissão
     ligado: false,
     aoAlternar: () => {
       estado.lembretes = !estado.lembretes;
@@ -272,7 +272,7 @@ function paginaDeNotificacoes() {
       : 'Lembretes desligados';
     const permissao = ligados ? await permissaoDeLembretes() : null;
     permitir.hidden = !ligados || permissao === 'granted' || permissao === 'denied';
-    situacao.textContent = ligados
+    interruptor.querySelector('.ajuste-sub').textContent = ligados
       ? (SITUACAO_DOS_LEMBRETES[permissao] ?? 'Falta permitir as notificações.')
       : 'Nenhuma tarefa avisa.';
   };
@@ -284,7 +284,7 @@ function paginaDeNotificacoes() {
   });
   desenhar();
 
-  return h('div', { class: 'ajuste-pagina' }, interruptor, permitir, situacao, avisosDoDia);
+  return h('div', { class: 'ajuste-pagina' }, interruptor, permitir, avisosDoDia);
 }
 
 // -------------------------------------------------------- agenda e clima
@@ -308,6 +308,7 @@ function paginaDeAgenda() {
 
   const interruptor = linhaDeChave({
     rotulo: '',
+    sub: 'Clima de São Paulo, pelo Open-Meteo, no alto do Painel.',
     ligado: false,
     aoAlternar: () => {
       definirClima(!climaLigado());
@@ -375,7 +376,6 @@ function paginaDeAgenda() {
     'div',
     { class: 'ajuste-pagina' },
     interruptor,
-    h('p', { class: 'dica' }, 'Clima de São Paulo, pelo Open-Meteo, no alto do Painel.'),
     lista,
     h(
       'form',
