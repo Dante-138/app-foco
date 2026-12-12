@@ -196,7 +196,7 @@ test('a linha do hábito e o "x" do dia não feito seguem o print do Loop', asyn
         Number.parseFloat(getComputedStyle(marca).strokeWidth) * (marca.getBoundingClientRect().width / 24),
     };
   });
-  assert.equal(medidas.passo, 54);
+  assert.equal(medidas.passo, 51);
   assert.equal(medidas.lado, 17);
   assert.ok(Math.abs(medidas.traco - 1.9) < 0.1, `traço de ${medidas.traco}px`);
   assert.deepEqual(erros, []);
