@@ -1,0 +1,785 @@
+/* Aba Hábitos e telas do hábito, no jeito do Loop Habit Tracker. Carregado depois do app.css:
+   as regras daqui ajustam as da grade de lá. Medidas tiradas dos prints do Loop no Galaxy A36
+   (1080 px de tela = 501 px CSS). */
+
+/* --------------------------------------------------------- barra do topo */
+
+/* Título do tamanho da barra do Loop, sem o título grande que encolhe ao rolar. */
+body[data-aba='habitos'] .topo h1 {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 500;
+  letter-spacing: 0;
+  animation: none;
+  transform: none;
+}
+
+body[data-aba='habitos'] .topo::after {
+  animation: none;
+  opacity: 0;
+}
+
+.acoes-topo {
+  display: flex;
+  align-items: center;
+}
+
+.acoes-topo .botao-icone,
+.barra-selecao .botao-icone,
+.tela-topo .botao-icone {
+  width: 48px;
+  height: 48px;
+  color: var(--texto);
+}
+
+/* Barra de ação do modo de seleção: cobre a barra do topo, em cinza, como a do Loop. */
+.barra-selecao {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  padding: var(--topo-seguro) 4px 0 4px;
+  background: #3a3a3a;
+  color: #ffffff;
+}
+
+:root[data-tema='claro'] .barra-selecao {
+  background: #dcdcdc;
+  color: #000000;
+}
+
+.barra-selecao[hidden] {
+  display: none;
+}
+
+.barra-selecao .botao-icone {
+  color: inherit;
+}
+
+.barra-selecao-contagem {
+  margin-left: 24px;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 500;
+}
+
+/* ------------------------------------------------------- menu suspenso */
+
+/* O menu do Android: colado ao botão, por cima da barra, sem véu. */
+dialog.folha.janela.menu-suspenso {
+  width: max-content;
+  min-width: 196px;
+  max-width: calc(100vw - 8px);
+  border: 0;
+  border-radius: 4px;
+  background: var(--sup-2);
+  box-shadow:
+    0 4px 12px var(--sombra),
+    0 0 0 1px var(--linha);
+}
+
+.menu-suspenso .folha-dentro {
+  padding: 4px 0;
+  gap: 0;
+}
+
+.menu-suspenso-lista {
+  display: grid;
+}
+
+.menu-suspenso-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: 16px;
+  line-height: 22px;
+  text-align: left;
+  color: var(--texto);
+}
+
+.menu-suspenso-item:active {
+  background: var(--toque);
+}
+
+.menu-suspenso-item > .icone {
+  color: var(--texto);
+}
+
+/* Caixa de marcar, à direita do item (Ocultar arquivado). */
+.menu-suspenso-caixa {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--texto-2);
+  border-radius: 2px;
+}
+
+.menu-suspenso-caixa.marcada {
+  border-color: var(--acento);
+  background: var(--acento);
+  color: var(--sobre-acento-forte);
+}
+
+.menu-suspenso-caixa .icone svg {
+  stroke-width: 3;
+}
+
+/* ---------------------------------------------------------------- lista */
+
+.grade {
+  --cel: 48px; /* mesmo valor de CELULA em habitos.js */
+  padding: 0 3px;
+}
+
+.grade-cab {
+  min-height: 48px;
+  padding: 0;
+}
+
+/* Dia da semana em maiúsculas com ponto e o número embaixo, pequeno e cinza, como no Loop. */
+.dia {
+  gap: 0;
+  font-size: 11px;
+  line-height: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--texto-2);
+}
+
+.dia.hoje {
+  color: var(--texto-2);
+}
+
+.habito {
+  min-height: 48px;
+  margin-bottom: 3px;
+}
+
+.habito-nome {
+  gap: 8px;
+  min-height: 48px;
+  padding: 4px 8px 4px 8px;
+  font-size: 15px;
+  line-height: 16px;
+  font-weight: 400;
+}
+
+/* Até duas linhas; o resto do nome some com reticências. */
+.habito-nome > span:nth-of-type(2) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* Linha selecionada (segurar o nome): contorno claro, como no Loop. */
+.habito.selecionado {
+  box-shadow: inset 0 0 0 1.5px var(--texto-2);
+}
+
+.cel {
+  height: 48px;
+}
+
+.cel svg {
+  stroke-width: 2.6;
+}
+
+.cel.vazio {
+  color: #5c5c62;
+}
+
+:root[data-tema='claro'] .cel.vazio {
+  color: #b4b4ba;
+}
+
+/* Dia com nota: ponto pequeno acima e à direita da marca, na cor do hábito. */
+.cel.com-nota::before {
+  top: 5px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+}
+
+.cel.num {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.cel.num small {
+  font-size: 10px;
+  font-weight: 400;
+}
+
+/* ---------------------------------------------------------- tela cheia */
+
+dialog.tela-cheia {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--fundo);
+  color: var(--texto);
+  overflow: hidden;
+}
+
+dialog.tela-cheia[open] {
+  display: flex;
+  flex-direction: column;
+  animation: tela-entra var(--mola-folha-ms, 485ms) var(--mola-folha, ease-out);
+}
+
+dialog.tela-cheia::backdrop {
+  background: var(--fundo, #000000);
+}
+
+@keyframes tela-entra {
+  from {
+    transform: translateX(28px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.tela-cheia[open] {
+    animation: none;
+  }
+}
+
+.tela-topo {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: calc(var(--topo-h) + var(--topo-seguro));
+  padding: var(--topo-seguro) 4px 0 4px;
+}
+
+.tela-titulo {
+  flex: 1;
+  min-width: 0;
+  margin-left: 16px;
+  overflow: hidden;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tela-acao-texto {
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--texto);
+}
+
+.tela-corpo {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: calc(24px + var(--base-segura));
+}
+
+/* ------------------------------------------------------- tela do hábito */
+
+.tela-cabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 4px 16px 12px 60px;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--texto-2);
+}
+
+.tela-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tela-secao {
+  padding: 12px 8px 16px 19px;
+}
+
+.tela-secao-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tela-secao-titulo {
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 400;
+  color: var(--cor);
+}
+
+.seletor-periodo {
+  display: inline-flex;
+  align-items: center;
+  gap: 24px;
+  min-height: 48px;
+  padding: 0 4px 0 8px;
+  font-size: 15px;
+  color: var(--texto-2);
+}
+
+/* Visão geral: anel grande e quatro números. */
+.visao {
+  display: grid;
+  grid-template-columns: 70px repeat(4, 1fr);
+  align-items: center;
+  padding-top: 12px;
+  color: var(--cor);
+}
+
+.anel-grande {
+  justify-self: center;
+}
+
+.visao-numero {
+  display: grid;
+  font-size: 15px;
+  line-height: 18px;
+}
+
+.visao-numero b {
+  font-weight: 400;
+  color: var(--cor);
+}
+
+.visao-numero span {
+  color: var(--texto-2);
+}
+
+.visao-numero.apagado b {
+  color: var(--texto-2);
+}
+
+/* Gráficos: rolam para o lado; o mais recente fica à direita. */
+.grafico-caixa,
+.calendario-caixa,
+.frequencia-caixa {
+  position: relative;
+  display: flex;
+  margin-top: 8px;
+}
+
+.rola-x {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: pan-x pan-y;
+}
+
+.rola-x::-webkit-scrollbar {
+  display: none;
+}
+
+.grafico {
+  display: block;
+  min-width: 100%;
+}
+
+.grade-linha {
+  stroke: var(--linha);
+  stroke-width: 1;
+}
+
+.grafico-linha {
+  fill: none;
+  stroke: var(--cor);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.grafico-ponto,
+.grafico-barra {
+  fill: var(--cor);
+}
+
+.eixo-texto,
+.barra-texto {
+  font-size: 11px;
+  fill: var(--texto-2);
+}
+
+.barra-texto {
+  fill: var(--cor);
+}
+
+.escala-y {
+  position: absolute;
+  left: 4px;
+  top: 0;
+  pointer-events: none;
+}
+
+.escala-y span {
+  position: absolute;
+  left: 0;
+  transform: translateY(4px);
+  font-size: 10px;
+  color: var(--texto-2);
+  white-space: nowrap;
+}
+
+/* Calendário: colunas por semana, de segunda (em cima) a domingo. */
+.calendario {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 20px;
+  gap: 0 1px;
+  width: max-content;
+}
+
+.calendario-coluna {
+  display: grid;
+  grid-template-rows: 18px repeat(7, 19px);
+  gap: 1px;
+}
+
+.calendario-mes {
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--texto-2);
+  white-space: nowrap;
+  overflow: visible;
+}
+
+.quadrado {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--texto-2);
+}
+
+.quadrado.nao {
+  background: #2b2b2e;
+}
+
+:root[data-tema='claro'] .quadrado.nao {
+  background: #e2e2e6;
+}
+
+.quadrado.feito {
+  background: var(--cor);
+  color: var(--fundo);
+}
+
+.quadrado.parcial,
+.quadrado.pulado {
+  background: color-mix(in srgb, var(--cor) 50%, var(--fundo));
+  color: var(--fundo);
+}
+
+/* Folga: hachurado, com riscos na cor do fundo. */
+.quadrado.pulado {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 3px,
+    color-mix(in srgb, var(--fundo) 70%, transparent) 3px 4px
+  );
+}
+
+.quadrado.com-nota::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--cor);
+}
+
+.quadrado.feito.com-nota::after {
+  background: var(--fundo);
+}
+
+button.quadrado:active {
+  transform: scale(0.88);
+}
+
+.calendario-dias,
+.frequencia-dias {
+  flex: none;
+  display: grid;
+  padding-left: 6px;
+  font-size: 11px;
+  color: var(--texto-2);
+}
+
+.calendario-dias {
+  grid-template-rows: 18px repeat(7, 19px);
+  gap: 1px;
+  line-height: 19px;
+}
+
+.botao-editar-calendario {
+  display: block;
+  min-height: 48px;
+  margin: 4px auto 0;
+  padding: 0 24px;
+  border-radius: 4px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--texto);
+}
+
+.botao-editar-calendario[aria-pressed='true'] {
+  background: var(--acento-fundo);
+  color: var(--sobre-acento);
+}
+
+.calendario-dica {
+  margin-top: 8px;
+  text-align: center;
+}
+
+/* Correntes mais longas: barra no meio, início à esquerda e fim à direita. */
+.correntes {
+  --rotulo: 118px; /* largura de "30 de nov. de 2026" */
+  display: grid;
+  gap: 0;
+  padding-top: 8px;
+}
+
+.corrente {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.corrente-data {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--texto-2);
+}
+
+.corrente-data.inicio {
+  text-align: right;
+}
+
+.corrente-barra {
+  flex: none;
+  /* A maior ocupa o que sobra depois das duas datas; as outras, a parte dela. */
+  width: max(calc(var(--fracao) * (100% - 2 * var(--rotulo) - 12px)), 3em);
+  margin: 1px 0;
+  border-radius: 2px;
+  text-align: center;
+  color: var(--texto-2);
+  background: #2b2b2e;
+}
+
+:root[data-tema='claro'] .corrente-barra {
+  background: #e2e2e6;
+}
+
+.corrente-barra.nivel-1 {
+  background: color-mix(in srgb, var(--cor) 38%, transparent);
+  color: var(--fundo);
+}
+
+.corrente-barra.nivel-2 {
+  background: color-mix(in srgb, var(--cor) 75%, transparent);
+  color: var(--fundo);
+}
+
+.corrente-barra.nivel-3 {
+  background: var(--cor);
+  color: var(--fundo);
+}
+
+/* Frequência: pontos por dia da semana (linhas) e mês (colunas). */
+.frequencia {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 26px;
+  width: max-content;
+}
+
+.frequencia-coluna {
+  display: grid;
+  grid-template-rows: repeat(7, 24px) 36px;
+}
+
+.frequencia-celula {
+  display: grid;
+  place-items: center;
+  border-top: 1px solid var(--linha);
+}
+
+.frequencia-ponto {
+  width: calc(var(--escala) * 15px);
+  height: calc(var(--escala) * 15px);
+  border-radius: 50%;
+  background: var(--linha);
+}
+
+.frequencia-ponto.nivel-1 {
+  background: color-mix(in srgb, var(--cor) 34%, var(--linha));
+}
+
+.frequencia-ponto.nivel-2 {
+  background: color-mix(in srgb, var(--cor) 67%, var(--linha));
+}
+
+.frequencia-ponto.nivel-3 {
+  background: var(--cor);
+}
+
+.frequencia-mes {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  padding-top: 6px;
+  border-top: 1px solid var(--linha);
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--texto-2);
+}
+
+.frequencia-mes small {
+  font-size: 11px;
+}
+
+.frequencia-dias {
+  grid-template-rows: repeat(7, 24px) 36px;
+  line-height: 24px;
+}
+
+/* ------------------------------------------------------------- edição */
+
+.edicao-habito {
+  display: grid;
+  gap: 16px;
+  padding: 8px 16px;
+}
+
+.linha-campos {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+}
+
+.linha-campos:has(> label + label) {
+  grid-template-columns: 1fr 1fr;
+}
+
+/* Caixa com contorno e rótulo pequeno em cima, como os campos da edição do Loop. */
+.caixa-campo {
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px 10px;
+  border: 1px solid var(--linha);
+  border-radius: 4px;
+  text-align: left;
+}
+
+.caixa-campo:focus-within {
+  border-color: var(--acento);
+}
+
+.caixa-rotulo {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--texto-2);
+}
+
+.caixa-entrada {
+  width: 100%;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  font-size: 16px;
+}
+
+.caixa-entrada:focus {
+  outline: none;
+}
+
+.campo-cor {
+  min-width: 72px;
+  justify-items: center;
+}
+
+.campo-cor-bolinha {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--cor);
+}
+
+.grade-de-cores {
+  justify-content: center;
+  padding-bottom: 8px;
+}
+
+/* Escolha do tipo no + (Sim ou não, Mensurável). */
+.tipos-habito {
+  display: grid;
+  gap: 12px;
+}
+
+.tipo-habito {
+  display: grid;
+  gap: 4px;
+  min-height: 64px;
+  padding: 12px 16px;
+  border: 1px solid var(--linha);
+  border-radius: 12px;
+  text-align: left;
+}
+
+.tipo-habito:active {
+  background: var(--toque);
+}
+
+.tipo-habito-nome {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 500;
+}
+
+.tipo-habito-exemplo {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--texto-2);
+}

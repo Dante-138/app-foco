@@ -464,9 +464,9 @@ test('lista: a busca é o topo, como no Keep; Ajustes à direita dela e o + gran
   assert.deepEqual([fab.width, fab.height], [80, 80]);
 
   // Nas outras abas o topo do app volta, com o + de sempre.
-  await pagina.locator('#abas button', { hasText: 'Hábitos' }).click();
+  await pagina.locator('#abas button', { hasText: 'Tarefas' }).click();
   await visivel(pagina.locator('.topo'));
-  assert.equal((await botao(pagina, 'Novo hábito').boundingBox()).width, 56);
+  assert.equal((await botao(pagina, 'Nova tarefa').boundingBox()).width, 56);
   await pagina.locator('#abas button', { hasText: 'Rotinas' }).click();
   assert.equal(await pagina.locator('.topo').isVisible(), false);
 

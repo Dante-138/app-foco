@@ -12,7 +12,7 @@ button.painel-data {
   vertical-align: -4px;
 }
 
-.calendario {
+.cal-folha {
   display: grid;
   gap: 8px;
 }

@@ -109,3 +109,21 @@ export function gravarRede(valor) {
     console.warn('Agenda e clima: não foi possível guardar');
   }
 }
+
+// Preferências do aparelho que não são dados do usuário, como o tema (ver tema.js): ficam em chave
+// própria, fora do formato salvo, do backup e da sincronia. Valor em JSON; null quando não há.
+export function lerPreferencia(nome) {
+  try {
+    return JSON.parse(localStorage.getItem(`foco:${nome}`));
+  } catch {
+    return null; // armazenamento indisponível ou valor ilegível
+  }
+}
+
+export function gravarPreferencia(nome, valor) {
+  try {
+    localStorage.setItem(`foco:${nome}`, JSON.stringify(valor));
+  } catch {
+    /* sem armazenamento, vale só nesta sessão */
+  }
+}

@@ -212,7 +212,7 @@ function celulaDoDia(celula, escolhido, escolher) {
 export function abrirCalendario() {
   let escolhido = hoje();
   let mes = mesDe(escolhido);
-  const corpo = h('div', { class: 'calendario' });
+  const corpo = h('div', { class: 'cal-folha' });
 
   const escolher = (dia) => {
     escolhido = dia;
