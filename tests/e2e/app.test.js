@@ -2103,6 +2103,8 @@ test('painel: o item do horário atual, quanto falta para o próximo e as sequê
     preparar: (contexto) => contexto.clock.install({ time: new Date('2026-11-13T07:10:00-03:00') }),
   });
   const linhas = () => pagina.locator('[data-bloco="rotina"] .rotina-item').allTextContents();
+  const destaque = (seletor = '') =>
+    pagina.locator(`[data-bloco="rotina"] .painel-agora${seletor}`).allTextContents();
   const emRisco = () => pagina.locator('[data-bloco="habitos"] .painel-risco').allTextContents();
 
   // Bloco vazio não deixa texto solto na tela: o Painel só tem elementos, nunca a palavra "null".
@@ -2123,6 +2125,9 @@ test('painel: o item do horário atual, quanto falta para o próximo e as sequê
     'Ônibus',
     '09:00Bater o pontoem 1 h 50',
   ]);
+  // O destaque é a linha das 07:00, e só ela; ainda não está feita.
+  assert.deepEqual(await destaque(), ['07:00Café']);
+  assert.deepEqual(await destaque('.feito'), []);
   assert.equal(await soElementos(), true, 'sem tarefa para hoje'); // o bloco das tarefas está vazio
 
   // Marcar o item de agora: ele continua ali, marcado, para o toque seguinte desmarcar.
@@ -2136,11 +2141,14 @@ test('painel: o item do horário atual, quanto falta para o próximo e as sequê
     'Ônibus',
     '09:00Bater o pontoem 1 h 50',
   ]);
+  // Marcado, o item de agora continua no destaque, como feito.
+  assert.deepEqual(await destaque('.feito'), ['07:00Café']);
 
   // O relógio anda com o Painel aberto: às 09:00 o item do ponto vira o de agora.
   await pagina.clock.fastForward('01:50:00');
   await visivel(pagina.locator('.painel-agora', { hasText: 'Bater o ponto' }));
   assert.deepEqual(await linhas(), ['09:00Bater o ponto', '06:30Levantar', 'Mochila', 'Chave']);
+  assert.deepEqual(await destaque(), ['09:00Bater o ponto']);
   await visivel(pagina.getByText('2 de 7 · 1 atrasado')); // só item com horário conta como atrasado
 
   // Sequências em risco: na linha do hábito; feito hoje e sequência de um dia ficam fora.
