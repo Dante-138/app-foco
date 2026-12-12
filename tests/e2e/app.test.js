@@ -523,15 +523,15 @@ test('resposta tátil: no app Android vai pelos efeitos do sistema; marcar, conc
   assert.deepEqual(await hapticas(), ['desmarcar']);
   await botao(pagina, 'Voltar').click();
 
-  // Hábito: cumprir dá o efeito de concluir; pular, o de marcar. A espera é maior que o
+  // Hábito: cumprir dá o efeito de concluir; desmarcar, o de desmarcar. A espera é maior que o
   // intervalo mínimo entre duas vibrações.
   await botao(pagina, 'Hábitos').click();
   await botao(pagina, 'Leitura, hoje: não feito').click();
   await visivel(botao(pagina, 'Leitura, hoje: feito'));
   await pagina.waitForTimeout(120);
   await botao(pagina, 'Leitura, hoje: feito').click();
-  await visivel(botao(pagina, 'Leitura, hoje: folga'));
-  assert.deepEqual(await hapticas(), ['concluido', 'marcar']);
+  await visivel(botao(pagina, 'Leitura, hoje: não feito'));
+  assert.deepEqual(await hapticas(), ['concluido', 'desmarcar']);
 
   // Em rajada (menos de 80 ms entre uma chamada e outra), só a primeira vibra.
   await pagina.waitForTimeout(120);
