@@ -66,7 +66,10 @@ rotinas do dia, hábitos e tarefas com prazo.
   sem eventos. O Painel mostra só hoje e os dois dias seguintes.
 - **Gestos**: deslizar o dedo para o lado troca de aba, na ordem da barra: Painel, Hábitos,
   Rotinas, Tarefas. O app abre na última aba usada; na primeira vez, em Rotinas.
-- **Tema**: escuro (padrão), claro ou o do sistema, em Ajustes.
+- **Ajustes**: uma lista de seções (Aparência, Notificações, Pausas, Agenda e clima, Sincronia, Dados e
+  Sobre), cada uma com o valor atual embaixo do nome; o toque abre a página da seção, e a seta ou o
+  botão voltar do Android voltam à lista.
+- **Tema**: escuro (padrão), claro ou o do sistema, em Ajustes > Aparência.
 - **Backup**: em Ajustes, copiar todos os dados como texto e restaurar colando esse texto.
   O app confere o que foi colado e pede confirmação antes de substituir.
 
@@ -165,7 +168,7 @@ pwsh tools/apk.ps1 -AceitoLicencaAndroid
 - No fim o script apaga do Docker tudo o que criou (imagem, volume e construtor de build) e
   nada além disso. Para vários builds seguidos, use `-Manter` e termine com `-Limpar`.
 - `-Simular` mostra os comandos sem executar.
-- O APK leva um carimbo com a versão, o commit e a data do build, mostrado no fim de Ajustes.
+- O APK leva um carimbo com a versão, o commit e a data do build, mostrado em Ajustes > Sobre.
   É o que identifica o app instalado ao relatar um defeito.
 - `-Tipo debug` gera `saida/foco-debug.apk`: o mesmo app, com a mesma chave, mas
   inspecionável pelo cabo USB. Um instala por cima do outro sem apagar os dados.
@@ -193,7 +196,7 @@ node tools/aparelho.mjs conferir                        # abre o app: abas, erro
 - `--pr` usa o app de PR, `--rebaixar` instala um APK de versão mais antiga (os dados ficam) e
   `--aparelho <serial>` escolhe o aparelho quando há mais de um.
 - Com o APK de release instalado, o PC não consegue ler os dados. Guarde a cópia pelo próprio
-  app (Ajustes > Copiar dados) e instale o de depuração com `--copiei-pelo-app`.
+  app (Ajustes > Dados > Copiar dados) e instale o de depuração com `--copiei-pelo-app`.
 - Sem cabo: no celular, Opções do desenvolvedor > Depuração por Wi-Fi > Parear com código. No
   PC, `adb pair IP:PORTA` com o código da tela, e depois `adb connect IP:PORTA` com a porta que
   aparece na tela da depuração por Wi-Fi. O PC e o celular ficam na mesma rede. Depois de
@@ -376,6 +379,7 @@ www/js/nucleo/          lógica pura: roda sem navegador, não toca DOM nem arma
   habito-graficos.js    dados dos gráficos da tela do hábito (períodos, calendário, frequência)
   habito-ordem.js       ordem da lista de hábitos (nome, cor, pontuação, status)
   gesto.js              deslize do dedo para trocar de aba
+  ajustes.js            seções dos Ajustes e o resumo de cada linha da lista
   painel.js             o que a aba Painel mostra: rotina de agora, hábitos, tarefas, agenda, aviso e barras
   atualizacao.js        qual código vale no APK: o do APK ou um pacote baixado
   mesclar.js            junção dos dados por pedaços e carimbos
@@ -394,8 +398,9 @@ www/js/                 interface: monta o DOM e chama o núcleo
   agenda.js             busca os calendários e o clima pelo plugin de HTTP do Capacitor
   atualizador.js        baixa e troca o pacote do app pelo plugin de atualização
   sincronia-drive.js    sincronia pelo Drive (plugin ContaGoogle e CapacitorHttp)
-  ajustes-sincronia.js  seção de sincronia dos Ajustes
-  ajustes.js, tema.js, tema-inicial.js
+  ajustes.js            Ajustes: a lista de seções e a página de cada uma
+  ajustes-icones.js, ajustes-sincronia.js   ícones da lista e a página de sincronia
+  tema.js, tema-inicial.js
 
 tests/unidade/          testes do núcleo e das ferramentas (node --test)
 tests/e2e/              testes de ponta a ponta no Chrome

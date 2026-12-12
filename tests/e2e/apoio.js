@@ -84,3 +84,21 @@ export function prepararNavegador() {
     return { pagina, erros };
   };
 }
+
+// Ajustes é uma lista de seções (nucleo/ajustes.js). Com a lista aberta, entra na seção pelo id.
+export const resumoDaSecao = (pagina, id) =>
+  pagina.locator(`[data-secao="${id}"] .ajuste-resumo`).textContent();
+
+export async function entrarNaSecao(pagina, id) {
+  await pagina.locator(`[data-secao="${id}"] .ajuste-linha`).click();
+  await pagina.getByRole('button', { name: 'Voltar', exact: true }).waitFor({ state: 'visible', ...ESPERA });
+}
+
+// Da página de uma seção: o voltar da barra leva à lista, e o seguinte fecha os Ajustes.
+export async function fecharAjustes(pagina) {
+  const voltar = pagina.getByRole('button', { name: 'Voltar', exact: true });
+  await voltar.click();
+  await pagina.locator('.ajuste-lista').waitFor({ state: 'visible', ...ESPERA });
+  await voltar.click();
+  await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
+}

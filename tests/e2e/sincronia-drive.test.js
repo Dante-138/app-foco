@@ -8,7 +8,16 @@ import assert from 'node:assert/strict';
 import { estadoInicial } from '../../www/js/nucleo/estado.js';
 import { carimbar, pedacos } from '../../www/js/nucleo/mesclar.js';
 import { paraArquivo } from '../../www/js/nucleo/sincronia-drive.js';
-import { CHAVE, ESPERA, botao, lerSalvo, prepararNavegador, visivel } from './apoio.js';
+import {
+  CHAVE,
+  ESPERA,
+  botao,
+  entrarNaSecao,
+  fecharAjustes,
+  lerSalvo,
+  prepararNavegador,
+  visivel,
+} from './apoio.js';
 
 const abrir = prepararNavegador();
 
@@ -113,7 +122,8 @@ const pedidos = (pagina) => pagina.evaluate(() => window.pedidosDoGoogle);
 
 async function abrirSecao(pagina) {
   await botao(pagina, 'Ajustes').click();
-  await visivel(pagina.getByText('Sincronizar com o Google Drive'));
+  await entrarNaSecao(pagina, 'sincronia');
+  await visivel(pagina.getByRole('heading', { name: 'Sincronia' }));
 }
 
 // O que o app guarda da sincronia (ligada, carimbos, última), ou null se ainda não guardou nada.
@@ -192,7 +202,7 @@ test('entrar e sincronizar junta a edição do site e a daqui sem perder nenhuma
   assert.ok(!(await lerSalvo(pagina, CHAVE)).includes('token-de-teste'));
 
   // Fecha os Ajustes e cria uma tarefa: 5 s depois ela está no Drive, sem tocar em nada.
-  await botao(pagina, 'Fechar').click();
+  await fecharAjustes(pagina);
   await botao(pagina, 'Nova tarefa').click();
   await pagina.getByLabel('Título').fill('Criada depois');
   await botao(pagina, 'Salvar').click();

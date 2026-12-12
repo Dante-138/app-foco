@@ -7,7 +7,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { iniciarServidor } from '../../tools/serve.mjs';
-import { recarregar } from './apoio.js';
+import { entrarNaSecao, fecharAjustes, recarregar, resumoDaSecao } from './apoio.js';
 
 const CHAVE = 'foco:v1';
 const CHAVE_COPIA = 'foco:v1:copia';
@@ -1624,6 +1624,7 @@ test('tarefas: segurar a aba e mover a lista para os lados muda a ordem das abas
 test('ajustes: mostra a versão; fora de um build, diz que é desenvolvimento', async (t) => {
   const { pagina, erros } = await abrir(t);
   await botao(pagina, 'Ajustes').click();
+  await entrarNaSecao(pagina, 'sobre');
   await visivel(pagina.getByText(/^Versão \d+\.\d+\.\d+ · desenvolvimento$/));
   assert.deepEqual(erros, []);
 });
@@ -2002,13 +2003,15 @@ test('pausas: férias e feriados deixam os hábitos de folga e a pontuação nã
     await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
     return texto;
   };
-  const abrirPausas = async (rotulo) => {
+  // A linha de Pausas na lista mostra a pausa em curso ou a próxima; sem nenhuma das duas, nada.
+  const abrirPausas = async (resumo) => {
     await abrirAjustesDosHabitos(pagina);
-    await botao(pagina, rotulo).click();
-    await visivel(pagina.getByRole('heading', { name: 'Férias e feriados' }));
+    assert.equal(await resumoDaSecao(pagina, 'pausas'), resumo);
+    await entrarNaSecao(pagina, 'pausas');
+    await visivel(pagina.getByRole('heading', { name: 'Pausas' }));
   };
   const fecharPausas = async () => {
-    await botao(pagina, 'Fechar').click();
+    await fecharAjustes(pagina);
     await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
   };
   const sexta = pagina.getByRole('button', { name: /^Leitura, sex\., dia 13/ });
@@ -2018,7 +2021,7 @@ test('pausas: férias e feriados deixam os hábitos de folga e a pontuação nã
   assert.equal(await sexta.getAttribute('aria-label'), 'Leitura, sex., dia 13: não feito');
 
   // Feriado na sexta (sem a data final, vale um dia só): a sequência volta e nada é gravado no dia.
-  await abrirPausas('Cadastrar pausa');
+  await abrirPausas('');
   await visivel(pagina.getByText('Nenhuma pausa cadastrada.'));
   await pagina.getByLabel('Nome', { exact: true }).fill('Feriado');
   await pagina.getByLabel('De', { exact: true }).fill('2026-11-13');
@@ -2032,7 +2035,7 @@ test('pausas: férias e feriados deixam os hábitos de folga e a pontuação nã
   assert.equal(Object.hasOwn(JSON.parse(await lerSalvo(pagina, CHAVE)).registros.h, '2026-11-13'), false);
 
   // Férias com as datas trocadas entram em ordem; cobrindo hoje, o Painel tira o hábito da conta.
-  await abrirPausas('Pausas (1)');
+  await abrirPausas('');
   await pagina.getByLabel('De', { exact: true }).fill('2026-11-16');
   await pagina.getByLabel('Até (opcional)').fill('2026-11-14');
   await botao(pagina, 'Adicionar').click();
@@ -2050,7 +2053,7 @@ test('pausas: férias e feriados deixam os hábitos de folga e a pontuação nã
 
   // Excluir o feriado: a sexta volta a ser um dia em branco e a sequência quebra de novo.
   await botao(pagina, 'Hábitos').click();
-  await abrirPausas('Pausas (2)');
+  await abrirPausas('Pausa até seg., 16 de nov.');
   await botao(pagina, 'Excluir a pausa Feriado').click();
   await fecharPausas();
   assert.deepEqual(await pausasSalvas(), [['Pausa', '2026-11-14', '2026-11-16']]);
@@ -2375,6 +2378,7 @@ test('lembretes: só com data avisa às 9h, e desligar em Ajustes cancela tudo',
   );
 
   await botao(pagina, 'Ajustes').click();
+  await entrarNaSecao(pagina, 'notificacoes');
   await visivel(pagina.getByText('Tarefa com horário avisa na hora; só com data, às 9h.'));
   await pagina.getByRole('switch', { name: 'Lembretes ligados' }).click();
   await visivel(pagina.getByRole('switch', { name: 'Lembretes desligados' }));
@@ -2459,6 +2463,7 @@ test('lembretes: com a notificação bloqueada nada é agendado nem pedido; no n
 
   const bloqueado = await abrir(t, { salvo, preparar: comLembretes('denied') });
   await botao(bloqueado.pagina, 'Ajustes').click();
+  await entrarNaSecao(bloqueado.pagina, 'notificacoes');
   await visivel(
     bloqueado.pagina.getByText('As notificações do Foco estão bloqueadas nas configurações do Android.'),
   );
@@ -2471,6 +2476,7 @@ test('lembretes: com a notificação bloqueada nada é agendado nem pedido; no n
 
   const semPlugin = await abrir(t, { salvo });
   await botao(semPlugin.pagina, 'Ajustes').click();
+  await entrarNaSecao(semPlugin.pagina, 'notificacoes');
   await visivel(semPlugin.pagina.getByText('Os lembretes das tarefas funcionam no app Android.'));
   assert.deepEqual([...bloqueado.erros, ...semPlugin.erros], []);
 });
@@ -2551,11 +2557,12 @@ test('avisos do dia: resumo, revisão, rotina no relógio e lembrete do hábito 
 
   // Ligada em Ajustes, a rotina de hoje e de amanhã passa a avisar no relógio.
   await abrirAjustesDosHabitos(pagina);
+  await entrarNaSecao(pagina, 'notificacoes');
   const rotinaNoRelogio = pagina.getByRole('switch', { name: /Rotina no relógio/ });
   assert.equal(await rotinaNoRelogio.getAttribute('aria-checked'), 'false');
   await rotinaNoRelogio.click();
   assert.equal(await rotinaNoRelogio.getAttribute('aria-checked'), 'true');
-  await botao(pagina, 'Fechar').click();
+  await fecharAjustes(pagina);
   // Três de hoje, da rotina aberta, e um de amanhã, da rotina do domingo.
   const daRotina = await avisos('rotina', 4);
   assert.deepEqual([daRotina[3].title, daRotina[3].body], ['Passear', '10:00 · Domingo']);
@@ -2651,6 +2658,7 @@ test('avisos do dia: resumo, revisão, rotina no relógio e lembrete do hábito 
 
   // Ajustes: cada aviso do dia tem o seu interruptor. Sem a rotina no relógio, o lembrete da Leitura volta.
   await botao(pagina, 'Ajustes').click();
+  await entrarNaSecao(pagina, 'notificacoes');
   const interruptor = pagina.getByRole('switch', { name: /Rotina no relógio/ });
   assert.equal(await interruptor.getAttribute('aria-checked'), 'true');
   await interruptor.click();
@@ -2685,7 +2693,7 @@ const AGORA = new Date('2026-11-16T10:00:00-03:00');
 const HORA_MS = 60 * 60 * 1000;
 const AGENDA_GOOGLE = 'https://calendar.google.com/calendar/ical/exemplo/basic.ics';
 const AGENDA_BLACKBOARD = 'https://exemplo.blackboard.com/webapps/calendar/calendarFeed/exemplo/learn.ics';
-const ROTULO_DO_LINK = 'Link do calendário (iCal)';
+const ROTULO_DO_LINK = 'Link iCal';
 
 const ical = (...eventos) =>
   [
@@ -2796,6 +2804,7 @@ test('agenda e clima: nada é pedido à rede até ligar; clima e calendário apa
   // Quem só atualizou o app: clima desligado, nenhum calendário, nenhuma chamada, nada gravado.
   await visivel(pagina.locator('.painel-data'));
   await botao(pagina, 'Ajustes').click();
+  await entrarNaSecao(pagina, 'agenda');
   await visivel(pagina.getByRole('switch', { name: 'Clima desligado' }));
   assert.deepEqual(await chamadasDeRede(pagina), []);
   assert.equal(await lerSalvo(pagina, CHAVE_REDE), null);
@@ -2840,7 +2849,7 @@ test('agenda e clima: nada é pedido à rede até ligar; clima e calendário apa
   ]);
 
   // No Painel: a linha do clima logo abaixo da data e a agenda de hoje e de amanhã, em ordem.
-  await botao(pagina, 'Fechar').click();
+  await fecharAjustes(pagina);
   await visivel(pagina.getByText('24° agora · 18° a 27° · chuva 60%'));
   assert.deepEqual(await pagina.locator('[data-bloco="agenda"] .painel-dia').allTextContents(), [
     'Hoje',
@@ -2972,6 +2981,7 @@ test('agenda e clima: sem rede o cache continua na tela; ao voltar, lê só o qu
 
   // Calendário que redireciona para fora da lista: o app não segue e não mostra nada dele.
   await botao(pagina, 'Ajustes').click();
+  await entrarNaSecao(pagina, 'agenda');
   assert.deepEqual(
     await pagina.getByRole('list', { name: 'Calendários' }).locator('li span').allTextContents(),
     ['Pessoal (calendar.google.com)'],
@@ -2989,7 +2999,7 @@ test('agenda e clima: sem rede o cache continua na tela; ao voltar, lê só o qu
   await botao(pagina, 'Remover Pessoal').click();
   await pagina.getByRole('switch', { name: 'Clima ligado' }).click();
   await visivel(pagina.getByRole('switch', { name: 'Clima desligado' }));
-  await botao(pagina, 'Fechar').click();
+  await fecharAjustes(pagina);
   await pagina.waitForFunction(
     () => !document.querySelector('.painel-evento') && document.querySelectorAll('.painel-data').length === 1,
     null,
@@ -3013,6 +3023,7 @@ test('agenda e clima: no navegador, sem o plugin, a seção explica e o Painel n
   assert.equal((await pagina.locator('#conteudo').textContent()).includes('null'), false);
 
   await botao(pagina, 'Ajustes').click();
+  await entrarNaSecao(pagina, 'agenda');
   await visivel(pagina.getByText('A agenda e o clima funcionam no app Android.'));
   assert.equal(await pagina.getByLabel(ROTULO_DO_LINK).count(), 0);
   assert.equal(await lerSalvo(pagina, CHAVE_REDE), null);
@@ -3026,6 +3037,7 @@ test('tema: começa escuro mesmo com o sistema em claro, e a escolha persiste', 
   assert.equal(await tema(pagina), 'escuro');
 
   await botao(pagina, 'Ajustes').click();
+  await entrarNaSecao(pagina, 'aparencia');
   await pagina.getByRole('radio', { name: 'Claro' }).click();
   await esperarTema(pagina, 'claro');
 
@@ -3035,6 +3047,7 @@ test('tema: começa escuro mesmo com o sistema em claro, e a escolha persiste', 
 
   // "Sistema" acompanha a preferência do aparelho, inclusive quando ela muda.
   await botao(pagina, 'Ajustes').click();
+  await entrarNaSecao(pagina, 'aparencia');
   await pagina.getByRole('radio', { name: 'Sistema' }).click();
   await esperarTema(pagina, 'claro');
   await pagina.emulateMedia({ colorScheme: 'dark' });
@@ -3138,6 +3151,7 @@ test('backup: os dados copiados em um aparelho são restaurados em outro', async
   await visivel(botao(origem.pagina, 'Leitura, hoje: feito'));
 
   await abrirAjustesDosHabitos(origem.pagina);
+  await entrarNaSecao(origem.pagina, 'dados');
   await botao(origem.pagina, 'Copiar dados').click();
   await visivel(origem.pagina.getByText('Dados copiados: 0 rotinas, 1 hábito, 0 tarefas.'));
   const copiado = await origem.pagina.evaluate(() => navigator.clipboard.readText());
@@ -3146,6 +3160,7 @@ test('backup: os dados copiados em um aparelho são restaurados em outro', async
   // Aparelho de destino: vazio, restaura colando o texto.
   const destino = await abrir(t);
   await botao(destino.pagina, 'Ajustes').click();
+  await entrarNaSecao(destino.pagina, 'dados');
   await botao(destino.pagina, 'Colar para restaurar').click();
   await destino.pagina.getByLabel('Texto do backup').fill(copiado);
   await botao(destino.pagina, 'Conferir').click();
@@ -3173,6 +3188,7 @@ test('restaurar recusa texto que não é backup e não mexe nos dados', async (t
   const antes = await lerSalvo(pagina, CHAVE);
 
   await abrirAjustesDosHabitos(pagina);
+  await entrarNaSecao(pagina, 'dados');
   await botao(pagina, 'Colar para restaurar').click();
   const campoDeTexto = pagina.getByLabel('Texto do backup');
 
@@ -3208,6 +3224,7 @@ test('restaurar guarda os dados anteriores na cópia de segurança', async (t) =
   const antes = await lerSalvo(pagina, CHAVE);
 
   await abrirAjustesDosHabitos(pagina);
+  await entrarNaSecao(pagina, 'dados');
   await botao(pagina, 'Colar para restaurar').click();
   await pagina
     .getByLabel('Texto do backup')

@@ -1,4 +1,4 @@
-// Folha "Férias e feriados": a lista das pausas e o formulário para acrescentar uma.
+// Página "Pausas" dos Ajustes (férias e feriados): a lista das pausas e o formulário para acrescentar uma.
 // Cada mudança é gravada na hora. As regras estão em nucleo/pausas.js.
 
 import { estado, salvar } from './store.js';
@@ -6,7 +6,7 @@ import { uid } from './nucleo/ids.js';
 import { hoje } from './nucleo/datas.js';
 import { LIMITES } from './nucleo/esquema.js';
 import { LIMITE_DE_PAUSAS, emOrdem, periodoDaPausa, porDataDaPausa } from './nucleo/pausas.js';
-import { h, abrirFolha, campo, redesenhar } from './ui.js';
+import { h, campo, redesenhar } from './ui.js';
 
 // A lista é trocada por outra a cada mudança: quem guarda contas dos hábitos percebe pela
 // troca que as pausas mudaram.
@@ -16,7 +16,7 @@ function gravar(pausas) {
   redesenhar();
 }
 
-export function abrirPausas() {
+export function paginaDePausas() {
   const lista = h('ul', { class: 'pausas' });
   const nome = h('input', {
     class: 'entrada',
@@ -79,26 +79,13 @@ export function abrirPausas() {
     desenhar();
   };
 
-  const fechar = abrirFolha({
-    titulo: 'Férias e feriados',
-    corpo: h(
-      'form',
-      { class: 'folha-form', onsubmit: aoAdicionar },
-      h(
-        'p',
-        { class: 'dica' },
-        'Nos dias de uma pausa todo hábito fica de folga: a sequência não quebra e a pontuação não cai. Marcar num dia de pausa continua valendo.',
-      ),
-      lista,
-      campo('Nome', nome),
-      h('div', { class: 'dupla' }, campo('De', de), campo('Até (opcional)', ate)),
-      h(
-        'div',
-        { class: 'linha-botoes' },
-        h('span', { class: 'espaco' }),
-        h('button', { type: 'button', class: 'botao', onclick: () => fechar() }, 'Fechar'),
-        adicionar,
-      ),
-    ),
-  });
+  return h(
+    'form',
+    { class: 'ajuste-pagina', onsubmit: aoAdicionar },
+    h('p', { class: 'dica' }, 'Nos dias de pausa os hábitos ficam de folga e a sequência não quebra.'),
+    lista,
+    campo('Nome', nome),
+    h('div', { class: 'dupla' }, campo('De', de), campo('Até (opcional)', ate)),
+    h('div', { class: 'linha-botoes' }, h('span', { class: 'espaco' }), adicionar),
+  );
 }
