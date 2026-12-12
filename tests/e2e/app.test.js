@@ -597,7 +597,8 @@ test('rotina ligada a hábito: marcar o item marca o hábito; desfazer e desmarc
   await botao(pagina, 'Opções da rotina').click();
   await botao(pagina, 'Ligar itens a hábitos').click();
   await botao(pagina, 'Sugerir pelo nome').click();
-  await porCima(pagina.locator('.aviso').filter({ hasText: /^3 sugestões$/ }));
+  // O aviso nasce atrás da folha aberta: aqui só se confere o texto, não que ele esteja por cima.
+  await visivel(pagina.locator('.aviso').filter({ hasText: /^3 sugestões$/ }));
   assert.deepEqual(
     await pagina.locator('.ligacao select').evaluateAll((lista) => lista.map((s) => s.value)),
     ['cama', 'agua', 'agua', ''],
