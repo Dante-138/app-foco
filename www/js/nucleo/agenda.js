@@ -2,6 +2,7 @@
 // nucleo/rede.js), e deles para o que o Painel mostra hoje e amanhã. Lógica pura.
 
 import { somaDias } from './datas.js';
+import { rotuloData } from './prazos.js';
 import { lerIcal, pareceIcal } from './ical.js';
 import { EVENTOS_POR_CALENDARIO } from './rede.js';
 
@@ -36,9 +37,10 @@ export function trocarEventos(eventos, calendarioId, novos) {
 // Dia inteiro primeiro, depois pelo relógio; no empate, pelo título.
 const porHora = (a, b) => (a.hora ?? '').localeCompare(b.hora ?? '') || a.titulo.localeCompare(b.titulo);
 
-// eventos e calendarios: do formato guardado; dia: hoje.
-// Devolve { hoje, amanha }, cada um com [{ hora: 'HH:MM' | null, titulo, calendario: nome }].
-export function agendaDoDia(eventos, calendarios, dia) {
+// eventos e calendarios: do formato guardado; dia: hoje; dias: quantos dias olhar, contando hoje.
+// Devolve os dias que têm evento, em ordem: [{ dia, rotulo, eventos }], com rotulo "Hoje",
+// "Amanhã" ou a data curta, e cada evento { hora: 'HH:MM' | null, titulo, calendario: nome }.
+export function agendaPorDia(eventos, calendarios, dia, dias) {
   const nomes = new Map(calendarios.map((calendario) => [calendario.id, calendario.nome]));
   const doDia = (quando) =>
     eventos
@@ -49,5 +51,8 @@ export function agendaDoDia(eventos, calendarios, dia) {
         titulo: evento.titulo,
         calendario: nomes.get(evento.calendarioId),
       }));
-  return { hoje: doDia(dia), amanha: doDia(somaDias(dia, 1)) };
+  const rotulo = (quando, n) => (n === 0 ? 'Hoje' : n === 1 ? 'Amanhã' : rotuloData(quando, dia));
+  return Array.from({ length: dias }, (_, n) => somaDias(dia, n))
+    .map((quando, n) => ({ dia: quando, rotulo: rotulo(quando, n), eventos: doDia(quando) }))
+    .filter((grupo) => grupo.eventos.length > 0);
 }

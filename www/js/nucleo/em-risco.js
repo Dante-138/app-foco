@@ -5,7 +5,6 @@ import { resolvido, sequencias, valorDoDia } from './habito-calculo.js';
 
 // Sequência de um dia só não é sequência: só entra a partir de dois dias seguidos.
 export const MINIMO_EM_RISCO = 2;
-export const EM_RISCO_NO_PAINEL = 5;
 
 // A sequência até ontem. O valor de hoje fica fora da conta: um numérico ainda abaixo da
 // meta zeraria a sequência antes de o dia acabar.

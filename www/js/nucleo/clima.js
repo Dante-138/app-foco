@@ -74,14 +74,13 @@ export function lerClima(resposta) {
 
 const graus = (valor) => `${Math.round(valor)}°`;
 
-// Linha do Painel: "São Paulo · 24° agora · 18° a 27° · chuva 60%".
+// Linha do Painel, curta para caber ao lado da data: "24° agora · 18° a 27° · chuva 60%".
 // clima: o formato guardado (ou null); dia: hoje. comAtual: a temperatura "agora" só entra
 // enquanto a leitura é recente. Sem previsão para o dia, devolve null.
 export function linhaDoClima(clima, dia, comAtual) {
   const doDia = clima?.dias.find((entrada) => entrada.dia === dia);
   if (!doDia) return null;
   return [
-    CIDADE.nome,
     comAtual ? `${graus(clima.atual)} agora` : null,
     `${graus(doDia.minima)} a ${graus(doDia.maxima)}`,
     doDia.chuva === null ? null : `chuva ${Math.round(doDia.chuva)}%`,

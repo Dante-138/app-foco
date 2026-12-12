@@ -1,0 +1,319 @@
+/* Aba Painel: o dia numa tela só. Carregado depois dos outros: usa só as variáveis e os componentes
+   que já existem (cartão, item da rotina, linha de tarefa, célula de hábito). Hierarquia por
+   tamanho e peso de letra; alvo de toque de 48 px. */
+
+/* ------------------------------------------------------------------ topo */
+
+.painel-cab {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px 8px;
+}
+
+button.painel-data {
+  flex: none;
+  display: grid;
+  min-height: 48px;
+  padding: 0;
+  text-align: left;
+}
+
+.painel-data small {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--texto-2);
+}
+
+.painel-data b {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.painel-data small::first-letter,
+.painel-data b::first-letter {
+  text-transform: uppercase;
+}
+
+.painel-clima {
+  min-width: 0;
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: right;
+  color: var(--texto-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- blocos */
+
+.painel-bloco {
+  padding: 2px 0 6px;
+}
+
+.painel-titulo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  text-align: left;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.painel-titulo:active {
+  background: var(--toque);
+}
+
+.painel-titulo small {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--texto-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- barras */
+
+.painel-barras {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px 8px;
+}
+
+.painel-barra {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  gap: 8px 6px;
+  min-height: 48px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.painel-barra:active {
+  background: var(--toque);
+}
+
+.painel-barra-nome {
+  color: var(--texto-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.painel-barra b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.painel-trilha {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--apagado);
+  overflow: hidden;
+}
+
+.painel-trilha i {
+  display: block;
+  width: calc(var(--p) * 1%);
+  height: 100%;
+  border-radius: 2px;
+  background: var(--acento);
+}
+
+/* De onde vem o número: uma linha por parcela, na folha. */
+.painel-parcelas {
+  padding: 0 16px 16px;
+}
+
+.painel-parcelas li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 48px;
+  padding: 12px 0;
+}
+
+.painel-parcelas b {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- rotina */
+
+.painel-bloco .rotina-item {
+  min-height: 48px;
+}
+
+.painel-agora {
+  min-height: 56px;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.painel-proximos .rotina-item {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--texto-2);
+}
+
+/* Quanto falta para o próximo item com horário ("em 40 min"), no fim da linha. */
+.painel-falta {
+  flex: none;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--texto-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------- hábitos */
+
+.painel-habito {
+  display: flex;
+  align-items: center;
+}
+
+.painel-habito-nome {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  align-content: center;
+  min-height: 48px;
+  padding: 4px 8px 4px 16px;
+  text-align: left;
+  font-size: 15px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.painel-habito .cel {
+  flex: none;
+  width: 48px;
+  margin-right: 8px;
+}
+
+/* Sequência que acaba hoje se o hábito ficar em branco: um ponto e os dias. */
+.painel-risco {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--texto-2);
+}
+
+.painel-risco::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--estrela);
+}
+
+/* --------------------------------------------------------------- tarefas */
+
+.painel-mais {
+  display: block;
+  min-height: 48px;
+  padding: 0 16px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--texto-2);
+}
+
+.painel-amanha {
+  padding: 4px 16px 8px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--texto-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- agenda */
+
+.painel-dia {
+  padding: 8px 16px 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--texto-2);
+}
+
+/* A hora (ou "dia inteiro") numa coluna; ao lado, o título e o nome do calendário. */
+.painel-evento {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 16px;
+}
+
+.painel-evento .hora {
+  min-width: 84px;
+}
+
+.painel-evento div {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+/* ----------------------------------------------------------------- aviso */
+
+.painel-aviso {
+  padding: 12px 16px;
+}
+
+.painel-aviso p {
+  margin: 0;
+}
+
+.painel-aviso-rotulo {
+  margin-bottom: 4px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--texto-2);
+}
+
+.painel-aviso-linha {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.painel-aviso-linha b {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.painel-aviso-linha span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.painel-aviso-linha small {
+  flex: none;
+  font-size: 13px;
+  color: var(--texto-2);
+}

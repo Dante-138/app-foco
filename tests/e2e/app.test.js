@@ -1792,8 +1792,8 @@ test('tarefa: ao concluir, a linha mostra a marca e o risco antes de sair da lis
 
 // ------------------------------------------------------------------- painel
 
-test('painel: anel da rotina, hábitos e tarefas de hoje; marca e conclui ali e leva às abas', async (t) => {
-  const dia = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+test('painel: rotina de agora, hábitos que faltam e tarefas de hoje; marca e conclui ali e leva às abas', async (t) => {
+  const dia = '2026-11-13'; // o relógio começa nesse dia, às 07:10
   const item = (id, texto, hora = null) => ({ id, tipo: 'item', texto, hora, habitoId: null });
   const tarefa = (id, titulo, prazo, extra = {}) => ({
     id,
@@ -1837,48 +1837,45 @@ test('painel: anel da rotina, hábitos e tarefas de hoje; marca e conclui ali e 
       tarefa('t4', 'Já feita', dia, { feita: true, feitaEm: 5 }),
     ],
   });
-  const { pagina, erros } = await abrir(t, { salvo });
-  const contador = (inicio) => pagina.locator('.painel-contador', { hasText: inicio }).locator('b');
+  const { pagina, erros } = await abrir(t, {
+    salvo,
+    preparar: (contexto) => contexto.clock.install({ time: new Date('2026-11-13T07:10:00-03:00') }),
+  });
+  const meta = (bloco) => pagina.locator(`[data-bloco="${bloco}"] .painel-titulo small`);
 
   assert.equal(await pagina.title(), 'Painel - Foco');
-  await visivel(pagina.getByRole('img', { name: '0% da rotina feita' }));
-  assert.equal(await contador('Hábitos').textContent(), '1 de 2');
-  assert.equal(await contador('Tarefas').textContent(), '2');
-  await visivel(pagina.getByText('Tarefas (1 atrasada)'));
-  assert.deepEqual(await pagina.locator('.painel-bloco .tarefa-titulo').allTextContents(), [
+  await visivel(pagina.locator('.painel-data'));
+  assert.equal(await meta('habitos').textContent(), '1 de 2');
+  assert.equal(await meta('tarefas').textContent(), '2');
+  assert.deepEqual(await pagina.locator('[data-bloco="tarefas"] .tarefa-titulo').allTextContents(), [
     'Entregar o relatório',
     'Prova',
   ]);
-  assert.deepEqual(await pagina.locator('.painel-bloco .rotina-texto').allTextContents(), [
+  assert.deepEqual(await pagina.locator('[data-bloco="rotina"] .rotina-texto').allTextContents(), [
     'Levantar',
-    'Beber água',
-    'Arrumar a cama',
-  ]);
-
-  // Marcar um item ali mesmo anda o anel e vale na aba Rotinas.
-  await pagina.getByRole('checkbox', { name: /Levantar/ }).click();
-  await visivel(pagina.getByRole('img', { name: '25% da rotina feita' }));
-  assert.deepEqual(await pagina.locator('.painel-bloco .rotina-texto').allTextContents(), [
     'Beber água',
     'Arrumar a cama',
     'Sair',
   ]);
 
+  // Marcar o item de agora ali mesmo conta na rotina e vale na aba Rotinas.
+  await pagina.getByRole('checkbox', { name: /Levantar/ }).click();
+  await visivel(pagina.getByText('1 de 4'));
+
   // Concluir uma tarefa ali mesmo.
   await pagina.getByRole('checkbox', { name: 'Concluir: Prova' }).click();
   await pagina.waitForFunction(
-    () => document.querySelectorAll('.painel-bloco .tarefa').length === 1,
+    () => document.querySelectorAll('[data-bloco="tarefas"] .tarefa').length === 1,
     null,
     ESPERA,
   );
-  assert.equal(await contador('Tarefas').textContent(), '1');
+  assert.equal(await meta('tarefas').textContent(), '1');
 
-  // O + do painel cria tarefa; "Ver rotina completa" leva à aba Rotinas.
+  // O + do painel cria tarefa; o título do bloco da rotina leva à aba Rotinas.
   assert.equal(await pagina.locator('#fab').getAttribute('aria-label'), 'Nova tarefa');
-  await botao(pagina, 'Ver rotina completa').click();
+  await pagina.locator('[data-bloco="rotina"] .painel-titulo').click();
   await esperarTitulo(pagina, 'Rotinas - Foco');
-  await visivel(pagina.getByRole('textbox', { name: 'Título' })); // abre a nota da rotina
-  assert.equal(await pagina.getByRole('checkbox', { name: /Levantar/ }).getAttribute('aria-checked'), 'true');
+  assert.deepEqual(JSON.parse(await lerSalvo(pagina, CHAVE)).marcasRotina.porRotina.r, ['i1']);
   assert.deepEqual(erros, []);
 });
 
@@ -2040,10 +2037,8 @@ test('pausas: férias e feriados deixam os hábitos de folga e a pontuação nã
     ['Pausa', '2026-11-14', '2026-11-16'],
   ]);
   await botao(pagina, 'Painel').click();
-  assert.equal(
-    await pagina.locator('.painel-contador', { hasText: 'Hábitos' }).locator('b').textContent(),
-    '0 de 0',
-  );
+  await visivel(pagina.locator('.painel-data'));
+  assert.equal(await pagina.locator('[data-bloco="habitos"]').count(), 0);
 
   // Excluir o feriado: a sexta volta a ser um dia em branco e a sequência quebra de novo.
   await botao(pagina, 'Hábitos').click();
@@ -2099,9 +2094,8 @@ test('painel: o item do horário atual, quanto falta para o próximo e as sequê
     salvo,
     preparar: (contexto) => contexto.clock.install({ time: new Date('2026-11-13T07:10:00-03:00') }),
   });
-  const linhas = () => pagina.locator('.painel-bloco .rotina-item').allTextContents();
-  const emRisco = () =>
-    pagina.locator('.painel-bloco', { hasText: 'Sequências em risco' }).locator('.tarefa').allTextContents();
+  const linhas = () => pagina.locator('[data-bloco="rotina"] .rotina-item').allTextContents();
+  const emRisco = () => pagina.locator('[data-bloco="habitos"] .painel-risco').allTextContents();
 
   // Bloco vazio não deixa texto solto na tela: o Painel só tem elementos, nunca a palavra "null".
   const soElementos = () =>
@@ -2114,42 +2108,45 @@ test('painel: o item do horário atual, quanto falta para o próximo e as sequê
 
   // 07:10: o item das 07:00 é o de agora; o das 06:30 ficou para trás; o das 09:00 aparece com a contagem.
   await visivel(pagina.getByText('1 de 7 · 1 atrasado'));
-  assert.deepEqual(await linhas(), ['07:00Caféagora', 'Mochila', 'Chave', '09:00Bater o pontoem 1 h 50']);
+  const antes = await linhas();
+  assert.match(antes[0], /^07:00Café/);
+  assert.match(antes.at(-1), /^09:00Bater o pontoem 1 h 50/);
   assert.equal(await soElementos(), true, 'sem tarefa para hoje'); // o bloco das tarefas está vazio
 
-  // Marcar o item de agora: a lista segue dali, sem a etiqueta.
+  // Marcar o item de agora: ele continua ali, marcado, para o toque seguinte desmarcar.
   await pagina.getByRole('checkbox', { name: /Café/ }).click();
   await visivel(pagina.getByText('2 de 7 · 1 atrasado'));
-  assert.deepEqual(await linhas(), ['Mochila', 'Chave', 'Ônibus', '09:00Bater o pontoem 1 h 50']);
+  assert.equal(await pagina.getByRole('checkbox', { name: /Café/ }).getAttribute('aria-checked'), 'true');
 
   // O relógio anda com o Painel aberto: às 09:00 o item do ponto vira o de agora.
   await pagina.clock.fastForward('01:50:00');
-  await visivel(pagina.locator('.painel-bloco .rotina-item', { hasText: 'Bater o pontoagora' }));
-  assert.deepEqual(await linhas(), ['09:00Bater o pontoagora', '06:30Levantar', 'Mochila']);
+  await visivel(pagina.locator('.painel-agora', { hasText: 'Bater o ponto' }));
   await visivel(pagina.getByText('2 de 7 · 1 atrasado')); // só item com horário conta como atrasado
 
-  // Sequências em risco: da mais longa para a mais curta; feito hoje e sequência de um dia ficam fora.
-  assert.deepEqual(await emRisco(), ['Leitura5 dias seguidos', 'Água3 dias seguidos']);
+  // Sequências em risco: na linha do hábito; feito hoje e sequência de um dia ficam fora.
+  assert.deepEqual(await emRisco(), ['5 dias seguidos', '3 dias seguidos']);
+  assert.deepEqual(
+    await pagina.locator('[data-bloco="habitos"] .painel-habito-nome span').allTextContents(),
+    ['Leitura', 'Água', 'Alongar'],
+  );
 
   // Marcar ali mesmo: sim ou não vira feito na hora; o numérico abre a quantidade.
-  await pagina.getByRole('checkbox', { name: 'Marcar hoje: Leitura' }).click();
+  await botao(pagina, 'Leitura, hoje: não feito').click();
   await pagina.waitForFunction(
-    () => document.querySelectorAll('.painel-bloco .tarefa').length === 1,
+    () => document.querySelectorAll('[data-bloco="habitos"] .painel-habito').length === 2,
     null,
     ESPERA,
   );
   assert.equal(JSON.parse(await lerSalvo(pagina, CHAVE)).registros.h1['2026-11-13'], 'feito');
-  await pagina.getByRole('checkbox', { name: 'Marcar hoje: Água' }).click();
+  await pagina.getByRole('button', { name: /^Água, hoje/ }).click();
   await pagina.getByLabel(/Quantidade/).fill('8');
   await botao(pagina, 'Salvar').click();
   await pagina.waitForFunction(
-    () =>
-      ![...document.querySelectorAll('.grupo-titulo')].some((x) => x.textContent === 'Sequências em risco'),
+    () => document.querySelectorAll('[data-bloco="habitos"] .painel-habito').length === 1,
     null,
     ESPERA,
   );
   assert.equal(JSON.parse(await lerSalvo(pagina, CHAVE)).registros.h2['2026-11-13'], 8);
-  assert.equal(await soElementos(), true, 'sem tarefa e sem sequência em risco'); // os dois blocos vazios
   assert.deepEqual(erros, []);
 });
 
@@ -2767,7 +2764,7 @@ test('agenda e clima: nada é pedido à rede até ligar; clima e calendário apa
   });
 
   // Quem só atualizou o app: clima desligado, nenhum calendário, nenhuma chamada, nada gravado.
-  await visivel(pagina.getByText('Sem rotina'));
+  await visivel(pagina.locator('.painel-data'));
   await botao(pagina, 'Ajustes').click();
   await visivel(pagina.getByRole('switch', { name: 'Clima desligado' }));
   assert.deepEqual(await chamadasDeRede(pagina), []);
@@ -2814,9 +2811,9 @@ test('agenda e clima: nada é pedido à rede até ligar; clima e calendário apa
 
   // No Painel: a linha do clima logo abaixo da data e a agenda de hoje e de amanhã, em ordem.
   await botao(pagina, 'Fechar').click();
-  await visivel(pagina.getByText('São Paulo · 24° agora · 18° a 27° · chuva 60%'));
-  assert.deepEqual(await pagina.locator('.painel-bloco .grupo-titulo').allTextContents(), [
-    'Agenda de hoje',
+  await visivel(pagina.getByText('24° agora · 18° a 27° · chuva 60%'));
+  assert.deepEqual(await pagina.locator('[data-bloco="agenda"] .painel-dia').allTextContents(), [
+    'Hoje',
     'Amanhã',
   ]);
   assert.deepEqual(await agendaNaTela(pagina), [
@@ -2858,7 +2855,7 @@ test('agenda e clima: nada é pedido à rede até ligar; clima e calendário apa
 
   // Recarregar com o cache novo mostra tudo sem chamar a rede de novo.
   await recarregar(pagina);
-  await visivel(pagina.getByText('São Paulo · 24° agora · 18° a 27° · chuva 60%'));
+  await visivel(pagina.getByText('24° agora · 18° a 27° · chuva 60%'));
   assert.equal((await agendaNaTela(pagina)).length, 6);
   assert.deepEqual(await chamadasDeRede(pagina), []);
 
@@ -2920,14 +2917,14 @@ test('agenda e clima: sem rede o cache continua na tela; ao voltar, lê só o qu
     'api.open-meteo.com',
     'calendar.google.com',
   ]);
-  await visivel(pagina.getByText('São Paulo · 18° a 27° · chuva 60%'));
+  await visivel(pagina.getByText('18° a 27° · chuva 60%'));
   assert.deepEqual(await agendaNaTela(pagina), [['15:00', 'Evento guardado', 'Pessoal']]);
   assert.equal(await lerSalvo(pagina, CHAVE_REDE), guardado); // falha não regrava nada
 
   // A rede voltou e a pessoa voltou para o app: lê tudo de novo.
   await pagina.evaluate(() => sessionStorage.removeItem('teste:sem-rede'));
   await voltarAoApp();
-  await visivel(pagina.getByText('São Paulo · 24° agora · 18° a 27° · chuva 60%'));
+  await visivel(pagina.getByText('24° agora · 18° a 27° · chuva 60%'));
   await visivel(pagina.getByText('Dentista'));
   assert.equal((await agendaNaTela(pagina)).length, 5);
   assert.equal((await chamadasDeRede(pagina)).length, 4);
@@ -2979,7 +2976,7 @@ test('agenda e clima: sem rede o cache continua na tela; ao voltar, lê só o qu
 
 test('agenda e clima: no navegador, sem o plugin, a seção explica e o Painel não mostra nada', async (t) => {
   const { pagina, erros } = await abrir(t, { salvo: JSON.stringify({ versao: 5, aba: 'painel' }) });
-  await visivel(pagina.getByText('Sem rotina'));
+  await visivel(pagina.locator('.painel-data'));
   assert.equal(await pagina.locator('.painel-evento').count(), 0);
   assert.equal(await pagina.locator('.painel-data').count(), 1);
   // Sem tarefa para hoje, o bloco de tarefas não aparece (e não vira o texto "null").

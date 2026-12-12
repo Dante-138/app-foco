@@ -262,7 +262,6 @@ ul {
 :where(
   .rotina-item,
   .tarefa-corpo,
-  .painel-contador,
   .menu-item,
   .concluidas-topo,
   .habito-nome,
@@ -290,7 +289,6 @@ ul {
 
 .rotina-item:active,
 .tarefa-corpo:active,
-.painel-contador:active,
 .menu-item:active,
 .concluidas-topo:active,
 .habito-nome:active {
@@ -1439,131 +1437,6 @@ li.mudando-de-area.saindo {
   padding: 0 14px 0 16px;
   font-weight: 600;
   color: var(--texto-2);
-}
-
-/* ---------------------------------------------------------------- painel */
-
-.painel-data {
-  padding: 2px 16px 12px;
-  color: var(--texto-2);
-  font-size: 15px;
-  line-height: 20px;
-}
-
-.painel-data::first-letter {
-  text-transform: uppercase;
-}
-
-.painel-bloco {
-  padding: 8px 0 6px;
-}
-
-.painel-topo {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 8px 16px 6px;
-}
-
-.painel-anel {
-  position: relative;
-  flex: none;
-  display: grid;
-  place-items: center;
-  color: var(--acento);
-  line-height: 0;
-}
-
-.painel-anel b {
-  position: absolute;
-  font-size: 26px;
-  line-height: 1;
-  color: var(--texto);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-}
-
-.painel-rotina {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  font-size: 17px;
-  line-height: 22px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
-}
-
-.painel-rotina small {
-  font-size: 13px;
-  line-height: 18px;
-  letter-spacing: 0;
-  font-weight: 400;
-  color: var(--texto-2);
-}
-
-/* Quanto falta para o próximo item com horário ("em 40 min"), no fim da linha. */
-.painel-falta {
-  flex: none;
-  font-size: 13px;
-  color: var(--texto-2);
-  font-variant-numeric: tabular-nums;
-}
-
-.painel-pronto {
-  padding: 8px 16px;
-  color: var(--texto-2);
-}
-
-.painel-ver {
-  margin: 2px 8px 2px;
-}
-
-.painel-contadores {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin: 0 16px 12px;
-}
-
-.painel-contador {
-  display: grid;
-  gap: 4px;
-  padding: 16px;
-  border-radius: 16px;
-  background: var(--sup-1);
-  text-align: left;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--texto-2);
-}
-
-.painel-contador b {
-  font-size: 22px;
-  line-height: 28px;
-  color: var(--texto);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-}
-
-/* Agenda: a hora (ou "dia inteiro") numa coluna; ao lado, o título e o nome do calendário. */
-.painel-evento {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 8px 16px;
-}
-
-.painel-evento .hora {
-  min-width: 84px;
-}
-
-.painel-evento div {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-  overflow-wrap: anywhere;
 }
 
 /* ---------------------------------------------------------------- folhas */
