@@ -389,14 +389,20 @@ liga a sincronia com o Foco Web, e "Sair" desliga (o arquivo no Drive fica onde 
 - Onde fica: o arquivo `foco-sync.json`, na pasta oculta do app no Drive da própria pessoa
   (`appDataFolder`, escopo `drive.appdata`). O contrato do arquivo é o do Foco Web.
 - Como junta: cada pedaço dos dados tem um carimbo de hora; na junção vence o mais novo, e a
-  exclusão viaja como lápide. O app carimba toda edição ao salvar, mesmo desligado. Ao entrar, o
-  que ainda não tem carimbo recebe a hora de entrar: este aparelho vale como atual para o que não
-  tem hora conhecida. Arquivo de versão mais nova que a conhecida não é lido nem sobrescrito.
+  exclusão viaja como lápide. Só edição muda carimbo, e o app carimba toda edição ao salvar,
+  mesmo desligado. Na primeira execução com a sincronia, tudo o que já existia recebe a hora
+  daquele momento (guardada como `desde`, uma vez só); entrar não muda carimbo nenhum. Assim,
+  uma edição do site feita depois disso, em algo que o celular não tocou, vence, e uma cópia
+  velha do site perde para o celular. Num aparelho recém-instalado (nenhum dado gravado antes)
+  nada é carimbado e `desde` fica 0: quem entra recebe tudo do Drive por cima do estado de
+  fábrica. Sair mantém os carimbos. Arquivo de versão mais nova que a conhecida não é lido nem
+  sobrescrito.
 - O que o plugin faz: `ContaGoogle` (`ContaGooglePlugin.java`) só pede ao Google a autorização do
-  escopo e entrega o token a cada rodada; o token não é guardado. As chamadas ao Drive saem pelo
+  escopo e entrega o token a cada rodada; o token não é guardado, e "Sair" pede ao Google para
+  tirar o token do cache deste aparelho (a autorização da conta continua concedida). As chamadas ao Drive saem pelo
   `CapacitorHttp`, chamado direto, sem o remendo global de `fetch`, e a política de segurança da
-  página (CSP) não muda. O app roda uma rodada ao abrir, ao voltar para ele e 5 segundos depois
-  de cada mudança.
+  página (CSP) não muda. O app roda uma rodada ao abrir, ao voltar para ele (a menos que a última
+  tentativa tenha sido há menos de 30 segundos) e 5 segundos depois de cada mudança.
 - Cliente OAuth: o cliente do tipo Android vale por pacote e por assinatura (SHA-1). O app de
   verdade e a variante de PR (`io.github.dante138.foco.pr`, com chave de depuração do runner) são
   pacotes diferentes: a variante de PR precisa de cliente próprio para entrar. Nenhum ID de

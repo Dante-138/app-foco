@@ -3,9 +3,16 @@
 // os dados daqui por nucleo/sincronia-drive.js. O token vem do plugin local ContaGoogle
 // (ContaGooglePlugin.java) a cada rodada e não é guardado: fica só no aparelho, fora dos dados e
 // do backup. Desligada por padrão: sem entrar, nada vai para a rede.
-// Roda ao abrir, ao voltar para o app e 5 s depois de cada mudança, uma rodada por vez.
+// Roda ao abrir, ao voltar para o app (se a última tentativa foi há 30 s ou mais) e 5 s depois de
+// cada mudança, uma rodada por vez.
 
-import { estado, aplicarEstadoDaSincronia, guardarSincroGuardada, lerSincroGuardada } from './store.js';
+import {
+  estado,
+  aplicarEstadoDaSincronia,
+  guardarSincroGuardada,
+  instalacaoNova,
+  lerSincroGuardada,
+} from './store.js';
 import { hoje } from './nucleo/datas.js';
 import { uid } from './nucleo/ids.js';
 import { pedacos } from './nucleo/mesclar.js';
@@ -13,13 +20,15 @@ import {
   ERRO,
   PAUSA_APOS_MUDANCA_MS,
   RESULTADO,
+  aoSalvar,
   corpoDeGravacao,
+  deveSincronizarAoVoltar,
+  entrarNaSincro,
   idDaBusca,
+  iniciarSincro,
   juntar,
   lerSincro,
-  ligarSincro,
-  registrarMudancas,
-  sincroDesligada,
+  sairDaSincro,
   urlDeBusca,
   urlDeGravacao,
   urlDeLeitura,
@@ -41,6 +50,8 @@ let guardado = lerSincro(lerSincroGuardada());
 // Os pedaços dos dados na última gravação, para carimbar só o que mudou.
 let base = pedacos(estado);
 const fase = { rodando: false, denovo: false, erro: null };
+// Quando começou a última tentativa de rodada (null: ainda nenhuma), só em memória.
+let ultimaTentativa = null;
 // Sobe a cada Sair: a rodada em andamento vê que mudou e para sem gravar mais nada.
 let geracao = 0;
 let espera = null;
@@ -179,6 +190,7 @@ export async function sincronizar() {
   }
   fase.rodando = true;
   fase.erro = null;
+  ultimaTentativa = Date.now();
   avisarOuvintes();
   terminar(await tentar());
 }
@@ -194,39 +206,54 @@ export async function entrar() {
     return;
   }
   fase.erro = null;
-  if (!guardado.ligada) guardado = ligarSincro(guardado.carimbos, estado, Date.now());
+  guardado = entrarNaSincro(guardado, estado);
   guardarSincro();
   avisarOuvintes();
   await sincronizar();
 }
 
+// Tira o token de acesso do cache do Google neste aparelho. Falhar aqui (sem plugin, APK sem o
+// método, sem token) não impede de sair: não há o que limpar.
+async function limparToken() {
+  try {
+    await plugins().ContaGoogle.limparToken();
+  } catch {
+    /* nada a limpar */
+  }
+}
+
 export function sair() {
   geracao += 1;
   clearTimeout(espera);
-  // Os carimbos ficam: a sincronia desligada continua carimbando as edições.
-  guardado = { ...sincroDesligada(), carimbos: guardado.carimbos };
+  guardado = sairDaSincro(guardado);
   fase.erro = null;
   guardarSincro();
   avisarOuvintes();
+  limparToken();
 }
 
 // ------------------------------------------------------------- gatilhos
 
 export function iniciarSincronia() {
-  // Cada gravação dos dados carimba o que mudou, mesmo com a sincronia desligada, para a edição
-  // feita antes de entrar valer na primeira rodada. Se estiver ligada, marca uma rodada para daqui a 5 s.
-  window.addEventListener('foco:salvo', () => {
-    const registro = registrarMudancas(guardado.carimbos, base, estado, Date.now());
-    base = registro.pedacos;
-    if (!registro.mudou) return;
-    guardado = { ...guardado, carimbos: registro.carimbos };
+  // Primeira execução com a sincronia: carimba o que já existia, uma vez só (nucleo/sincronia-drive.js).
+  const inicio = iniciarSincro(guardado, estado, Date.now(), instalacaoNova);
+  if (inicio !== guardado) {
+    guardado = inicio;
     guardarSincro();
-    if (!guardado.ligada) return;
+  }
+  // Cada gravação dos dados carimba o que mudou, mesmo com a sincronia desligada, para a edição
+  // feita antes de entrar valer na primeira rodada. Ligada, marca uma rodada para daqui a 5 s.
+  window.addEventListener('foco:salvo', () => {
+    const feito = aoSalvar(guardado, base, estado, Date.now());
+    base = feito.pedacos;
+    guardado = feito.guardado;
+    if (feito.gravar) guardarSincro();
+    if (!feito.agendar) return;
     clearTimeout(espera);
     espera = setTimeout(sincronizar, PAUSA_APOS_MUDANCA_MS);
   });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) sincronizar();
+    if (!document.hidden && deveSincronizarAoVoltar(ultimaTentativa, Date.now())) sincronizar();
   });
   sincronizar();
 }

@@ -13,6 +13,8 @@ export const NOME_DO_ARQUIVO = 'foco-sync.json';
 export const FORMATO = 'foco-sync';
 export const VERSAO_DO_ARQUIVO = 1;
 export const PAUSA_APOS_MUDANCA_MS = 5000;
+// Ao voltar ao app, não sincroniza de novo se a última tentativa foi há menos que isto.
+export const PISO_AO_VOLTAR_MS = 30_000;
 
 export const RESULTADO = Object.freeze({
   OK: 'ok',
@@ -29,10 +31,12 @@ export const ERRO = Object.freeze({
 const ehObjeto = (valor) => valor !== null && typeof valor === 'object' && !Array.isArray(valor);
 
 // O que o app guarda da sincronia, fora dos dados e fora do backup (não é do formato v11):
-// { ligada, carimbos, ultima }. Os carimbos são guardados mesmo com a sincronia desligada: toda
-// edição é carimbada ao salvar, para valer na primeira rodada. Texto ilegível ou de tipo errado
-// vale como "desligada", sem carimbos.
-export const sincroDesligada = () => ({ ligada: false, carimbos: {}, ultima: null });
+// { ligada, carimbos, ultima, desde }. Os carimbos são guardados mesmo com a sincronia desligada:
+// toda edição é carimbada ao salvar, para valer na primeira rodada. "desde" é a hora em que os
+// dados que já existiam foram carimbados, uma vez só, na primeira execução com a sincronia (0 na
+// instalação nova, que não tem nada daqui para valer); null = essa execução ainda não houve.
+// Texto ilegível ou de tipo errado vale como "desligada", sem carimbos.
+export const sincroDesligada = () => ({ ligada: false, carimbos: {}, ultima: null, desde: null });
 
 // Texto JSON lido, ou null se não for JSON (dado de fora nunca derruba a sincronia).
 function lerJson(texto) {
@@ -51,17 +55,47 @@ export function lerSincro(texto) {
     ligada,
     carimbos: ehObjeto(dados.carimbos) ? dados.carimbos : {},
     ultima: ligada && Number.isSafeInteger(dados.ultima) && dados.ultima > 0 ? dados.ultima : null,
+    desde: Number.isSafeInteger(dados.desde) && dados.desde >= 0 ? dados.desde : null,
   };
 }
 
-// Ao ligar: o pedaço daqui que ainda não tem carimbo (nada o editou desde que o app carimba)
-// recebe a hora de ligar. O aparelho que está entrando vale como atual para o que não tem hora
-// conhecida; o que já tem carimbo (edição feita antes de entrar) mantém o seu.
-export function ligarSincro(carimbos, estado, agora) {
+// Dá "hora" aos pedaços dos dados que ainda não têm carimbo; os que têm ficam como estão.
+function carimbarOsSemHora(carimbos, estado, hora) {
   const novos = { ...carimbos };
-  for (const c of pedacos(estado).keys()) if (!Object.hasOwn(novos, c)) novos[c] = agora;
-  return { ligada: true, carimbos: novos, ultima: null };
+  for (const c of pedacos(estado).keys()) if (!Object.hasOwn(novos, c)) novos[c] = hora;
+  return novos;
 }
+
+// Primeira execução com a sincronia (guardado sem "desde"): todo pedaço que existe e ainda não
+// tem carimbo recebe "agora", e "desde" guarda essa hora. Uma vez só. Assim uma edição do site
+// feita depois disso, em pedaço que este aparelho não tocou, vence; e uma cópia velha do site
+// perde para a daqui. Instalação nova (não havia dado gravado antes desta execução): nada é
+// carimbado e "desde" fica 0, e quem entrar recebe tudo do Drive por cima do estado de fábrica.
+export function iniciarSincro(guardado, estado, agora, instalacaoNova) {
+  if (guardado.desde !== null) return guardado;
+  if (instalacaoNova) return { ...guardado, desde: 0 };
+  return { ...guardado, carimbos: carimbarOsSemHora(guardado.carimbos, estado, agora), desde: agora };
+}
+
+// Entrar: liga a sincronia e não muda carimbo nenhum. Se aparecer um pedaço sem carimbo (não
+// deveria, a primeira execução já deu um a todos), ele recebe "desde", nunca a hora de entrar.
+export function entrarNaSincro(guardado, estado) {
+  if (guardado.ligada) return guardado;
+  return {
+    ...guardado,
+    ligada: true,
+    ultima: null,
+    carimbos: carimbarOsSemHora(guardado.carimbos, estado, guardado.desde ?? 0),
+  };
+}
+
+// Sair: desliga e esquece a última rodada, mas mantém os carimbos e o "desde": a sincronia
+// desligada continua carimbando as edições.
+export const sairDaSincro = (guardado) => ({
+  ...sincroDesligada(),
+  carimbos: guardado.carimbos,
+  desde: guardado.desde,
+});
 
 const mudou = (antes, depois) => {
   if (antes.size !== depois.size) return true;
@@ -74,6 +108,28 @@ const mudou = (antes, depois) => {
 export function registrarMudancas(carimbos, antes, estado, agora) {
   const depois = pedacos(estado);
   return { carimbos: carimbar(carimbos, antes, depois, agora), pedacos: depois, mudou: mudou(antes, depois) };
+}
+
+// A decisão de cada gravação dos dados. Carimba o que mudou, ligada ou não. Devolve { guardado,
+// pedacos, gravar, agendar }: o estado da sincronia depois da gravação, os pedaços para a
+// próxima comparação, se o estado da sincronia precisa ser guardado e se uma rodada deve ser
+// marcada (só com a sincronia ligada e algo mudado).
+export function aoSalvar(guardado, antes, estado, agora) {
+  const registro = registrarMudancas(guardado.carimbos, antes, estado, agora);
+  return {
+    guardado: registro.mudou ? { ...guardado, carimbos: registro.carimbos } : guardado,
+    pedacos: registro.pedacos,
+    gravar: registro.mudou,
+    agendar: registro.mudou && guardado.ligada,
+  };
+}
+
+// Ao voltar ao app: sincroniza se não houve tentativa ainda, se a última foi há 30 s ou mais, ou
+// se o relógio voltou no tempo (a conta não vale).
+export function deveSincronizarAoVoltar(ultimaTentativa, agora) {
+  if (ultimaTentativa === null) return true;
+  const passou = agora - ultimaTentativa;
+  return passou < 0 || passou >= PISO_AO_VOLTAR_MS;
 }
 
 // ------------------------------------------------------------- endereços e corpo (Drive v3)

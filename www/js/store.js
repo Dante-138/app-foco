@@ -32,7 +32,7 @@ function carregar() {
       /* sem espaço para a cópia: segue sem ela */
     }
   }
-  return leitura;
+  return { ...leitura, instalacaoNova: bruto == null || bruto === '' };
 }
 
 const leitura = carregar();
@@ -41,6 +41,10 @@ export const estado = leitura.estado;
 
 // null quando a leitura deu certo; senão, um valor de PROBLEMA (nucleo/estado.js).
 export const problemaDeCarga = leitura.problema;
+
+// true quando não havia nenhum dado gravado antes desta execução: o app acabou de criar o estado
+// de fábrica (a sincronia usa isto para não carimbar o que a pessoa nunca fez).
+export const instalacaoNova = leitura.instalacaoNova;
 
 // Quantas correções a validação precisou fazer nos dados salvos.
 export const correcoesNaCarga = leitura.avisos.length;

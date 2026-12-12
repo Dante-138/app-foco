@@ -11,8 +11,10 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.gms.auth.api.identity.AuthorizationClient;
 import com.google.android.gms.auth.api.identity.AuthorizationRequest;
 import com.google.android.gms.auth.api.identity.AuthorizationResult;
+import com.google.android.gms.auth.api.identity.ClearTokenRequest;
 import com.google.android.gms.auth.api.identity.Identity;
 import com.google.android.gms.common.api.Scope;
 import java.util.Collections;
@@ -22,7 +24,9 @@ import java.util.Collections;
  * da pasta oculta do app (drive.appdata) pela API de autorização do Google Play Services e devolve
  * o token de acesso. Não há ID de cliente no código: o Google reconhece o app pelo pacote e pela
  * SHA-1 da chave de assinatura (cliente Android cadastrado no projeto do Google Cloud).
- * O token não é guardado aqui: cada chamada pede um novo ao Google Play Services.
+ * O token não é guardado aqui: cada chamada pede um novo ao Google Play Services. Ao sair, a página
+ * chama limparToken, que tira o token do cache local do Google Play Services (a autorização da
+ * conta continua concedida).
  */
 @CapacitorPlugin(name = "ContaGoogle")
 public class ContaGooglePlugin extends Plugin {
@@ -53,12 +57,38 @@ public class ContaGooglePlugin extends Plugin {
         pedir(call, false);
     }
 
-    private void pedir(PluginCall call, boolean podeAbrirTela) {
-        AuthorizationRequest pedido = AuthorizationRequest.builder()
+    /**
+     * Silencioso: tira o token de acesso do cache local do Google Play Services. Sem autorização
+     * ou sem token não há o que limpar e a chamada termina sem erro.
+     */
+    @PluginMethod
+    public void limparToken(PluginCall call) {
+        AuthorizationClient cliente = Identity.getAuthorizationClient(getActivity());
+        cliente
+            .authorize(pedidoDoEscopo())
+            .addOnSuccessListener(resultado -> {
+                String token = resultado.hasResolution() ? null : resultado.getAccessToken();
+                if (token == null) {
+                    call.resolve();
+                    return;
+                }
+                cliente
+                    .clearToken(ClearTokenRequest.builder().setToken(token).build())
+                    .addOnSuccessListener(nada -> call.resolve())
+                    .addOnFailureListener(erro -> call.reject("Falha ao limpar o token", erro));
+            })
+            .addOnFailureListener(erro -> call.reject("Falha ao limpar o token", erro));
+    }
+
+    private AuthorizationRequest pedidoDoEscopo() {
+        return AuthorizationRequest.builder()
             .setRequestedScopes(Collections.singletonList(new Scope(ESCOPO)))
             .build();
+    }
+
+    private void pedir(PluginCall call, boolean podeAbrirTela) {
         Identity.getAuthorizationClient(getActivity())
-            .authorize(pedido)
+            .authorize(pedidoDoEscopo())
             .addOnSuccessListener(resultado -> {
                 if (!resultado.hasResolution()) {
                     entregar(call, resultado);

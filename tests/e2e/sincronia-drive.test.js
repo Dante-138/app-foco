@@ -43,6 +43,7 @@ const arquivoDoSite = (tarefas, quando) => {
 
 // Põe na página o que o Android daria: o plugin ContaGoogle e o CapacitorHttp, com um Drive de
 // mentira. modo: 'ok', 'rede' (o CapacitorHttp falha), 'recusado' (o Google nega o token),
+// 'semLimpar' (limparToken falha, como num APK sem o método),
 // 'objeto' (a ponte devolve o arquivo já como objeto), 'cota' (o Drive responde 403) ou 'lento'
 // (a leitura do arquivo só termina quando a página chama window.liberarLeitura()).
 async function ligarAndroid(pagina, { arquivo = null, modo = 'ok' } = {}) {
@@ -50,7 +51,7 @@ async function ligarAndroid(pagina, { arquivo = null, modo = 'ok' } = {}) {
     ([inicial, modoInicial]) => {
       const drive = { arquivo: inicial, id: inicial === null ? null : 'arq1', chamadas: [], gravacoes: 0 };
       window.drive = drive;
-      window.pedidosDoGoogle = { autorizar: 0, token: 0 };
+      window.pedidosDoGoogle = { autorizar: 0, token: 0, limpar: 0 };
       window.Capacitor = {
         Plugins: {
           ContaGoogle: {
@@ -63,6 +64,11 @@ async function ligarAndroid(pagina, { arquivo = null, modo = 'ok' } = {}) {
               window.pedidosDoGoogle.token += 1;
               if (modoInicial === 'recusado') return Promise.reject(new Error('não autorizado'));
               return Promise.resolve({ token: 'token-de-teste' });
+            },
+            limparToken: () => {
+              window.pedidosDoGoogle.limpar += 1;
+              if (modoInicial === 'semLimpar') return Promise.reject(new Error('sem o método'));
+              return Promise.resolve();
             },
           },
           CapacitorHttp: {
@@ -130,11 +136,12 @@ test('sem entrar: nada vai para a rede, nem ao abrir, nem ao mudar dados, nem ao
   await pagina.waitForTimeout(500);
 
   assert.equal(await chamadas(pagina), 0);
-  assert.deepEqual(await pedidos(pagina), { autorizar: 0, token: 0 });
+  assert.deepEqual(await pedidos(pagina), { autorizar: 0, token: 0, limpar: 0 });
   // Desligada, mas a edição já foi carimbada, para valer na primeira rodada.
   const antes = await guardada(pagina);
   assert.equal(antes.ligada, false);
   assert.ok(Object.keys(antes.carimbos).some((k) => k.includes('tarefas')));
+  assert.ok(antes.desde > 0, 'a primeira execução guardou a hora em que carimbou o que já existia');
   await abrirSecao(pagina);
   assert.match(await estadoDaSecao(pagina).textContent(), /Desligada/);
   assert.deepEqual(erros, []);
@@ -385,5 +392,91 @@ test('APK antigo, sem o plugin: a seção diz que a sincronia chega com a próxi
   assert.equal(await botao(pagina, 'Entrar').count(), 0);
   await pagina.waitForTimeout(300);
   assert.equal(await pagina.evaluate(() => window.chamouHttp ?? false), false);
+  assert.deepEqual(erros, []);
+});
+
+test('Sair limpa o token do aparelho; se o plugin não souber limpar, sai do mesmo jeito', async (t) => {
+  for (const modo of ['ok', 'semLimpar']) {
+    const { pagina, erros } = await abrir(t, {
+      celular: true,
+      salvo: JSON.stringify(estadoCom([tarefa('t1', 'A')])),
+    });
+    await ligarAndroid(pagina, { modo });
+    await abrirSecao(pagina);
+    await botao(pagina, 'Entrar').click();
+    await pagina.waitForFunction(
+      () => document.querySelector('[role="status"]')?.textContent.startsWith('Sincronizado às'),
+      null,
+      ESPERA,
+    );
+    assert.equal((await pedidos(pagina)).limpar, 0, 'entrar não limpa');
+
+    await botao(pagina, 'Sair').click();
+    await pagina.waitForFunction(() => window.pedidosDoGoogle.limpar === 1, null, ESPERA);
+    assert.match(await estadoDaSecao(pagina).textContent(), /Desligada/, modo);
+    assert.equal((await guardada(pagina)).ligada, false, modo);
+    assert.deepEqual(erros, [], modo);
+  }
+});
+
+test('ao voltar ao app não sincroniza de novo se a última tentativa foi há menos de 30 s', async (t) => {
+  const { pagina, erros } = await abrir(t, {
+    celular: true,
+    salvo: JSON.stringify(estadoCom([tarefa('t1', 'A')])),
+  });
+  await ligarAndroid(pagina);
+  await abrirSecao(pagina);
+  await botao(pagina, 'Entrar').click();
+  await pagina.waitForFunction(
+    () => document.querySelector('[role="status"]')?.textContent.startsWith('Sincronizado às'),
+    null,
+    ESPERA,
+  );
+  const depoisDeEntrar = await chamadas(pagina);
+  assert.ok(depoisDeEntrar > 0);
+
+  await pagina.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await pagina.waitForTimeout(500);
+  assert.equal(await chamadas(pagina), depoisDeEntrar, 'voltou logo: nada novo');
+
+  // 31 s depois, sem esperar de verdade: o relógio da página anda.
+  await pagina.evaluate(() => {
+    const real = Date.now;
+    Date.now = () => real() + 31_000;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await pagina.waitForFunction((antes) => window.drive.chamadas.length > antes, depoisDeEntrar, ESPERA);
+  assert.deepEqual(erros, []);
+});
+
+test('instalação nova: nada é carimbado, "desde" é 0 e ao entrar o Drive vence o estado de fábrica', async (t) => {
+  const { pagina, erros } = await abrir(t, { celular: true });
+  // Reabre sem nenhum dado gravado, como num aparelho recém-instalado.
+  await pagina.evaluate(() => localStorage.clear());
+  await ligarAndroid(pagina, { arquivo: arquivoDoSite([tarefa('t1', 'Do Drive')], 1_000_000) });
+
+  const inicio = await guardada(pagina);
+  assert.equal(inicio.desde, 0);
+  assert.deepEqual(inicio.carimbos, {});
+
+  await abrirSecao(pagina);
+  await botao(pagina, 'Entrar').click();
+  await pagina.waitForFunction(
+    () => document.querySelector('[role="status"]')?.textContent.startsWith('Sincronizado às'),
+    null,
+    ESPERA,
+  );
+  assert.deepEqual(titulos(await salvas(pagina)), ['Do Drive']);
+  assert.equal((await guardada(pagina)).desde, 0);
+
+  // A primeira edição depois disso ganha carimbo de verdade.
+  const editadoEm = await pagina.evaluate(async () => {
+    const { estado, salvar } = await import('/js/store.js');
+    estado.tarefas[0].titulo = 'Editada aqui';
+    salvar();
+    return Date.now();
+  });
+  const carimbo = (await guardada(pagina)).carimbos[JSON.stringify(['item', 'tarefas', 't1'])];
+  assert.ok(carimbo >= editadoEm - 5000 && carimbo <= editadoEm + 5000);
   assert.deepEqual(erros, []);
 });
