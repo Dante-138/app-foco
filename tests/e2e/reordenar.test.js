@@ -4,9 +4,20 @@ import { CHAVE, ESPERA, botao, lerSalvo, prepararNavegador, visivel } from './ap
 
 const abrir = prepararNavegador();
 
+// Espera a lista assentar: nenhuma animação de lugar rodando. Ao levantar e ao soltar, as linhas
+// deslizam por uns 180 ms, e o mouse cru não espera isso: a caixa lida no meio do deslize não é a
+// do lugar final, e o aperto cai fora da alça.
+const assentada = (pagina) =>
+  pagina.waitForFunction(
+    () => document.querySelector('#conteudo').getAnimations({ subtree: true }).length === 0,
+    null,
+    ESPERA,
+  );
+
 // Segura o meio de "de" até a linha soltar (classe arrastando), leva o dedo um pouco acima do
 // meio de "ate" e solta.
 async function arrastar(pagina, de, ate) {
+  await assentada(pagina);
   const caixa = await de.boundingBox();
   const destino = await ate.boundingBox();
   const x = caixa.x + caixa.width / 2;
@@ -20,6 +31,7 @@ async function arrastar(pagina, de, ate) {
 
 // Segura o meio de "linha" até ela soltar e solta no mesmo lugar, sem mexer o dedo.
 async function segurarESoltar(pagina, linha) {
+  await assentada(pagina);
   const caixa = await linha.boundingBox();
   await pagina.mouse.move(caixa.x + caixa.width / 2, caixa.y + caixa.height / 2);
   await pagina.mouse.down();
