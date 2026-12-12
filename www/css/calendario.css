@@ -1,0 +1,195 @@
+/* Calendário do mês: a data do Painel que abre a folha, a grade e a lista do dia. */
+
+/* A data do Painel vira botão; continua com a cara da linha de data, com uma seta pequena. */
+button.painel-data {
+  display: block;
+  min-height: 48px;
+  text-align: left;
+}
+
+.cal-abrir .icone {
+  margin-left: 4px;
+  vertical-align: -4px;
+}
+
+.cal-folha {
+  display: grid;
+  gap: 8px;
+}
+
+.cal-cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -10px;
+}
+
+.cal-mes {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.cal-mes::first-letter {
+  text-transform: uppercase;
+}
+
+/* Sete colunas iguais: a primeira linha tem as letras dos dias da semana. */
+.cal-grade {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 0 -8px;
+}
+
+.cal-semana {
+  padding-bottom: 6px;
+  text-align: center;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--texto-2);
+}
+
+.cal-celula {
+  display: grid;
+  grid-template-rows: 28px 14px 12px;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 4px 2px;
+  border-radius: 12px;
+}
+
+.cal-celula.fora {
+  opacity: 0.45;
+}
+
+.cal-celula[aria-pressed='true'] {
+  background: var(--grupo);
+}
+
+.cal-numero {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hoje: o número num círculo cheio na cor de destaque, como no Google Agenda. */
+.cal-celula.hoje .cal-numero {
+  background: var(--acento);
+  color: var(--sobre-acento-forte);
+  font-weight: 600;
+}
+
+.cal-nome-rotina {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--texto-2);
+}
+
+.cal-marcas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  max-width: 100%;
+  overflow: hidden;
+  line-height: 0;
+}
+
+/* Evento: ponto na cor do calendário. Tarefa: círculo vazado, cheio quando feita. */
+.cal-evento {
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.cal-tarefa {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--texto-2);
+  border-radius: 50%;
+}
+
+.cal-tarefa.feita {
+  background: var(--texto-2);
+}
+
+.cal-mais {
+  font-size: 10px;
+  line-height: 10px;
+  color: var(--texto-2);
+}
+
+.cal-anel {
+  flex: none;
+  color: var(--acento);
+}
+
+/* Lista do dia escolhido. */
+.cal-dia .grupo-titulo {
+  padding: 8px 0 4px;
+}
+
+.cal-dia .grupo-titulo::first-letter {
+  text-transform: uppercase;
+}
+
+.cal-aviso {
+  padding: 4px 0;
+}
+
+.cal-lista {
+  margin: 0 -16px;
+}
+
+/* Coluna da esquerda, do tamanho do círculo da tarefa, e o texto ao lado. */
+.cal-lado {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 48px;
+  color: var(--texto-2);
+}
+
+.cal-corpo {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  align-content: center;
+  min-height: 48px;
+  padding: 8px 16px 8px 0;
+}
+
+.cal-evento.grande {
+  width: 12px;
+  height: 12px;
+}
+
+/* Hábito do dia: bolinha vazada na cor dele, cheia quando feito. */
+.cal-bola {
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+
+.cal-feito .cal-bola {
+  background: currentColor;
+}
