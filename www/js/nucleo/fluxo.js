@@ -103,9 +103,9 @@ export function moverTarefa(app, id, listaId) {
 // Ideia (ou problema) > tarefa: a mesma tarefa (mesmo id) passa da lista reservada para a lista
 // das comuns. Tarefa que não está numa reservada, ou falta de lista comum: nada muda.
 export function virarTarefa(app, id) {
-  const origem = app.tarefas.find((t) => t.id === id);
   const destino = listaDeTarefas(app);
-  return origem && reservada(origem.listaId) && destino ? moverTarefa(app, id, destino.id) : app;
+  const daReservada = app.tarefas.some((t) => t.id === id && reservada(t.listaId));
+  return destino && daReservada ? moverTarefa(app, id, destino.id) : app;
 }
 
 // O nome do hábito: o título da tarefa, até o limite de nome (sem deixar meio emoji no fim).

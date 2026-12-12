@@ -349,7 +349,7 @@ test('virarTarefa: com a lista Ideias aberta, vai para a primeira comum; problem
 });
 
 test('virarTarefa: só vale para tarefa de lista reservada', () => {
-  const base = app({ listas: LISTAS, tarefas });
+  const base = app({ listas: LISTAS, tarefas, listaAtiva: 'l2' });
   assert.equal(virarTarefa(base, 'c1'), base);
   assert.equal(virarTarefa(base, 'nao-existe'), base);
 });
@@ -487,6 +487,12 @@ test('porNaRotina: hábito ou rotina que não existe não muda nada', () => {
 test('porNaRotina: id de item já usado ou rotina cheia não mudam nada', () => {
   const base = comRotinas();
   assert.equal(porNaRotina(base, { habitoId: 'h1', rotinaId: 'r1', itemId: 'a' }), base);
+  const duas = { id: 'b', tipo: 'item', texto: 'Banho', habitoId: null };
+  const comDois = {
+    ...base,
+    rotinas: [{ ...base.rotinas[0], itens: [duas, ...base.rotinas[0].itens] }, base.rotinas[1]],
+  };
+  assert.equal(porNaRotina(comDois, { habitoId: 'h1', rotinaId: 'r1', itemId: 'a' }), comDois);
   const itens = Array.from({ length: 500 }, (_, i) => ({
     id: `i${i}`,
     tipo: 'item',
