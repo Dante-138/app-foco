@@ -345,14 +345,66 @@ test('texto que não cabe nas notas não é criado nem cortado; o Salvar espera'
   assert.equal(nova.notas, texto);
   assert.ok(nova.titulo.length <= 200 && nova.titulo.endsWith('palavra'));
 
-  // Texto de ideia com mais de 200 caracteres não vira tarefa comum: o Salvar de Tarefa espera.
+  // Texto de ideia com mais de 200 caracteres também cabe como tarefa: o campo continua com o
+  // limite de 200 para digitar, mas o texto que já está lá é dividido (testes abaixo).
   await botao(pagina, 'Nova tarefa').click();
   await pagina.getByRole('radio', { name: 'Ideia', exact: true }).click();
   await pagina.getByLabel('Texto').fill(texto);
   await pagina.getByRole('radio', { name: 'Tarefa', exact: true }).click();
   assert.equal(await pagina.getByLabel('Título').getAttribute('maxlength'), '200');
-  assert.equal(await botao(pagina, 'Salvar').isDisabled(), true);
+  assert.equal(await botao(pagina, 'Salvar').isDisabled(), false);
   await pagina.getByRole('radio', { name: 'Ideia', exact: true }).click();
   assert.equal(await botao(pagina, 'Salvar').isDisabled(), false);
+  assert.deepEqual(erros, []);
+});
+
+// Texto de demonstração com mais de 200 caracteres e espaços: a divisão tem de cair em fim de palavra.
+const longo = Array.from({ length: 36 }, (_, i) => `termo${i}`).join(' ');
+
+// A tarefa gravada de um texto longo: título de até 200 caracteres terminado em palavra inteira e o
+// texto inteiro nas notas.
+function conferirDivisao(tarefa, listaId) {
+  assert.ok(longo.length > 200);
+  assert.equal(tarefa.listaId, listaId);
+  assert.equal(tarefa.notas, longo);
+  assert.ok(tarefa.titulo.length > 150 && tarefa.titulo.length <= 200);
+  assert.ok(longo.startsWith(tarefa.titulo) && longo[tarefa.titulo.length] === ' ');
+}
+
+test('texto longo trocado de Ideia para Tarefa é dividido e criado na lista comum', async (t) => {
+  const { pagina, erros } = await abrir(t, { salvo: semear(), celular: true });
+
+  await botao(pagina, 'Nova tarefa').click();
+  await pagina.getByRole('radio', { name: 'Ideia', exact: true }).click();
+  await pagina.getByLabel('Texto').fill(longo);
+  await pagina.getByRole('radio', { name: 'Tarefa', exact: true }).click();
+  assert.equal(await botao(pagina, 'Salvar').isDisabled(), false);
+  await botao(pagina, 'Salvar').click();
+  await fechada(pagina);
+  await esperarSalvo(pagina, (e) => e.tarefas.length === 1);
+  conferirDivisao((await salvo(pagina)).tarefas[0], 'l');
+  assert.deepEqual(erros, []);
+});
+
+test('rascunho de ideia longa aberto na aba Tarefas vira tarefa dividida na lista aberta', async (t) => {
+  const { pagina, erros } = await abrir(t, { salvo: semear(), celular: true });
+
+  await botao(pagina, 'Nova tarefa').click();
+  await pagina.getByRole('radio', { name: 'Ideia', exact: true }).click();
+  await pagina.getByLabel('Texto').fill(longo);
+  await pagina.getByLabel('Texto').press('Escape');
+  await fechada(pagina);
+  assert.equal((await salvo(pagina)).tarefas.length, 0);
+
+  // Fora do Painel o modo volta a Tarefa, com o texto no campo e o Salvar ligado.
+  await botao(pagina, 'Tarefas').click();
+  await botao(pagina, 'Nova tarefa').click();
+  assert.equal(await pagina.getByRole('radiogroup').count(), 0);
+  assert.equal(await pagina.getByLabel('Título').inputValue(), longo);
+  assert.equal(await botao(pagina, 'Salvar').isDisabled(), false);
+  await botao(pagina, 'Salvar').click();
+  await fechada(pagina);
+  await esperarSalvo(pagina, (e) => e.tarefas.length === 1);
+  conferirDivisao((await salvo(pagina)).tarefas[0], 'l');
   assert.deepEqual(erros, []);
 });

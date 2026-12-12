@@ -136,14 +136,11 @@ export function abrirNovaTarefa({ noPainel = false } = {}) {
   // Ideia e problema: só o texto e os detalhes.
   const ehTarefa = () => modo === TAREFA;
 
-  // Dá para gravar? Tarefa: título com texto e dentro do limite (o campo só passa dele depois de
-  // trocar de Ideia para Tarefa). Ideia e problema: o que o núcleo aceita (vazio ou notas acima do
-  // limite não cabem).
-  const cabe = () => {
-    const texto = titulo.value.trim();
-    if (ehTarefa()) return texto !== '' && texto.length <= LIMITES.tituloTarefa;
-    return textoDaCaptura(titulo.value, notas.value) !== null;
-  };
+  // Dá para gravar? O que o núcleo aceita, nos três modos: vazio ou notas acima do limite não
+  // cabem. Texto de mais de 200 caracteres (rascunho de ideia, ou troca de Ideia para Tarefa) é
+  // dividido como na ideia: o título é o começo, cortado em fim de palavra, e o texto vai inteiro
+  // para as notas.
+  const cabe = () => textoDaCaptura(titulo.value, notas.value) !== null;
 
   function desenhar() {
     const textos = MODOS.find((m) => m.id === modo);
@@ -222,9 +219,7 @@ export function abrirNovaTarefa({ noPainel = false } = {}) {
   const gravar = () => {
     if (!cabe()) return false;
     if (ehTarefa()) {
-      if (criar({ ...dados, titulo: titulo.value.trim(), notas: notas.value.trim() }, !noPainel)) {
-        return true;
-      }
+      if (criar({ ...dados, ...textoDaCaptura(titulo.value, notas.value) }, !noPainel)) return true;
       fechar();
       avisar(SEM_LISTA_DE_TAREFAS);
       return false;
