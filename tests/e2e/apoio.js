@@ -13,6 +13,19 @@ export const visivel = (alvo) => alvo.waitFor({ state: 'visible', ...ESPERA });
 export const botao = (pagina, nome) => pagina.getByRole('button', { name: nome, exact: true });
 export const lerSalvo = (pagina, chave) => pagina.evaluate((k) => localStorage.getItem(k), chave);
 
+// Recarrega a página depois que o histórico assentou. Fechar uma folha desfaz a guarda
+// do histórico com um history.back() que só termina um instante depois; recarregar no
+// meio disso aborta a navegação (net::ERR_ABORTED). Assentado quer dizer: a guarda
+// existe se, e somente se, há uma folha aberta.
+export async function recarregar(pagina) {
+  await pagina.waitForFunction(
+    () => (document.querySelector('dialog[open]') !== null) === (window.history.state?.folha === true),
+    null,
+    ESPERA,
+  );
+  await pagina.reload();
+}
+
 // Sobe o servidor e o navegador para o arquivo de teste que chamar, e devolve "abrir".
 // salvo: texto gravado no armazenamento antes de o app carregar (undefined = nada salvo).
 // celular: tela do Galaxy A36, com toque e a regra de janela do Chrome do Android.

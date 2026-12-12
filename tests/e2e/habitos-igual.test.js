@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CHAVE, ESPERA, botao, lerSalvo, prepararNavegador, visivel } from './apoio.js';
+import { CHAVE, ESPERA, botao, lerSalvo, prepararNavegador, recarregar, visivel } from './apoio.js';
 
 const abrir = prepararNavegador();
 
@@ -102,7 +102,7 @@ test('filtro do Loop: ordenar por nome e por cor, de novo inverte, e a ordem fic
   assert.deepEqual(await nomes(pagina), ['Correr', 'água', 'Leitura']); // amarelo, azul, verde
 
   // A escolha vale depois de recarregar, e a ordem guardada nos dados não muda.
-  await pagina.reload();
+  await recarregar(pagina);
   await visivel(botao(pagina, 'Leitura'));
   assert.deepEqual(await nomes(pagina), ['Correr', 'água', 'Leitura']);
   assert.deepEqual(
@@ -275,7 +275,7 @@ test('segurar e arrastar com "Por nome" passa para Manualmente, grava a ordem da
     await pagina.getByRole('menuitemradio', { name: 'Manualmente' }).getAttribute('aria-checked'),
     'true',
   );
-  await pagina.reload();
+  await recarregar(pagina);
   await visivel(botao(pagina, 'Leitura'));
   assert.deepEqual(await nomes(pagina), ['Correr', 'Água', 'Leitura']);
   assert.deepEqual(erros, []);
