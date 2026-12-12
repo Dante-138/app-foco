@@ -408,3 +408,30 @@ test('rascunho de ideia longa aberto na aba Tarefas vira tarefa dividida na list
   conferirDivisao((await salvo(pagina)).tarefas[0], 'l');
   assert.deepEqual(erros, []);
 });
+
+test('rotina cheia: Pôr na rotina avisa por cima, sem Desfazer, e a rotina não muda', async (t) => {
+  const itens = Array.from({ length: 500 }, (_, i) => ({
+    id: `i${i}`,
+    tipo: 'item',
+    texto: `Passo ${i}`,
+    hora: null,
+    habitoId: null,
+  }));
+  const { pagina, erros } = await abrir(t, {
+    salvo: semear({
+      aba: 'habitos',
+      rotinas: [{ id: 'r1', nome: 'Manhã', itens }],
+      habitos: [{ id: 'h', nome: 'Alongar', cor: 'azul', tipo: 'simnao' }],
+    }),
+    celular: true,
+  });
+
+  await botao(pagina, 'Alongar').click();
+  await maisOpcoes(pagina, 'Alongar');
+  await pagina.getByRole('menuitem', { name: 'Pôr na rotina' }).click();
+  await fechada(pagina);
+  await porCima(aviso(pagina).filter({ hasText: 'Uma rotina pode ter até 500 linhas.' }));
+  assert.equal(await botao(pagina, 'Desfazer').count(), 0);
+  assert.equal((await salvo(pagina)).rotinas[0].itens.length, 500);
+  assert.deepEqual(erros, []);
+});
