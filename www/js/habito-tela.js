@@ -393,7 +393,8 @@ function frequenciaDe(habito, registro, dia) {
 // --------------------------------------------------------------- a tela
 
 // acoes: { alternar(habito, dia), pedirValor(habito, dia, aoGravar), editar(habito, aoSalvar),
-//          arquivar(habito, fecharTela), excluir(habito, fecharTela) }
+//          arquivar(habito, fecharTela), excluir(habito, fecharTela),
+//          porNaRotina(habito, fecharTela) }
 export function abrirTelaDoHabito(habito, acoes) {
   const titulo = h('h1', { class: 'tela-titulo' }, habito.nome);
   const corpo = h('div', { class: 'tela-corpo' });
@@ -455,6 +456,10 @@ export function abrirTelaDoHabito(habito, acoes) {
               rotulo: habito.arquivado ? 'Desarquivar' : 'Arquivar',
               acao: () => acoes.arquivar(habito, fechar),
             },
+            // Sem rotina não há onde pôr: a opção nem aparece.
+            ...(estado.rotinas.length
+              ? [{ rotulo: 'Pôr na rotina', acao: () => acoes.porNaRotina(habito, fechar) }]
+              : []),
             { rotulo: 'Excluir', acao: () => acoes.excluir(habito, fechar) },
           ],
           { rotulo: 'Mais opções' },

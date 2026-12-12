@@ -10,12 +10,14 @@ import { LIMITES } from './nucleo/esquema.js';
 import { descrever } from './nucleo/repeticao.js';
 import { LIMITE_DE_SUBTAREFAS } from './nucleo/subtarefas.js';
 import { rotuloDoChip } from './nucleo/tarefas-lista.js';
+import { RESERVADAS } from './nucleo/fluxo.js';
 import { pedirPermissaoSeFaltar } from './lembretes.js';
 import { h, icone, redesenhar } from './ui.js';
 import { abrirFolhaTarefas, folhaDeOpcoes } from './tarefas-folhas.js';
 import { iconeTarefas } from './tarefas-icones.js';
 import { escolherDataHora, semData } from './tarefa-data.js';
 import { concluirTarefa, excluirTarefa, reabrir } from './tarefas-acoes.js';
+import { virarHabitoDaTarefa, virarTarefaDaIdeia } from './fluxo-acoes.js';
 
 // "Avisa 1 e 3 dias antes" para a linha da data; nada quando a tarefa não tem aviso antecipado.
 function textoDosAvisos(avisos) {
@@ -215,7 +217,7 @@ function linhaDasSubtarefas(tarefa) {
   };
 }
 
-function seletorDaLista(tarefa) {
+function seletorDaLista(tarefa, aoMudar) {
   const nome = () => estado.listas.find((l) => l.id === tarefa.listaId)?.nome ?? estado.listas[0].nome;
   const botao = h('button', {
     type: 'button',
@@ -232,6 +234,7 @@ function seletorDaLista(tarefa) {
             tarefa.listaId = l.id;
             salvar();
             desenhar();
+            aoMudar();
           },
         })),
       }),
@@ -321,9 +324,36 @@ export function abrirDetalhe(tarefa) {
     tarefa.feita ? 'Marcar como não concluída' : 'Marcar como concluída',
   );
 
+  // Só a ideia e o problema (tarefa de lista reservada) viram tarefa; o botão acompanha a lista.
+  const virar = h(
+    'button',
+    {
+      type: 'button',
+      class: 'tarefa-tela-virar',
+      onclick: () => {
+        gravarTudo();
+        fechar();
+        virarTarefaDaIdeia(tarefa);
+      },
+    },
+    'Virar tarefa',
+  );
+  const mostrarVirar = () => {
+    virar.hidden = !RESERVADAS.includes(tarefa.listaId);
+  };
+  mostrarVirar();
+
   const opcoes = () =>
     folhaDeOpcoes({
       opcoes: [
+        {
+          rotulo: 'Virar hábito',
+          acao: () => {
+            gravarTudo();
+            fechar();
+            virarHabitoDaTarefa(tarefa);
+          },
+        },
         {
           rotulo: 'Excluir',
           acao: () => {
@@ -357,13 +387,13 @@ export function abrirDetalhe(tarefa) {
           icone('pontos'),
         ),
       ),
-      seletorDaLista(tarefa),
+      seletorDaLista(tarefa, mostrarVirar),
       titulo,
       linhaComIcone('detalhes', notas),
       linhaDaData(tarefa),
       subtarefas.elemento,
     ),
-    h('div', { class: 'tarefa-tela-rodape' }, concluir),
+    h('div', { class: 'tarefa-tela-rodape' }, virar, concluir),
   );
 
   const fechar = abrirFolhaTarefas({

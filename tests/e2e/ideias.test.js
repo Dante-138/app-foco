@@ -1,0 +1,324 @@
+// Ideia e problema: anotar pelo "+" do Painel, ver no bloco Ideias, e daí virar tarefa, hábito e
+// item de rotina, com o Desfazer em cada passo. Na tela do celular (501 px).
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { CHAVE, ESPERA, botao, lerSalvo, prepararNavegador, visivel } from './apoio.js';
+
+const abrir = prepararNavegador();
+
+const semear = (extra = {}) =>
+  JSON.stringify({
+    versao: 11,
+    aba: 'painel',
+    rotinas: [
+      {
+        id: 'r1',
+        nome: 'Manhã',
+        itens: [{ id: 'i1', tipo: 'item', texto: 'Café', hora: null, habitoId: null }],
+      },
+    ],
+    listas: [{ id: 'l', nome: 'Faculdade' }],
+    tarefas: [],
+    ...extra,
+  });
+
+const salvo = async (pagina) => JSON.parse(await lerSalvo(pagina, CHAVE));
+const fechada = (pagina) => pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
+const bloco = (pagina, chave) => pagina.locator(`[data-bloco="${chave}"]`);
+const aviso = (pagina) => pagina.locator('.aviso');
+// O botão de três pontos da tela aberta (a da tarefa ou a do hábito), não o da aba por baixo.
+const maisOpcoes = (pagina, tela) =>
+  pagina.getByRole('dialog', { name: tela }).getByRole('button', { name: 'Mais opções' }).click();
+
+// O Salvar lê o campo na hora de gravar: espera o armazenamento refletir antes de conferir.
+const esperarSalvo = (pagina, teste) =>
+  pagina.waitForFunction(
+    ([chave, corpo]) =>
+      new Function('estado', `return (${corpo})(estado)`)(JSON.parse(localStorage.getItem(chave))),
+    [CHAVE, teste.toString()],
+    ESPERA,
+  );
+
+async function anotar(pagina, tipo, texto, detalhe = null) {
+  await pagina.getByRole('radio', { name: tipo, exact: true }).click();
+  await pagina.getByLabel('Texto').fill(texto);
+  if (detalhe) {
+    await botao(pagina, tipo === 'Problema' ? 'Adicionar solução' : 'Adicionar detalhes').click();
+    await pagina.getByRole('textbox', { name: tipo === 'Problema' ? 'Solução' : 'Detalhes' }).fill(detalhe);
+  }
+}
+
+test('o + do Painel anota ideia e problema; o bloco Ideias mostra; as duas listas aparecem na aba Tarefas', async (t) => {
+  const { pagina, erros } = await abrir(t, { salvo: semear(), celular: true });
+
+  await botao(pagina, 'Nova tarefa').click();
+  // Três escolhas no alto; Tarefa é a que vem marcada, com data e estrela como sempre.
+  const tipos = pagina.getByRole('radiogroup', { name: 'Tipo' });
+  await visivel(tipos);
+  assert.deepEqual(await tipos.getByRole('radio').allTextContents(), ['Tarefa', 'Ideia', 'Problema']);
+  await visivel(pagina.getByRole('radio', { name: 'Tarefa', exact: true, checked: true }));
+  await visivel(botao(pagina, 'Definir data/hora'));
+  await visivel(botao(pagina, 'Adicionar estrela'));
+
+  // Ideia: só o texto e os detalhes. Enter grava e deixa a folha aberta, ainda em Ideia.
+  await pagina.getByRole('radio', { name: 'Ideia', exact: true }).click();
+  await visivel(pagina.getByPlaceholder('Nova ideia'));
+  await pagina.getByLabel('Texto').fill('Cartão de visita com QR');
+  await botao(pagina, 'Adicionar detalhes').click();
+  await pagina.getByRole('textbox', { name: 'Detalhes' }).fill('Frente e verso');
+  assert.equal(await botao(pagina, 'Definir data/hora').count(), 0);
+  assert.equal(await botao(pagina, 'Adicionar estrela').count(), 0);
+  await pagina.getByLabel('Texto').press('Enter');
+  await esperarSalvo(pagina, (e) => e.tarefas.length === 1);
+  assert.equal(await pagina.getByLabel('Texto').inputValue(), '');
+  await visivel(pagina.getByRole('radio', { name: 'Ideia', exact: true, checked: true }));
+
+  // Problema: os detalhes são a solução. Salvar grava e fecha.
+  await anotar(pagina, 'Problema', 'Alarme não toca no domingo', 'Conferir a repetição');
+  await botao(pagina, 'Salvar').click();
+  await fechada(pagina);
+
+  const dados = await salvo(pagina);
+  assert.deepEqual(dados.listas, [
+    { id: 'l', nome: 'Faculdade' },
+    { id: 'ideias', nome: 'Ideias' },
+    { id: 'problemas', nome: 'Problemas' },
+  ]);
+  const resumo = dados.tarefas.map((x) => [x.listaId, x.titulo, x.notas, x.prazo, x.estrela, x.feita]);
+  assert.deepEqual(resumo, [
+    ['ideias', 'Cartão de visita com QR', 'Frente e verso', null, false, false],
+    ['problemas', 'Alarme não toca no domingo', 'Conferir a repetição', null, false, false],
+  ]);
+
+  // No Painel: o total no título e, das duas, a mais recente primeiro; só o problema leva rótulo.
+  const ideias = bloco(pagina, 'ideias');
+  await visivel(ideias.locator('.painel-titulo', { hasText: 'Ideias2' }));
+  assert.deepEqual(await ideias.locator('li').allInnerTexts(), [
+    'Problema\nAlarme não toca no domingo',
+    'Cartão de visita com QR',
+  ]);
+
+  // O título abre a lista na aba Tarefas; as duas listas são listas normais.
+  await ideias.locator('.painel-titulo').click();
+  await visivel(pagina.locator('.tasks-aba.ativa', { hasText: 'Ideias' }));
+  await visivel(pagina.getByText('Cartão de visita com QR'));
+  await visivel(pagina.locator('.tasks-aba', { hasText: 'Problemas' }));
+  assert.deepEqual(erros, []);
+});
+
+test('ideia vira tarefa, hábito e item de rotina, e cada passo se desfaz', async (t) => {
+  const { pagina, erros } = await abrir(t, { salvo: semear(), celular: true });
+
+  await botao(pagina, 'Nova tarefa').click();
+  await anotar(pagina, 'Ideia', 'Beber água ao acordar');
+  await botao(pagina, 'Salvar').click();
+  await fechada(pagina);
+  const id = (await salvo(pagina)).tarefas[0].id;
+  const tarefa = async () => (await salvo(pagina)).tarefas.find((x) => x.id === id);
+  const listaDe = (lista) =>
+    esperarSalvo(pagina, new Function('e', `return e.tarefas[0].listaId === '${lista}'`));
+
+  // Virar tarefa: a mesma tarefa passa para a lista comum. Desfazer devolve para a Ideias.
+  await bloco(pagina, 'ideias').getByRole('button', { name: 'Beber água ao acordar' }).click();
+  await visivel(pagina.locator('dialog[open].tarefa-tela'));
+  await botao(pagina, 'Virar tarefa').click();
+  await fechada(pagina);
+  await visivel(aviso(pagina).filter({ hasText: 'Virou tarefa' }));
+  await listaDe('l');
+  assert.equal(await bloco(pagina, 'ideias').count(), 0, 'sem ideia em aberto o bloco some');
+  await botao(pagina, 'Desfazer').click();
+  await listaDe('ideias');
+  await visivel(bloco(pagina, 'ideias'));
+
+  // De novo, sem desfazer; agora é uma tarefa comum e o botão não aparece mais.
+  await bloco(pagina, 'ideias').getByRole('button', { name: 'Beber água ao acordar' }).click();
+  await botao(pagina, 'Virar tarefa').click();
+  await fechada(pagina);
+  await listaDe('l');
+  await botao(pagina, 'Tarefas').click();
+  await pagina.getByText('Beber água ao acordar').click();
+  await visivel(pagina.locator('dialog[open].tarefa-tela'));
+  assert.equal(await botao(pagina, 'Virar tarefa').isVisible(), false);
+
+  // Virar hábito: nasce o hábito diário com o nome da tarefa e a tarefa é concluída.
+  await maisOpcoes(pagina, 'Tarefa');
+  await botao(pagina, 'Virar hábito').click();
+  await fechada(pagina);
+  await visivel(aviso(pagina).filter({ hasText: 'Virou hábito' }));
+  let dados = await salvo(pagina);
+  assert.deepEqual(
+    dados.habitos.map((x) => [x.nome, x.tipo, x.diasDaSemana.length, x.arquivado]),
+    [['Beber água ao acordar', 'simnao', 7, false]],
+  );
+  assert.equal((await tarefa()).feita, true);
+  await botao(pagina, 'Desfazer').click();
+  await esperarSalvo(pagina, (e) => e.habitos.length === 0 && e.tarefas[0].feita === false);
+
+  await pagina.getByText('Beber água ao acordar').click();
+  await maisOpcoes(pagina, 'Tarefa');
+  await botao(pagina, 'Virar hábito').click();
+  await fechada(pagina);
+  await esperarSalvo(pagina, (e) => e.habitos.length === 1 && e.tarefas[0].feita === true);
+
+  // Pôr na rotina: com uma rotina só, vai direto; o item fica ligado ao hábito.
+  await botao(pagina, 'Hábitos').click();
+  await botao(pagina, 'Beber água ao acordar').click();
+  await visivel(pagina.locator('dialog[open].tela-cheia'));
+  await maisOpcoes(pagina, 'Beber água ao acordar');
+  await pagina.getByRole('menuitem', { name: 'Pôr na rotina' }).click();
+  await fechada(pagina);
+  await visivel(aviso(pagina).filter({ hasText: 'Posto na rotina' }));
+  dados = await salvo(pagina);
+  assert.deepEqual(
+    dados.rotinas[0].itens.map((x) => [x.texto, x.habitoId === dados.habitos[0].id]),
+    [
+      ['Café', false],
+      ['Beber água ao acordar', true],
+    ],
+  );
+  assert.equal(dados.habitos.length, 1, 'o hábito continua existindo');
+  await botao(pagina, 'Desfazer').click();
+  await esperarSalvo(pagina, (e) => e.rotinas[0].itens.length === 1 && e.habitos.length === 1);
+  assert.deepEqual(erros, []);
+});
+
+test('com duas rotinas, Pôr na rotina pergunta qual; fechar a pergunta não muda nada', async (t) => {
+  const habito = { id: 'h', nome: 'Alongar', cor: 'azul', tipo: 'simnao' };
+  const rotinas = [
+    { id: 'r1', nome: 'Manhã', itens: [] },
+    { id: 'r2', nome: 'Noite', itens: [] },
+  ];
+  const { pagina, erros } = await abrir(t, {
+    salvo: semear({ aba: 'habitos', habitos: [habito], rotinas }),
+    celular: true,
+  });
+
+  const noMenu = async () => {
+    await maisOpcoes(pagina, 'Alongar');
+    await pagina.getByRole('menuitem', { name: 'Pôr na rotina' }).click();
+  };
+  await botao(pagina, 'Alongar').click();
+  await noMenu();
+  await visivel(pagina.getByRole('button', { name: 'Noite', exact: true }));
+  await pagina.keyboard.press('Escape');
+  await visivel(pagina.getByRole('dialog', { name: 'Alongar' }));
+  assert.deepEqual(
+    (await salvo(pagina)).rotinas.map((r) => r.itens.length),
+    [0, 0],
+  );
+
+  await noMenu();
+  await pagina.getByRole('button', { name: 'Noite', exact: true }).click();
+  await fechada(pagina);
+  await esperarSalvo(pagina, (e) => e.rotinas[0].itens.length === 0 && e.rotinas[1].itens.length === 1);
+  assert.deepEqual(erros, []);
+});
+
+test('sem rotina, o menu do hábito não oferece Pôr na rotina', async (t) => {
+  const { pagina, erros } = await abrir(t, {
+    salvo: semear({ aba: 'habitos', rotinas: [], habitos: [{ id: 'h', nome: 'Alongar', cor: 'azul' }] }),
+    celular: true,
+  });
+  await botao(pagina, 'Alongar').click();
+  await maisOpcoes(pagina, 'Alongar');
+  await visivel(pagina.getByRole('menuitem', { name: 'Excluir' }));
+  assert.equal(await pagina.getByRole('menuitem', { name: 'Pôr na rotina' }).count(), 0);
+  assert.deepEqual(erros, []);
+});
+
+test('tarefa comum nasce na lista padrão fora da aba Tarefas e na lista aberta dentro dela', async (t) => {
+  const listas = [
+    { id: 'ideias', nome: 'Ideias' },
+    { id: 'l', nome: 'Faculdade' },
+  ];
+  const { pagina, erros } = await abrir(t, {
+    salvo: semear({ listas, listaAtiva: 'ideias' }),
+    celular: true,
+  });
+
+  // Painel: a Ideias está aberta na aba Tarefas, mas a tarefa comum vai para a primeira comum.
+  await botao(pagina, 'Nova tarefa').click();
+  await pagina.getByLabel('Título').fill('Pagar a conta');
+  await botao(pagina, 'Salvar').click();
+  await fechada(pagina);
+  await esperarSalvo(pagina, (e) => e.tarefas.length === 1 && e.tarefas[0].listaId === 'l');
+
+  // Aba Tarefas: sem as três escolhas, e a tarefa nasce na lista aberta, mesmo a reservada.
+  await botao(pagina, 'Tarefas').click();
+  await botao(pagina, 'Nova tarefa').click();
+  await visivel(pagina.getByLabel('Título'));
+  assert.equal(await pagina.getByRole('radiogroup').count(), 0);
+  await pagina.getByLabel('Título').fill('Anotada na lista aberta');
+  await botao(pagina, 'Salvar').click();
+  await fechada(pagina);
+  await esperarSalvo(pagina, (e) => e.tarefas.length === 2 && e.tarefas.some((x) => x.listaId === 'ideias'));
+  assert.deepEqual(erros, []);
+});
+
+test('sem lista comum nada é criado, o texto fica e o aviso diz o que falta', async (t) => {
+  const ideia = { id: 't1', listaId: 'ideias', titulo: 'Ideia solta', criadaEm: 1 };
+  const { pagina, erros } = await abrir(t, {
+    salvo: semear({ listas: [{ id: 'ideias', nome: 'Ideias' }], tarefas: [ideia] }),
+    celular: true,
+  });
+
+  await botao(pagina, 'Nova tarefa').click();
+  await pagina.getByLabel('Título').fill('Pagar a conta');
+  await pagina.getByLabel('Título').press('Enter');
+  await visivel(aviso(pagina).filter({ hasText: 'Falta uma lista de tarefas' }));
+  assert.equal(await pagina.getByLabel('Título').inputValue(), 'Pagar a conta');
+  assert.equal((await salvo(pagina)).tarefas.length, 1);
+
+  // Ideia e problema não dependem de lista comum.
+  await pagina.getByRole('radio', { name: 'Ideia', exact: true }).click();
+  await pagina.getByLabel('Texto').press('Enter');
+  await esperarSalvo(pagina, (e) => e.tarefas.length === 2);
+  await pagina.getByRole('radio', { name: 'Ideia', exact: true }).press('Escape');
+  await fechada(pagina);
+
+  // Virar tarefa sem lista comum: a ideia fica onde está e o aviso diz o mesmo.
+  await bloco(pagina, 'ideias').getByRole('button', { name: 'Ideia solta' }).click();
+  await botao(pagina, 'Virar tarefa').click();
+  await fechada(pagina);
+  await visivel(aviso(pagina).filter({ hasText: 'Falta uma lista de tarefas' }));
+  assert.equal((await salvo(pagina)).tarefas.find((x) => x.id === 't1').listaId, 'ideias');
+  assert.deepEqual(erros, []);
+});
+
+test('texto que não cabe nas notas não é criado nem cortado; o Salvar espera', async (t) => {
+  const { pagina, erros } = await abrir(t, { salvo: semear(), celular: true });
+  const texto = 'palavra '.repeat(190).trim(); // 1519 caracteres
+  const solucao = 'solução '.repeat(70).trim(); // 559 caracteres: com o texto passa de 2000
+
+  await botao(pagina, 'Nova tarefa').click();
+  await pagina.getByRole('radio', { name: 'Problema', exact: true }).click();
+  assert.equal(await pagina.getByLabel('Texto').getAttribute('maxlength'), '2000');
+  await pagina.getByLabel('Texto').fill(texto);
+  await botao(pagina, 'Adicionar solução').click();
+  await pagina.getByRole('textbox', { name: 'Solução' }).fill(solucao);
+  assert.equal(await botao(pagina, 'Salvar').isDisabled(), true);
+  await pagina.getByLabel('Texto').press('Enter');
+  assert.equal((await salvo(pagina)).tarefas.length, 0);
+  assert.equal(await pagina.getByLabel('Texto').inputValue(), texto);
+
+  // Sem a solução cabe: o título é a primeira linha cortada em fim de palavra e o texto vai inteiro.
+  await pagina.getByRole('textbox', { name: 'Solução' }).fill('');
+  assert.equal(await botao(pagina, 'Salvar').isDisabled(), false);
+  await botao(pagina, 'Salvar').click();
+  await fechada(pagina);
+  const [nova] = (await salvo(pagina)).tarefas;
+  assert.equal(nova.notas, texto);
+  assert.ok(nova.titulo.length <= 200 && nova.titulo.endsWith('palavra'));
+
+  // Texto de ideia com mais de 200 caracteres não vira tarefa comum: o Salvar de Tarefa espera.
+  await botao(pagina, 'Nova tarefa').click();
+  await pagina.getByRole('radio', { name: 'Ideia', exact: true }).click();
+  await pagina.getByLabel('Texto').fill(texto);
+  await pagina.getByRole('radio', { name: 'Tarefa', exact: true }).click();
+  assert.equal(await pagina.getByLabel('Título').getAttribute('maxlength'), '200');
+  assert.equal(await botao(pagina, 'Salvar').isDisabled(), true);
+  await pagina.getByRole('radio', { name: 'Ideia', exact: true }).click();
+  assert.equal(await botao(pagina, 'Salvar').isDisabled(), false);
+  assert.deepEqual(erros, []);
+});
