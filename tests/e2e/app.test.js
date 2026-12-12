@@ -7,6 +7,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { iniciarServidor } from '../../tools/serve.mjs';
+import { abrirComRedeEstavel, TENTATIVAS } from '../../tools/rede-dos-testes.mjs';
 import { entrarNaSecao, fecharAjustes, recarregar, resumoDaSecao } from './apoio.js';
 
 const CHAVE = 'foco:v1';
@@ -33,46 +34,64 @@ after(async () => {
 // armazenamento antes de o app carregar (undefined = nada salvo). "toque" liga a
 // tela de toque no navegador, para os testes de gesto.
 async function abrir(t, { salvo, esquemaDeCor = 'dark', toque = false, celular = false, preparar } = {}) {
-  const contexto = await navegador.newContext({
-    viewport: { width: 500, height: 1000 },
-    locale: 'pt-BR',
-    timezoneId: 'America/Sao_Paulo',
-    colorScheme: esquemaDeCor,
-    hasTouch: toque || celular,
-    // celular: tela do Galaxy A36 com a regra de janela do Chrome do Android (meta viewport).
-    ...(celular
-      ? { isMobile: true, viewport: { width: 501, height: 1085 }, deviceScaleFactor: 2.15625 }
-      : {}),
-  });
-  t.after(() => contexto.close());
-  await preparar?.(contexto); // para o teste instalar algo antes de o app carregar
-
-  const erros = [];
-  const novaPagina = async () => {
-    const pagina = await contexto.newPage();
-    pagina.on('pageerror', (erro) => erros.push(`exceção: ${erro.message}`));
-    pagina.on('console', (mensagem) => {
-      if (mensagem.type() === 'error') erros.push(`console: ${mensagem.text()}`);
+  // Uma tentativa é a abertura inteira. Se a rede da máquina muda no meio da carga, abre de novo
+  // do zero (contexto novo), até TENTATIVAS vezes; qualquer outro erro segue como antes.
+  const tentar = async () => {
+    const contexto = await navegador.newContext({
+      viewport: { width: 500, height: 1000 },
+      locale: 'pt-BR',
+      timezoneId: 'America/Sao_Paulo',
+      colorScheme: esquemaDeCor,
+      hasTouch: toque || celular,
+      // celular: tela do Galaxy A36 com a regra de janela do Chrome do Android (meta viewport).
+      ...(celular
+        ? { isMobile: true, viewport: { width: 501, height: 1085 }, deviceScaleFactor: 2.15625 }
+        : {}),
     });
-    return pagina;
+    try {
+      await preparar?.(contexto); // para o teste instalar algo antes de o app carregar
+
+      const erros = [];
+      const falhas = [];
+      const novaPagina = async () => {
+        const pagina = await contexto.newPage();
+        pagina.on('pageerror', (erro) => erros.push(`exceção: ${erro.message}`));
+        pagina.on('console', (mensagem) => {
+          if (mensagem.type() === 'error') erros.push(`console: ${mensagem.text()}`);
+        });
+        return pagina;
+      };
+
+      if (salvo !== undefined) {
+        // Grava o armazenamento antes de qualquer script do app, só na primeira
+        // abertura da aba: o sessionStorage marca que já foi feito, então recarregar
+        // a página não repõe o valor original.
+        await contexto.addInitScript(
+          ([chave, valor]) => {
+            if (sessionStorage.getItem('teste:semeado')) return;
+            sessionStorage.setItem('teste:semeado', '1');
+            localStorage.setItem(chave, valor);
+          },
+          [CHAVE, salvo],
+        );
+      }
+
+      const pagina = await novaPagina();
+      pagina.on('requestfailed', (requisicao) => falhas.push(requisicao.failure()?.errorText ?? ''));
+      await pagina.goto(url);
+      return { contexto, pagina, erros, falhas, novaPagina };
+    } catch (erro) {
+      await contexto.close();
+      throw erro;
+    }
   };
 
-  if (salvo !== undefined) {
-    // Grava o armazenamento antes de qualquer script do app, só na primeira
-    // abertura da aba: o sessionStorage marca que já foi feito, então recarregar
-    // a página não repõe o valor original.
-    await contexto.addInitScript(
-      ([chave, valor]) => {
-        if (sessionStorage.getItem('teste:semeado')) return;
-        sessionStorage.setItem('teste:semeado', '1');
-        localStorage.setItem(chave, valor);
-      },
-      [CHAVE, salvo],
-    );
-  }
-
-  const pagina = await novaPagina();
-  await pagina.goto(url);
+  const { contexto, pagina, erros, novaPagina } = await abrirComRedeEstavel(tentar, {
+    desfazer: (aberto) => aberto.contexto.close(),
+    avisar: (n) =>
+      t.diagnostic(`rede mudou durante a carga: abrindo de novo (tentativa ${n + 1} de ${TENTATIVAS})`),
+  });
+  t.after(() => contexto.close());
   return { pagina, erros, novaPagina };
 }
 

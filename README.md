@@ -404,7 +404,7 @@ www/js/                 interface: monta o DOM e chama o núcleo
 
 tests/unidade/          testes do núcleo e das ferramentas (node --test)
 tests/e2e/              testes de ponta a ponta no Chrome
-tools/                  servidor de desenvolvimento e portão de commits
+tools/                  servidor de desenvolvimento, portão de commits e apoio dos testes
 ```
 
 ## Sincronia pelo Google Drive
