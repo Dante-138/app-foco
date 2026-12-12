@@ -112,6 +112,13 @@ async function dedoNo(pagina, alvo) {
   };
 }
 
+// Um toque curto no centro do elemento.
+async function tocar(pagina, alvo) {
+  const dedo = await dedoNo(pagina, alvo);
+  await dedo.toque();
+  await dedo.fechar();
+}
+
 const salvo = async (pagina) => JSON.parse(await lerSalvo(pagina, CHAVE));
 const bloco = (pagina, chave) => pagina.locator(`[data-bloco="${chave}"]`);
 const titulo = (pagina) => pagina.title();
@@ -288,17 +295,17 @@ test('dia sem nada: só a data no alto, sem bloco, sem barras e sem texto de aju
 test('o título do bloco abre a aba; segurar o bloco faz o mesmo', async (t) => {
   const { pagina, erros } = await abrir(t, { salvo: semear(), celular: true, preparar: comRelogio() });
 
-  await bloco(pagina, 'tarefas').locator('.painel-titulo').click();
+  await tocar(pagina, bloco(pagina, 'tarefas').locator('.painel-titulo'));
   await naAba(pagina, 'Tarefas - Foco');
   await botao(pagina, 'Painel').click();
   await naAba(pagina, 'Painel - Foco');
 
-  await bloco(pagina, 'habitos').locator('.painel-titulo').click();
+  await tocar(pagina, bloco(pagina, 'habitos').locator('.painel-titulo'));
   await naAba(pagina, 'Hábitos - Foco');
   await botao(pagina, 'Painel').click();
   await naAba(pagina, 'Painel - Foco');
 
-  await bloco(pagina, 'rotina').locator('.painel-titulo').click();
+  await tocar(pagina, bloco(pagina, 'rotina').locator('.painel-titulo'));
   await naAba(pagina, 'Rotinas - Foco');
   await botao(pagina, 'Painel').click();
   await naAba(pagina, 'Painel - Foco');
@@ -314,7 +321,7 @@ test('o título do bloco abre a aba; segurar o bloco faz o mesmo', async (t) => 
 test('a data abre o calendário do mês', async (t) => {
   const { pagina, erros } = await abrir(t, { salvo: semear(), celular: true, preparar: comRelogio() });
 
-  await pagina.locator('.painel-data').click();
+  await tocar(pagina, pagina.locator('.painel-data'));
   await visivel(pagina.locator('dialog[open]'));
   assert.deepEqual(erros, []);
 });
@@ -330,7 +337,7 @@ test('as três barras: número, folha com de onde vem e sem hábito a barra most
   ]);
   assert.deepEqual(await barras.locator('b').allTextContents(), ['1/3', '0/4', '0/2']);
 
-  await barras.nth(2).click();
+  await tocar(pagina, barras.nth(2));
   const folha = pagina.locator('dialog[open]');
   await visivel(folha);
   assert.equal(await folha.locator('.painel-parcelas li').count(), 2);
@@ -353,6 +360,22 @@ test('o próximo aviso aparece com hora, título e origem; sem o plugin o bloco 
   assert.deepEqual(erros, []);
 });
 
+test('o próximo aviso é o de hoje à noite, não o lembrete de amanhã cedo que vem antes na lista', async (t) => {
+  // O plano lista os avisos das tarefas e depois os do dia: o de amanhã 09:00 vem primeiro.
+  const { pagina, erros } = await abrir(t, {
+    salvo: semear({ tarefas: [tarefa('t1', 'Ligar para o banco', '2026-11-14')] }),
+    celular: true,
+    preparar: comRelogioELembretes,
+  });
+
+  const linha = bloco(pagina, 'aviso').locator('.painel-aviso-linha');
+  await visivel(linha);
+  assert.equal(await linha.locator('b').textContent(), '22:00');
+  assert.equal(await linha.locator('span').textContent(), 'Revisão do dia');
+  assert.equal(await linha.locator('small').textContent(), 'Revisão do dia');
+  assert.deepEqual(erros, []);
+});
+
 test('marcar no Painel mantém a rolagem onde está', async (t) => {
   // Muita tarefa para a tela rolar; o item da rotina fica no alto e o último hábito no fim.
   const muitas = Array.from({ length: 8 }, (_, i) => tarefa(`t${i + 10}`, `Tarefa ${i + 1}`, DIA));
@@ -370,7 +393,7 @@ test('marcar no Painel mantém a rolagem onde está', async (t) => {
   const antes = await conteudo.evaluate((el) => el.scrollTop);
   assert.ok(antes > 0, 'a tela rola');
 
-  await pagina.getByRole('checkbox', { name: 'Concluir: Tarefa 1' }).click();
+  await tocar(pagina, pagina.getByRole('checkbox', { name: 'Concluir: Tarefa 1' }));
   await pagina.waitForFunction(
     () => document.querySelectorAll('[data-bloco="tarefas"] .tarefa').length === 7,
     null,

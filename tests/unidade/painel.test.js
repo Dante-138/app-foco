@@ -405,6 +405,27 @@ test('próximo aviso: o primeiro do plano que ainda não passou, com hora, títu
   });
 });
 
+test('próximo aviso: com a lista fora de ordem, o de menor momento (tarefas e depois avisos do dia)', () => {
+  // Como o plano chega do app: os avisos das tarefas e, colados depois, os do dia.
+  const avisos = [
+    { quando: '2026-11-14T09:00', titulo: 'Ligar para o banco', tipo: 'tarefa' },
+    { quando: '2026-11-13T22:00', titulo: 'Revisão do dia', tipo: 'noite' },
+  ];
+  const aviso = resumoDoDia({ ...vazio, avisos }).aviso;
+  assert.equal(aviso.quando, '2026-11-13T22:00');
+  assert.equal(aviso.titulo, 'Revisão do dia');
+  assert.equal(aviso.rotuloDoDia, '');
+});
+
+test('próximo aviso: empate de momento fica com o primeiro da lista', () => {
+  const avisos = [
+    { quando: '2026-11-13T19:00', titulo: 'Depois', tipo: 'noite' },
+    { quando: '2026-11-13T18:00', titulo: 'Primeiro', tipo: 'tarefa' },
+    { quando: '2026-11-13T18:00', titulo: 'Segundo', tipo: 'habito' },
+  ];
+  assert.equal(resumoDoDia({ ...vazio, avisos }).aviso.titulo, 'Primeiro');
+});
+
 test('próximo aviso: de amanhã diz "amanhã"; de outro dia, a data; sem plano ou tudo passado, nada', () => {
   const de = (quando, tipo) => resumoDoDia({ ...vazio, avisos: [{ quando, titulo: 'x', tipo }] }).aviso;
   assert.equal(de('2026-11-14T07:00', 'manha').rotuloDoDia, 'amanhã');

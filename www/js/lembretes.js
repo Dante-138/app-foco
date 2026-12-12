@@ -87,8 +87,8 @@ function planoEm(agoraDasTarefas, agoraDoDia, { semLimite = false } = {}) {
   });
 }
 
-// Os avisos que o app vai disparar, do mais próximo ao mais distante, para o Painel mostrar o
-// próximo. Vazio sem o plugin de notificações (no navegador nada dispara) e com os avisos
+// Os avisos que o app vai disparar (os das tarefas e depois os do dia, cada grupo em ordem, sem
+// reordenar entre eles), para o Painel escolher o próximo. Vazio sem o plugin de notificações (no navegador nada dispara) e com os avisos
 // desligados em Ajustes. A permissão do sistema não entra: ela é assíncrona.
 export function avisosPlanejados() {
   if (!lembretesDisponiveis()) return [];

@@ -148,10 +148,15 @@ function barras({ habitos, rotina, tarefas, dia }) {
 }
 
 // O próximo aviso que o app vai disparar: { quando, hora, titulo, origem, rotuloDaOrigem,
-// rotuloDoDia }. avisos: o plano de notificações (ordenado por momento, cada um com quando,
-// titulo e tipo); o que já passou fica de fora. rotuloDoDia é vazio quando o aviso é de hoje.
+// rotuloDoDia }. avisos: o plano de notificações, em qualquer ordem (cada um com quando, titulo
+// e tipo); o que já passou fica de fora, e entre os que faltam vale o de menor quando (empate: o
+// primeiro da lista). rotuloDoDia é vazio quando o aviso é de hoje.
 function proximoAviso(avisos, dia, hora) {
-  const aviso = avisos.find((a) => a.quando > `${dia}T${hora}`);
+  const agora = `${dia}T${hora}`;
+  let aviso = null;
+  for (const candidato of avisos) {
+    if (candidato.quando > agora && (!aviso || candidato.quando < aviso.quando)) aviso = candidato;
+  }
   if (!aviso) return null;
   const doAviso = aviso.quando.slice(0, 10);
   const rotuloDoDia =

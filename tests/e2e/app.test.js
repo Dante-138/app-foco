@@ -1830,25 +1830,40 @@ test('painel: rotina de agora, hábitos que faltam e tarefas de hoje; marca e co
     preparar: (contexto) => contexto.clock.install({ time: new Date('2026-11-13T07:10:00-03:00') }),
   });
   const meta = (bloco) => pagina.locator(`[data-bloco="${bloco}"] .painel-titulo small`);
+  const barras = () => pagina.locator('[data-bloco="barras"] .painel-barra b').allTextContents();
+  const textosDaRotina = () => pagina.locator('[data-bloco="rotina"] .rotina-texto').allTextContents();
 
   assert.equal(await pagina.title(), 'Painel - Foco');
   await visivel(pagina.locator('.painel-data'));
   assert.equal(await meta('habitos').textContent(), '1 de 2');
+  assert.equal(await meta('rotina').textContent(), '0 de 4');
+  assert.deepEqual(await barras(), ['1/2', '0/4', '0/2']); // Disciplina, Execução, Entrega
   assert.equal(await meta('tarefas').textContent(), '2');
   assert.deepEqual(await pagina.locator('[data-bloco="tarefas"] .tarefa-titulo').allTextContents(), [
     'Entregar o relatório',
     'Prova',
   ]);
-  assert.deepEqual(await pagina.locator('[data-bloco="rotina"] .rotina-texto').allTextContents(), [
-    'Levantar',
-    'Beber água',
-    'Arrumar a cama',
-    'Sair',
+  // A atrasada vem primeiro e mostra a data dela em destaque; a de hoje mostra só a hora.
+  assert.deepEqual(await pagina.locator('[data-bloco="tarefas"] .tarefa-sub').allTextContents(), [
+    '2 de jan. de 2020',
+    '19:30',
   ]);
+  assert.deepEqual(await pagina.locator('[data-bloco="tarefas"] .tarefa-sub.atrasada').allTextContents(), [
+    '2 de jan. de 2020',
+  ]);
+  assert.equal(
+    await pagina.locator('[data-bloco="tarefas"] .tarefa').first().locator('.tarefa-sub.atrasada').count(),
+    1,
+  );
+  assert.deepEqual(await textosDaRotina(), ['Levantar', 'Beber água', 'Arrumar a cama', 'Sair']);
 
   // Marcar o item de agora ali mesmo conta na rotina e vale na aba Rotinas.
   await pagina.getByRole('checkbox', { name: /Levantar/ }).click();
   await visivel(pagina.getByText('1 de 4'));
+  assert.equal(await meta('rotina').textContent(), '1 de 4');
+  assert.deepEqual(await barras(), ['1/2', '1/4', '0/2']);
+  assert.deepEqual(await textosDaRotina(), ['Levantar', 'Beber água', 'Arrumar a cama', 'Sair']);
+  assert.equal(await pagina.getByRole('checkbox', { name: /Levantar/ }).getAttribute('aria-checked'), 'true');
 
   // Concluir uma tarefa ali mesmo.
   await pagina.getByRole('checkbox', { name: 'Concluir: Prova' }).click();
@@ -1864,6 +1879,11 @@ test('painel: rotina de agora, hábitos que faltam e tarefas de hoje; marca e co
   await pagina.locator('[data-bloco="rotina"] .painel-titulo').click();
   await esperarTitulo(pagina, 'Rotinas - Foco');
   assert.deepEqual(JSON.parse(await lerSalvo(pagina, CHAVE)).marcasRotina.porRotina.r, ['i1']);
+  // E a marca feita no Painel aparece na tela da aba: a nota aberta mostra o item marcado.
+  await visivel(pagina.getByText('Mais 1 item marcado'));
+  await pagina.getByRole('button', { name: 'Manhã' }).click();
+  await visivel(pagina.getByRole('checkbox', { name: /Levantar/ }));
+  assert.equal(await pagina.getByRole('checkbox', { name: /Levantar/ }).getAttribute('aria-checked'), 'true');
   assert.deepEqual(erros, []);
 });
 
@@ -2096,19 +2116,31 @@ test('painel: o item do horário atual, quanto falta para o próximo e as sequê
 
   // 07:10: o item das 07:00 é o de agora; o das 06:30 ficou para trás; o das 09:00 aparece com a contagem.
   await visivel(pagina.getByText('1 de 7 · 1 atrasado'));
-  const antes = await linhas();
-  assert.match(antes[0], /^07:00Café/);
-  assert.match(antes.at(-1), /^09:00Bater o pontoem 1 h 50/);
+  assert.deepEqual(await linhas(), [
+    '07:00Café',
+    'Mochila',
+    'Chave',
+    'Ônibus',
+    '09:00Bater o pontoem 1 h 50',
+  ]);
   assert.equal(await soElementos(), true, 'sem tarefa para hoje'); // o bloco das tarefas está vazio
 
   // Marcar o item de agora: ele continua ali, marcado, para o toque seguinte desmarcar.
   await pagina.getByRole('checkbox', { name: /Café/ }).click();
   await visivel(pagina.getByText('2 de 7 · 1 atrasado'));
   assert.equal(await pagina.getByRole('checkbox', { name: /Café/ }).getAttribute('aria-checked'), 'true');
+  assert.deepEqual(await linhas(), [
+    '07:00Café',
+    'Mochila',
+    'Chave',
+    'Ônibus',
+    '09:00Bater o pontoem 1 h 50',
+  ]);
 
   // O relógio anda com o Painel aberto: às 09:00 o item do ponto vira o de agora.
   await pagina.clock.fastForward('01:50:00');
   await visivel(pagina.locator('.painel-agora', { hasText: 'Bater o ponto' }));
+  assert.deepEqual(await linhas(), ['09:00Bater o ponto', '06:30Levantar', 'Mochila', 'Chave']);
   await visivel(pagina.getByText('2 de 7 · 1 atrasado')); // só item com horário conta como atrasado
 
   // Sequências em risco: na linha do hábito; feito hoje e sequência de um dia ficam fora.
@@ -2135,6 +2167,8 @@ test('painel: o item do horário atual, quanto falta para o próximo e as sequê
     ESPERA,
   );
   assert.equal(JSON.parse(await lerSalvo(pagina, CHAVE)).registros.h2['2026-11-13'], 8);
+  assert.deepEqual(await emRisco(), []); // nenhuma sequência em risco sobrou
+  assert.equal(await soElementos(), true, 'sem sequência em risco e sem tarefa'); // só elementos, nunca "null"
   assert.deepEqual(erros, []);
 });
 
