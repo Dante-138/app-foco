@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CHAVE, ESPERA, botao, lerSalvo, prepararNavegador, visivel } from './apoio.js';
+import { CHAVE, ESPERA, botao, entrarNaSecao, lerSalvo, prepararNavegador, visivel } from './apoio.js';
 
 const abrir = prepararNavegador();
 
@@ -472,6 +472,7 @@ test('lista: a busca é o topo, como no Keep; Ajustes à direita dela e o + gran
 
   // Os Ajustes ficam à direita da busca, onde o Keep põe a conta.
   await pagina.locator('.notas-topo').getByRole('button', { name: 'Ajustes', exact: true }).click();
+  await entrarNaSecao(pagina, 'sobre');
   await visivel(pagina.getByText(/^Versão \d+\.\d+\.\d+ · desenvolvimento$/));
   assert.deepEqual(erros, []);
 });

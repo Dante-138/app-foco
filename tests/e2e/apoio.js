@@ -17,12 +17,15 @@ export const lerSalvo = (pagina, chave) => pagina.evaluate((k) => localStorage.g
 // do histórico com um history.back() que só termina um instante depois; recarregar no
 // meio disso aborta a navegação (net::ERR_ABORTED). Assentado quer dizer: a guarda
 // existe se, e somente se, há uma folha aberta.
-export async function recarregar(pagina) {
-  await pagina.waitForFunction(
+export const assentado = (pagina) =>
+  pagina.waitForFunction(
     () => (document.querySelector('dialog[open]') !== null) === (window.history.state?.folha === true),
     null,
     ESPERA,
   );
+
+export async function recarregar(pagina) {
+  await assentado(pagina);
   await pagina.reload();
 }
 
@@ -83,4 +86,22 @@ export function prepararNavegador() {
     await pagina.goto(url);
     return { pagina, erros };
   };
+}
+
+// Ajustes é uma lista de seções (nucleo/ajustes.js). Com a lista aberta, entra na seção pelo id.
+export const resumoDaSecao = (pagina, id) =>
+  pagina.locator(`[data-secao="${id}"] .ajuste-resumo`).textContent();
+
+export async function entrarNaSecao(pagina, id) {
+  await pagina.locator(`[data-secao="${id}"] .ajuste-linha`).click();
+  await pagina.getByRole('button', { name: 'Voltar', exact: true }).waitFor({ state: 'visible', ...ESPERA });
+}
+
+// Da página de uma seção: o voltar da barra leva à lista, e o seguinte fecha os Ajustes.
+export async function fecharAjustes(pagina) {
+  const voltar = pagina.getByRole('button', { name: 'Voltar', exact: true });
+  await voltar.click();
+  await pagina.locator('.ajuste-lista').waitFor({ state: 'visible', ...ESPERA });
+  await voltar.click();
+  await pagina.waitForFunction(() => !document.querySelector('dialog'), null, ESPERA);
 }

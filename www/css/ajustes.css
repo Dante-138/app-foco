@@ -1,0 +1,150 @@
+/* Ajustes: a lista de seções e as páginas de cada uma (dentro de uma tela cheia, ver habitos.css) */
+
+.ajustes-corpo {
+  padding: 0 0 calc(24px + var(--base-segura));
+}
+
+/* ------------------------------------------------------------ lista */
+
+.ajuste-lista {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ajuste-linha {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 64px;
+  padding: 8px 12px 8px 20px;
+  text-align: left;
+  color: var(--texto);
+}
+
+.ajuste-linha:active {
+  background: var(--toque);
+}
+
+.ajuste-linha > .icone {
+  flex: none;
+  color: var(--acento);
+}
+
+.ajuste-linha .ajuste-seta {
+  flex: none;
+  color: var(--texto-3);
+}
+
+.ajuste-texto {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+
+.ajuste-nome {
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.ajuste-resumo {
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--texto-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ajuste-resumo:empty {
+  display: none;
+}
+
+/* ----------------------------------------------------------- páginas */
+
+.ajuste-pagina {
+  display: grid;
+  gap: 16px;
+  padding: 8px 20px 0;
+}
+
+.ajuste-pagina > .botao {
+  justify-self: start;
+}
+
+.ajuste-pagina .linha-botoes {
+  min-height: 48px;
+}
+
+/* Interruptor: a linha toda é o botão; o aria-checked diz se está ligado. */
+.ajuste-chave {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 56px;
+  padding: 4px 0;
+  text-align: left;
+  color: var(--texto);
+}
+
+.ajuste-chave .ajuste-sub {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--texto-2);
+}
+
+.chave {
+  flex: none;
+  position: relative;
+  width: 44px;
+  height: 26px;
+  border-radius: 13px;
+  background: var(--apagado);
+  transition: background 120ms linear;
+}
+
+.chave::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--texto-2);
+  transition:
+    transform 120ms linear,
+    background 120ms linear;
+}
+
+.ajuste-chave[aria-checked='true'] .chave {
+  background: var(--acento-fundo);
+}
+
+.ajuste-chave[aria-checked='true'] .chave::after {
+  background: var(--acento);
+  transform: translateX(18px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chave,
+  .chave::after {
+    transition: none;
+  }
+}
+
+.ajuste-chaves {
+  display: grid;
+}
+
+.ajuste-pagina ul.pausas,
+.ajuste-pagina ul[aria-label='Calendários'] {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}

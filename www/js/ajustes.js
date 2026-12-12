@@ -1,10 +1,15 @@
-// Folha de ajustes do app: aparência, lembretes, agenda e clima, e backup dos dados.
+// Ajustes do app: uma lista de seções (aparência, notificações, pausas, agenda e clima, sincronia, dados
+// e sobre) e uma página para cada uma. O resumo de cada linha vem de nucleo/ajustes.js.
 
-import { estado, salvar, substituirEstado } from './store.js';
+import { estado, gravarPreferencia, lerPreferencia, salvar, substituirEstado } from './store.js';
 import { hoje } from './nucleo/datas.js';
 import { uid } from './nucleo/ids.js';
 import { MOTIVO, gerarBackup, lerBackup, resumir } from './nucleo/backup.js';
-import { h, icone, abrirFolha, confirmar, campo, avisar, redesenhar } from './ui.js';
+import { h, abrirFolha, confirmar, campo, avisar, redesenhar, guardarVoltar } from './ui.js';
+import { abrirTelaCheia } from './tela-cheia.js';
+import { iconeHabito } from './habito-icones.js';
+import { iconeDaSecao, setaDaLinha } from './ajustes-icones.js';
+import { listarSecoes } from './nucleo/ajustes.js';
 import { descreverBuild } from './nucleo/build.js';
 import { BUILD } from './build-info.js';
 import { temaEscolhido, definirTema } from './tema.js';
@@ -23,14 +28,9 @@ import {
   redeDisponivel,
   removerCalendario,
 } from './agenda.js';
-import { abrirPausas } from './pausas.js';
-import { secaoDeSincronia } from './ajustes-sincronia.js';
-
-const TEMAS = [
-  ['escuro', 'Escuro'],
-  ['claro', 'Claro'],
-  ['sistema', 'Sistema'],
-];
+import { paginaDePausas } from './pausas.js';
+import { paginaDeSincronia } from './ajustes-sincronia.js';
+import { aoMudarSituacao, sincroDisponivel, situacaoDaSincronia } from './sincronia-drive.js';
 
 const RECUSAS = {
   [MOTIVO.VAZIO]: 'Cole o texto do backup no campo acima.',
@@ -39,6 +39,9 @@ const RECUSAS = {
   [MOTIVO.VERSAO_MAIS_NOVA]:
     'Este backup foi feito em uma versão mais nova do app. Atualize o app antes de restaurar.',
 };
+
+// Dia da última cópia dos dados: preferência do aparelho, fora dos dados e do backup.
+const PREFERENCIA_DA_COPIA = 'ultima-copia';
 
 const contar = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
@@ -77,6 +80,7 @@ async function copiarDados() {
   const texto = gerarBackup(estado);
   try {
     await navigator.clipboard.writeText(texto);
+    gravarPreferencia(PREFERENCIA_DA_COPIA, hoje());
     avisar(`Dados copiados: ${descrever(resumir(estado))}.`);
   } catch {
     mostrarParaCopiar(texto);
@@ -138,14 +142,71 @@ function abrirRestauracao() {
   });
 }
 
-// ------------------------------------------------------------- lembretes
+// ------------------------------------------------------------ componentes
+
+// Linha com interruptor. O efeito é imediato: não há botão de salvar.
+function linhaDeChave({ rotulo, sub, ligado, aoAlternar }) {
+  return h(
+    'button',
+    {
+      type: 'button',
+      class: 'ajuste-chave',
+      role: 'switch',
+      'aria-checked': String(ligado),
+      onclick: aoAlternar,
+    },
+    h(
+      'span',
+      { class: 'ajuste-texto' },
+      h('span', { class: 'ajuste-nome' }, rotulo),
+      sub === undefined ? null : h('span', { class: 'ajuste-sub' }, sub),
+    ),
+    h('span', { class: 'chave', 'aria-hidden': 'true' }),
+  );
+}
+
+// ------------------------------------------------------------- aparência
+
+const TEMAS = [
+  ['escuro', 'Escuro'],
+  ['claro', 'Claro'],
+  ['sistema', 'Sistema'],
+];
+
+function paginaDeAparencia() {
+  const segmentos = h('div', { class: 'segmentos', role: 'radiogroup', 'aria-label': 'Aparência' });
+  const desenhar = () => {
+    segmentos.replaceChildren(
+      ...TEMAS.map(([valor, rotulo]) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            class: `segmento${temaEscolhido() === valor ? ' ativo' : ''}`,
+            role: 'radio',
+            'aria-checked': String(temaEscolhido() === valor),
+            onclick: () => {
+              definirTema(valor);
+              desenhar();
+            },
+          },
+          rotulo,
+        ),
+      ),
+    );
+  };
+  desenhar();
+  return h('div', { class: 'ajuste-pagina' }, segmentos);
+}
+
+// ---------------------------------------------------------- notificações
 
 // Avisos do dia (estado.avisosDoDia), na ordem em que aparecem nos Ajustes.
 const AVISOS_DO_DIA = [
-  ['manha', 'Resumo da manhã, às 7h'],
-  ['noite', 'Revisão da noite, às 22h'],
-  ['rotina', 'Rotina no relógio: item com horário avisa na hora'],
-  ['habitos', 'Lembrete dos hábitos, na hora de cada um'],
+  ['manha', 'Resumo da manhã', 'Às 7h'],
+  ['noite', 'Revisão da noite', 'Às 22h'],
+  ['rotina', 'Rotina no relógio', 'Item com horário avisa na hora'],
+  ['habitos', 'Lembrete dos hábitos', 'Na hora de cada um'],
 ];
 
 const SITUACAO_DOS_LEMBRETES = {
@@ -153,18 +214,25 @@ const SITUACAO_DOS_LEMBRETES = {
   denied: 'As notificações do Foco estão bloqueadas nas configurações do Android.',
 };
 
-function secaoDeLembretes() {
+function paginaDeNotificacoes() {
   if (!lembretesDisponiveis()) {
     return h(
       'div',
-      { class: 'rotulo' },
-      'Lembretes',
+      { class: 'ajuste-pagina' },
       h('p', { class: 'dica' }, 'Os lembretes das tarefas funcionam no app Android.'),
     );
   }
 
-  const situacao = h('p', { class: 'dica' });
-  const interruptor = h('button', { type: 'button', class: 'botao contorno', role: 'switch' });
+  const interruptor = linhaDeChave({
+    rotulo: '',
+    sub: '', // o que vale para os lembretes agora; muda com a permissão
+    ligado: false,
+    aoAlternar: () => {
+      estado.lembretes = !estado.lembretes;
+      salvar(); // quem salva avisa os lembretes, que agendam ou cancelam tudo
+      desenhar();
+    },
+  });
   const permitir = h(
     'button',
     { type: 'button', class: 'botao contorno', hidden: true },
@@ -172,48 +240,43 @@ function secaoDeLembretes() {
   );
 
   // Um interruptor por aviso do dia; somem com os lembretes desligados.
-  const avisosDoDia = h('div', { class: 'menu' });
+  const avisosDoDia = h(
+    'div',
+    { class: 'ajuste-chaves' },
+    ...AVISOS_DO_DIA.map(([chave, rotulo, sub]) =>
+      linhaDeChave({
+        rotulo,
+        sub,
+        ligado: false,
+        aoAlternar: () => {
+          estado.avisosDoDia[chave] = !estado.avisosDoDia[chave];
+          salvar(); // quem salva avisa os lembretes, que agendam ou cancelam o que mudou
+          desenharAvisos();
+        },
+      }),
+    ),
+  );
   const desenharAvisos = () => {
     avisosDoDia.hidden = !estado.lembretes;
-    avisosDoDia.replaceChildren(
-      ...AVISOS_DO_DIA.map(([chave, rotulo]) =>
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'menu-item',
-            role: 'switch',
-            'aria-checked': String(estado.avisosDoDia[chave]),
-            onclick: () => {
-              estado.avisosDoDia[chave] = !estado.avisosDoDia[chave];
-              salvar(); // quem salva avisa os lembretes, que agendam ou cancelam o que mudou
-              desenharAvisos();
-            },
-          },
-          h('span', {}, rotulo),
-          estado.avisosDoDia[chave] ? icone('check', { tam: 20 }) : null,
-        ),
-      ),
-    );
+    for (const [i, [chave]] of AVISOS_DO_DIA.entries()) {
+      avisosDoDia.children[i].setAttribute('aria-checked', String(estado.avisosDoDia[chave]));
+    }
   };
 
   const desenhar = async () => {
     const ligados = estado.lembretes;
     desenharAvisos();
     interruptor.setAttribute('aria-checked', String(ligados));
-    interruptor.textContent = ligados ? 'Lembretes ligados' : 'Lembretes desligados';
+    interruptor.querySelector('.ajuste-nome').textContent = ligados
+      ? 'Lembretes ligados'
+      : 'Lembretes desligados';
     const permissao = ligados ? await permissaoDeLembretes() : null;
     permitir.hidden = !ligados || permissao === 'granted' || permissao === 'denied';
-    situacao.textContent = ligados
+    interruptor.querySelector('.ajuste-sub').textContent = ligados
       ? (SITUACAO_DOS_LEMBRETES[permissao] ?? 'Falta permitir as notificações.')
       : 'Nenhuma tarefa avisa.';
   };
 
-  interruptor.addEventListener('click', () => {
-    estado.lembretes = !estado.lembretes;
-    salvar(); // quem salva avisa os lembretes, que agendam ou cancelam tudo
-    desenhar();
-  });
   permitir.addEventListener('click', async () => {
     await pedirPermissaoDeLembretes();
     agendarSincronia();
@@ -221,14 +284,7 @@ function secaoDeLembretes() {
   });
   desenhar();
 
-  return h(
-    'div',
-    { class: 'rotulo' },
-    'Lembretes',
-    h('div', { class: 'linha-botoes inicio' }, interruptor, permitir),
-    situacao,
-    avisosDoDia,
-  );
+  return h('div', { class: 'ajuste-pagina' }, interruptor, permitir, avisosDoDia);
 }
 
 // -------------------------------------------------------- agenda e clima
@@ -241,17 +297,24 @@ const RECUSAS_DE_CALENDARIO = {
   [RECUSA.LIMITE]: `O limite é de ${MAXIMO_DE_CALENDARIOS} calendários. Remova um para pôr outro.`,
 };
 
-function secaoDaAgenda() {
+function paginaDeAgenda() {
   if (!redeDisponivel()) {
     return h(
       'div',
-      { class: 'rotulo' },
-      'Agenda e clima',
+      { class: 'ajuste-pagina' },
       h('p', { class: 'dica' }, 'A agenda e o clima funcionam no app Android.'),
     );
   }
 
-  const interruptor = h('button', { type: 'button', class: 'botao contorno', role: 'switch' });
+  const interruptor = linhaDeChave({
+    rotulo: '',
+    sub: 'Clima de São Paulo, pelo Open-Meteo, no alto do Painel.',
+    ligado: false,
+    aoAlternar: () => {
+      definirClima(!climaLigado());
+      desenhar();
+    },
+  });
   const lista = h('ul', { 'aria-label': 'Calendários' });
   const nome = h('input', {
     class: 'entrada',
@@ -270,7 +333,9 @@ function secaoDaAgenda() {
 
   const desenhar = () => {
     interruptor.setAttribute('aria-checked', String(climaLigado()));
-    interruptor.textContent = climaLigado() ? 'Clima ligado' : 'Clima desligado';
+    interruptor.querySelector('.ajuste-nome').textContent = climaLigado()
+      ? 'Clima ligado'
+      : 'Clima desligado';
     const itens = calendarios().map((calendario) =>
       h(
         'li',
@@ -295,10 +360,6 @@ function secaoDaAgenda() {
     lista.replaceChildren(...itens);
   };
 
-  interruptor.addEventListener('click', () => {
-    definirClima(!climaLigado());
-    desenhar();
-  });
   const aoAdicionar = (e) => {
     e.preventDefault();
     const motivo = adicionarCalendario(nome.value, link.value);
@@ -313,16 +374,14 @@ function secaoDaAgenda() {
 
   return h(
     'div',
-    { class: 'rotulo' },
-    'Agenda e clima',
-    h('div', { class: 'linha-botoes inicio' }, interruptor),
-    h('p', { class: 'dica' }, 'Clima de São Paulo, pelo Open-Meteo, no alto do Painel.'),
+    { class: 'ajuste-pagina' },
+    interruptor,
     lista,
     h(
       'form',
       { class: 'folha-form', onsubmit: aoAdicionar },
       campo('Nome do calendário', nome),
-      campo('Link do calendário (iCal)', link),
+      campo('Link iCal', link),
       recusa,
       h(
         'div',
@@ -330,105 +389,152 @@ function secaoDaAgenda() {
         h('button', { type: 'submit', class: 'botao contorno' }, 'Adicionar calendário'),
       ),
     ),
-    h(
-      'p',
-      { class: 'dica' },
-      'Vale o endereço secreto em formato iCal do Google Calendar e o link do calendário do Blackboard. Os links ficam só neste aparelho e não entram no backup.',
-    ),
+    h('p', { class: 'dica' }, 'Link secreto em formato iCal: fica só neste aparelho e fora do backup.'),
   );
 }
 
-// ---------------------------------------------------------------- folha
+// ----------------------------------------------------------------- dados
+
+function paginaDeDados(fecharAjustes) {
+  return h(
+    'div',
+    { class: 'ajuste-pagina' },
+    h(
+      'div',
+      { class: 'linha-botoes inicio' },
+      h('button', { type: 'button', class: 'botao contorno', onclick: copiarDados }, 'Copiar dados'),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'botao contorno',
+          onclick: () => {
+            fecharAjustes();
+            abrirRestauracao();
+          },
+        },
+        'Colar para restaurar',
+      ),
+    ),
+    h('p', { class: 'dica' }, 'O texto copiado é o seu backup. Guarde em um lugar seguro.'),
+  );
+}
+
+// ----------------------------------------------------------------- sobre
+
+// Versão, commit e data do build: é o que identifica o app instalado ao relatar um defeito.
+const paginaDeSobre = () =>
+  h('div', { class: 'ajuste-pagina' }, h('p', { class: 'dica carimbo' }, descreverBuild(BUILD)));
+
+// ----------------------------------------------------------------- lista
+
+// A página de cada seção de nucleo/ajustes.js, pelo id.
+const PAGINAS = {
+  aparencia: paginaDeAparencia,
+  notificacoes: paginaDeNotificacoes,
+  pausas: paginaDePausas,
+  agenda: paginaDeAgenda,
+  sincronia: paginaDeSincronia,
+  dados: paginaDeDados,
+  sobre: paginaDeSobre,
+};
+
+// O que cada resumo precisa saber do app, no formato de nucleo/ajustes.js.
+function contextoDosAjustes() {
+  return {
+    tema: temaEscolhido(),
+    notificacoes: {
+      disponivel: lembretesDisponiveis(),
+      lembretes: estado.lembretes,
+      avisos: estado.avisosDoDia,
+    },
+    pausas: estado.pausas,
+    dia: hoje(),
+    agenda: { disponivel: redeDisponivel(), calendarios: calendarios().length },
+    sincronia: { disponivel: sincroDisponivel(), ...situacaoDaSincronia() },
+    agora: Date.now(),
+    ultimaCopia: lerPreferencia(PREFERENCIA_DA_COPIA),
+    versao: BUILD.versao,
+  };
+}
 
 export function abrirAjustes() {
-  const segmentos = h('div', { class: 'segmentos', role: 'radiogroup', 'aria-label': 'Aparência' });
-  const desenhar = () => {
-    segmentos.replaceChildren(
-      ...TEMAS.map(([valor, rotulo]) =>
-        h(
-          'button',
-          {
-            type: 'button',
-            class: `segmento${temaEscolhido() === valor ? ' ativo' : ''}`,
-            role: 'radio',
-            'aria-checked': String(temaEscolhido() === valor),
-            onclick: () => {
-              definirTema(valor);
-              desenhar();
-            },
-          },
-          rotulo,
+  const titulo = h('h2', { class: 'tela-titulo' }, 'Ajustes');
+  const corpo = h('div', { class: 'tela-corpo ajustes-corpo' });
+  let aberta = null; // id da seção na tela; null = a lista
+  let tirarGuarda = null;
+  let fecharTela = () => {};
+
+  // Voltar da seção para a lista. Também é o que o botão voltar do Android chama.
+  const mostrarLista = () => {
+    tirarGuarda?.();
+    tirarGuarda = null;
+    aberta = null;
+    titulo.textContent = 'Ajustes';
+    corpo.replaceChildren(
+      h(
+        'ul',
+        { class: 'ajuste-lista' },
+        ...listarSecoes(contextoDosAjustes()).map((secao) =>
+          h(
+            'li',
+            { 'data-secao': secao.id },
+            h(
+              'button',
+              { type: 'button', class: 'ajuste-linha', onclick: () => abrirSecao(secao) },
+              iconeDaSecao(secao.id),
+              h(
+                'span',
+                { class: 'ajuste-texto' },
+                h('span', { class: 'ajuste-nome' }, secao.nome),
+                h('span', { class: 'ajuste-resumo' }, secao.resumo),
+              ),
+              h('span', { class: 'ajuste-seta' }, setaDaLinha()),
+            ),
+          ),
         ),
       ),
     );
   };
-  desenhar();
 
-  const fechar = abrirFolha({
-    titulo: 'Ajustes',
-    corpo: h(
-      'div',
-      { class: 'folha-form' },
-      h('div', { class: 'rotulo' }, 'Aparência', segmentos),
-      secaoDeLembretes(),
-      secaoDeSincronia(),
-      secaoDaAgenda(),
-      h(
-        'div',
-        { class: 'rotulo' },
-        'Férias e feriados',
-        h(
-          'div',
-          { class: 'linha-botoes inicio' },
-          h(
-            'button',
-            {
-              type: 'button',
-              class: 'botao contorno',
-              onclick: () => {
-                fechar();
-                abrirPausas();
-              },
-            },
-            estado.pausas.length ? `Pausas (${estado.pausas.length})` : 'Cadastrar pausa',
-          ),
-        ),
-        h('p', { class: 'dica' }, 'Nos dias de pausa os hábitos ficam de folga e a sequência não quebra.'),
-      ),
-      h(
-        'div',
-        { class: 'rotulo' },
-        'Seus dados',
-        h(
-          'div',
-          { class: 'linha-botoes inicio' },
-          h('button', { type: 'button', class: 'botao contorno', onclick: copiarDados }, 'Copiar dados'),
-          h(
-            'button',
-            {
-              type: 'button',
-              class: 'botao contorno',
-              onclick: () => {
-                fechar();
-                abrirRestauracao();
-              },
-            },
-            'Colar para restaurar',
-          ),
-        ),
-        h(
-          'p',
-          { class: 'dica' },
-          'Copiar dados põe tudo na área de transferência, em texto. Guarde esse texto em um lugar seguro: ele é o seu backup.',
-        ),
-      ),
-      // Versão, commit e data do build: é o que identifica o app instalado ao relatar um defeito.
-      h('p', { class: 'dica carimbo' }, descreverBuild(BUILD)),
-      h(
-        'div',
-        { class: 'linha-botoes' },
-        h('button', { type: 'button', class: 'botao', onclick: () => fechar() }, 'Fechar'),
-      ),
+  const abrirSecao = ({ id, nome }) => {
+    aberta = id;
+    titulo.textContent = nome;
+    corpo.replaceChildren(PAGINAS[id](fecharTela));
+    corpo.scrollTop = 0;
+    tirarGuarda = guardarVoltar(mostrarLista);
+  };
+
+  const barra = h(
+    'header',
+    { class: 'tela-topo' },
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'botao-icone',
+        'aria-label': 'Voltar',
+        onclick: () => (aberta === null ? fecharTela() : mostrarLista()),
+      },
+      iconeHabito('voltar'),
     ),
+    titulo,
+  );
+
+  const { fechar } = abrirTelaCheia({
+    rotulo: 'Ajustes',
+    classe: 'tela-ajustes',
+    conteudo: [barra, corpo],
+    aoFechar: () => {
+      tirarGuarda?.();
+      parar();
+    },
   });
+  fecharTela = fechar;
+
+  // O resumo da sincronia muda sozinho (a rodada termina, a rede cai): a lista acompanha.
+  const parar = aoMudarSituacao(() => {
+    if (aberta === null) mostrarLista();
+  });
+  mostrarLista();
 }

@@ -1,4 +1,4 @@
-// Seção "Sincronizar com o Google Drive" dos Ajustes: entrar, sair, estado e "Sincronizar agora".
+// Página "Sincronia" dos Ajustes (Google Drive): entrar, sair, estado e "Sincronizar agora".
 
 import { h } from './ui.js';
 import { descreverSituacao, ERRO, textoSemSincronia } from './nucleo/sincronia-drive.js';
@@ -11,14 +11,11 @@ import {
   situacaoDaSincronia,
 } from './sincronia-drive.js';
 
-const TITULO = 'Sincronizar com o Google Drive';
-
-export function secaoDeSincronia() {
+export function paginaDeSincronia() {
   if (!sincroDisponivel()) {
     return h(
       'div',
-      { class: 'rotulo' },
-      TITULO,
+      { class: 'ajuste-pagina' },
       h('p', { class: 'dica' }, textoSemSincronia(window.Capacitor?.isNativePlatform?.() === true)),
     );
   }
@@ -45,11 +42,10 @@ export function secaoDeSincronia() {
 
   const secao = h(
     'div',
-    { class: 'rotulo' },
-    TITULO,
+    { class: 'ajuste-pagina' },
     botoes,
     situacao,
-    h('p', { class: 'dica' }, 'Os mesmos dados do Foco Web, guardados na pasta oculta do app no seu Drive.'),
+    h('p', { class: 'dica' }, 'Os mesmos dados do Foco Web, na pasta oculta do app no seu Drive.'),
   );
   const parar = aoMudarSituacao(() => {
     if (secao.isConnected) desenhar();
