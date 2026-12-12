@@ -42,7 +42,9 @@ const arquivoDoSite = (tarefas, quando) => {
 };
 
 // Põe na página o que o Android daria: o plugin ContaGoogle e o CapacitorHttp, com um Drive de
-// mentira. modo: 'ok', 'rede' (o CapacitorHttp falha) ou 'recusado' (o Google nega o token).
+// mentira. modo: 'ok', 'rede' (o CapacitorHttp falha), 'recusado' (o Google nega o token),
+// 'objeto' (a ponte devolve o arquivo já como objeto), 'cota' (o Drive responde 403) ou 'lento'
+// (a leitura do arquivo só termina quando a página chama window.liberarLeitura()).
 async function ligarAndroid(pagina, { arquivo = null, modo = 'ok' } = {}) {
   await pagina.context().addInitScript(
     ([inicial, modoInicial]) => {
@@ -67,11 +69,20 @@ async function ligarAndroid(pagina, { arquivo = null, modo = 'ok' } = {}) {
             request: ({ url, method = 'GET', headers, data }) => {
               drive.chamadas.push({ url, method, autorizacao: headers.Authorization });
               if (modoInicial === 'rede') return Promise.reject(new Error('sem rede'));
+              if (modoInicial === 'cota') return Promise.resolve({ status: 403, data: '{}' });
               const resposta = (corpo) => Promise.resolve({ status: 200, data: corpo });
               if (url.includes('/drive/v3/files?')) {
                 return resposta(JSON.stringify({ files: drive.id ? [{ id: drive.id }] : [] }));
               }
-              if (url.includes('alt=media')) return resposta(drive.arquivo);
+              if (url.includes('alt=media')) {
+                if (modoInicial === 'objeto') return resposta(JSON.parse(drive.arquivo));
+                if (modoInicial === 'lento') {
+                  return new Promise((pronto) => {
+                    window.liberarLeitura = () => pronto({ status: 200, data: drive.arquivo });
+                  });
+                }
+                return resposta(drive.arquivo);
+              }
               // Envio multipart: o conteúdo é a última linha antes do fechamento.
               const linhas = data.split('\r\n');
               drive.arquivo = linhas[linhas.length - 2];
@@ -236,5 +247,70 @@ test('no navegador, sem o plugin: a seção explica e não oferece entrar', asyn
   await abrirSecao(pagina);
   await visivel(pagina.getByText('A sincronia do app funciona no Android; no computador use o Foco Web.'));
   assert.equal(await botao(pagina, 'Entrar').count(), 0);
+  assert.deepEqual(erros, []);
+});
+
+test('a ponte devolve o arquivo como objeto: junta do mesmo jeito, sem tratar como versão nova', async (t) => {
+  const { pagina, erros } = await abrir(t, {
+    celular: true,
+    salvo: JSON.stringify(estadoCom([tarefa('t1', 'A')])),
+  });
+  await ligarAndroid(pagina, {
+    arquivo: arquivoDoSite([tarefa('t3', 'Só do site')], Date.now() + 60_000),
+    modo: 'objeto',
+  });
+
+  await abrirSecao(pagina);
+  await botao(pagina, 'Entrar').click();
+  await pagina.waitForFunction(
+    () => document.querySelector('[role="status"]')?.textContent.startsWith('Sincronizado às'),
+    null,
+    ESPERA,
+  );
+
+  assert.deepEqual(titulos(await salvas(pagina)), ['A', 'Só do site']);
+  assert.deepEqual(erros, []);
+});
+
+test('403 do Drive (cota ou limite de taxa) não pede para entrar de novo: tenta depois', async (t) => {
+  const { pagina, erros } = await abrir(t, {
+    celular: true,
+    salvo: JSON.stringify(estadoCom([tarefa('t1', 'A')])),
+  });
+  await ligarAndroid(pagina, { modo: 'cota' });
+
+  await abrirSecao(pagina);
+  await botao(pagina, 'Entrar').click();
+  await pagina.waitForFunction(
+    () => document.querySelector('[role="status"]')?.textContent === 'Sem internet',
+    null,
+    ESPERA,
+  );
+
+  assert.equal(await botao(pagina, 'Entrar de novo').count(), 0);
+  assert.deepEqual(erros, []);
+});
+
+test('Sair no meio de uma rodada: ela para, não grava no Drive e não religa a sincronia', async (t) => {
+  const { pagina, erros } = await abrir(t, {
+    celular: true,
+    salvo: JSON.stringify(estadoCom([tarefa('t1', 'A')])),
+  });
+  await ligarAndroid(pagina, {
+    arquivo: arquivoDoSite([tarefa('t3', 'Só do site')], Date.now() + 60_000),
+    modo: 'lento',
+  });
+
+  await abrirSecao(pagina);
+  await botao(pagina, 'Entrar').click();
+  await pagina.waitForFunction(() => typeof window.liberarLeitura === 'function', null, ESPERA);
+  await botao(pagina, 'Sair').click();
+  await pagina.evaluate(() => window.liberarLeitura());
+  await pagina.waitForTimeout(500);
+
+  assert.equal(await pagina.evaluate(() => window.drive.gravacoes), 0);
+  assert.equal(await pagina.evaluate(() => localStorage.getItem('foco:sync')), null);
+  assert.deepEqual(titulos(await salvas(pagina)), ['A']);
+  assert.match(await estadoDaSecao(pagina).textContent(), /Desligada/);
   assert.deepEqual(erros, []);
 });

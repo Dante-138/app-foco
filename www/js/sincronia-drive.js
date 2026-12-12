@@ -39,6 +39,8 @@ let guardado = lerSincro(lerSincroGuardada());
 // Os pedaços dos dados na última gravação, para carimbar só o que mudou.
 let base = pedacos(estado);
 const fase = { rodando: false, denovo: false, erro: null };
+// Sobe a cada Sair: a rodada em andamento vê que mudou e para sem gravar mais nada.
+let geracao = 0;
 let espera = null;
 const ouvintes = new Set();
 
@@ -75,9 +77,12 @@ async function pedir(token, { url, method = 'GET', headers = {}, data }) {
   } catch {
     throw new FalhaDeSincronia(ERRO.REDE);
   }
-  if (resposta.status === 401 || resposta.status === 403) throw new FalhaDeSincronia(ERRO.ENTRAR);
+  // Só o 401 (token recusado) pede para entrar de novo; 403 do Drive também vem de cota e de
+  // limite de taxa, que passam sozinhos, então tratamos como falha de conexão e tentamos depois.
+  if (resposta.status === 401) throw new FalhaDeSincronia(ERRO.ENTRAR);
   if (resposta.status < 200 || resposta.status > 299) throw new FalhaDeSincronia(ERRO.REDE);
-  return resposta.data;
+  // O arquivo vai como application/json: a ponte pode devolver o corpo já como objeto.
+  return typeof resposta.data === 'string' ? resposta.data : JSON.stringify(resposta.data);
 }
 
 // O id e o texto do arquivo, ou null se ele ainda não existe.
@@ -128,8 +133,14 @@ async function tokenAtual() {
 // ------------------------------------------------------------- rodada
 
 async function umaRodada() {
+  const minha = geracao;
+  const parar = () => {
+    if (minha !== geracao) throw new FalhaDeSincronia(ERRO.PARADA);
+  };
   const token = await tokenAtual();
+  parar();
   const remoto = await lerArquivo(token);
+  parar();
   const feito = juntar({
     estado,
     carimbos: guardado.carimbos,
@@ -148,6 +159,7 @@ async function umaRodada() {
   }
   guardarSincro();
   if (feito.arquivo) await gravarArquivo(token, remoto?.id ?? null, feito.arquivo);
+  parar();
   guardado = { ...guardado, ultima: Date.now() };
   guardarSincro();
 }
@@ -160,7 +172,7 @@ async function tentar() {
   } catch (falha) {
     const tipo = falha instanceof FalhaDeSincronia ? falha.tipo : ERRO.REDE;
     if (tipo === ERRO.REDE) console.warn('Sincronia adiada: sem conexão com o Google agora.');
-    return tipo;
+    return tipo === ERRO.PARADA ? null : tipo;
   }
 }
 
@@ -207,6 +219,7 @@ export async function entrar() {
 }
 
 export function sair() {
+  geracao += 1;
   clearTimeout(espera);
   guardado = sincroDesligada();
   fase.erro = null;

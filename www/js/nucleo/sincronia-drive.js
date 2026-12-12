@@ -23,6 +23,7 @@ export const ERRO = Object.freeze({
   REDE: 'rede',
   ENTRAR: 'entrar',
   VERSAO: 'versao',
+  PARADA: 'parada', // interna: a pessoa saiu no meio da rodada
 });
 
 const ehObjeto = (valor) => valor !== null && typeof valor === 'object' && !Array.isArray(valor);
