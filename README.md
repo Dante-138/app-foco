@@ -409,8 +409,9 @@ liga a sincronia com o Foco Web, e "Sair" desliga (o arquivo no Drive fica onde 
 - Como junta: cada pedaço dos dados tem um carimbo de hora; na junção vence o mais novo, e a
   exclusão viaja como lápide. Só edição muda carimbo, e o app carimba a edição mesmo desligado,
   na conferência: 5 segundos depois da última gravação, ao ir para o fundo, ao entrar e no
-  começo de cada rodada (nunca a cada gravação, para tocar num hábito não ficar mais lento).
-  Desligada, a sincronia guarda só os carimbos das edições. Na primeira execução com a
+  começo de cada rodada (nunca a cada gravação, para tocar num hábito não ficar mais lento). O
+  carimbo é a hora da última gravação, não a da conferência: uma edição do site feita nesses
+  segundos, mais nova, vence. Desligada, a sincronia guarda só os carimbos das edições. Na primeira execução com a
   sincronia o app só guarda `desde`, a hora daquele momento (uma vez só); quem entra dá `desde` a
   tudo o que ainda não tem carimbo, e entrar não muda o carimbo de edição nenhum. Assim, uma
   edição do site feita depois disso, em algo que o celular não tocou, vence, e uma cópia velha do

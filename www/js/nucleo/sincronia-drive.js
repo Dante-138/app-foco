@@ -114,9 +114,16 @@ export function registrarMudancas(carimbos, antes, estado, agora) {
   return { carimbos: carimbar(carimbos, antes, depois, agora), pedacos: depois, mudou: mudou(antes, depois) };
 }
 
+// A hora que a conferência põe no carimbo: a da última gravação ainda não conferida, porque a
+// edição aconteceu até ali e a conferência só roda depois (até 5 s). Com a hora da conferência,
+// uma edição do site feita nesse intervalo perderia para a daqui, que é mais velha. Sem gravação
+// por conferir (null), vale a hora da conferência.
+export const horaDoCarimbo = (ultimaGravacao, agora) => ultimaGravacao ?? agora;
+
 // A conferência. Roda quando a espera de 5 s depois da última gravação vence, ao ir para o fundo,
 // ao entrar e no começo de cada rodada; nunca a cada gravação. Compara os pedaços de agora com os
-// da conferência anterior ("antes") e carimba com "agora" o que mudou, ligada ou não. Devolve
+// da conferência anterior ("antes") e carimba com "agora" (quem chama passa horaDoCarimbo) o que
+// mudou, ligada ou não. Devolve
 // { guardado, pedacos, gravar, rodar }: o estado da sincronia depois da conferência, os pedaços
 // para a próxima comparação, se o estado da sincronia precisa ser guardado e se uma rodada deve
 // começar (só com a sincronia ligada e algo mudado).

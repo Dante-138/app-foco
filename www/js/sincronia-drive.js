@@ -26,6 +26,7 @@ import {
   corpoDeGravacao,
   deveSincronizarAoVoltar,
   entrarNaSincro,
+  horaDoCarimbo,
   idDaBusca,
   iniciarSincro,
   juntar,
@@ -51,7 +52,9 @@ class FalhaDeSincronia extends Error {
 let guardado = lerSincro(lerSincroGuardada());
 // Os pedaços dos dados na última conferência, para carimbar só o que mudou.
 let base = pedacos(estado);
-// true enquanto a rodada aplica o que veio do Drive: a gravação que isso provoca não é edição daqui.
+// true enquanto a rodada aplica o que veio do Drive: a gravação que isso provoca não é edição
+// daqui, então não arma a espera nem conta como hora de gravação. Não é isto que impede a rodada
+// de se repetir: é a base, que já é o estado aplicado.
 let aplicando = false;
 const fase = { rodando: false, denovo: false, erro: null };
 // Quando começou a última tentativa de rodada (null: ainda nenhuma), só em memória.
@@ -60,16 +63,20 @@ let ultimaTentativa = null;
 let geracao = 0;
 // A espera de 5 s armada depois de uma gravação (null: nenhuma edição por conferir).
 let espera = null;
+// A hora da última gravação ainda não conferida (null: nenhuma): é ela que vai no carimbo.
+let ultimaGravacao = null;
 const ouvintes = new Set();
 
 const guardarSincro = () => guardarSincroGuardada(JSON.stringify(guardado));
 
-// Confere agora o que mudou desde a conferência anterior e carimba (nucleo/sincronia-drive.js).
+// Confere agora o que mudou desde a conferência anterior e carimba com a hora da última gravação
+// (nucleo/sincronia-drive.js).
 // Devolve true se a sincronia está ligada e algo mudou, isto é, se uma rodada deve começar.
 function conferirAgora() {
   clearTimeout(espera);
   espera = null;
-  const feito = conferir(guardado, base, estado, Date.now());
+  const feito = conferir(guardado, base, estado, horaDoCarimbo(ultimaGravacao, Date.now()));
+  ultimaGravacao = null;
   base = feito.pedacos;
   guardado = feito.guardado;
   if (feito.gravar) guardarSincro();
@@ -174,7 +181,8 @@ async function umaRodada() {
 
   guardado = { ...guardado, carimbos: feito.carimbos };
   if (feito.estado) {
-    // O estado aplicado vira a base da conferência e a gravação que ele provoca não é edição daqui.
+    // O estado aplicado vira a base da conferência (por isso a rodada não se repete), e a gravação
+    // que ele provoca não é edição daqui.
     base = pedacos(feito.estado);
     aplicando = true;
     try {
@@ -274,10 +282,11 @@ export function iniciarSincronia() {
     guardado = inicio;
     guardarSincro();
   }
-  // Cada gravação dos dados só arma (ou rearma) a espera de 5 s, com a sincronia ligada ou não; a
-  // conferência que carimba roda quando ela vence.
+  // Cada gravação dos dados só anota a hora e arma (ou rearma) a espera de 5 s, com a sincronia
+  // ligada ou não; a conferência que carimba roda quando ela vence.
   window.addEventListener('foco:salvo', () => {
     if (aplicando) return;
+    ultimaGravacao = Date.now();
     clearTimeout(espera);
     espera = setTimeout(aoVencerAEspera, PAUSA_APOS_MUDANCA_MS);
   });

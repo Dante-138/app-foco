@@ -16,6 +16,7 @@ import {
   descreverSituacao,
   deveSincronizarAoVoltar,
   entrarNaSincro,
+  horaDoCarimbo,
   idDaBusca,
   iniciarSincro,
   juntar,
@@ -344,6 +345,28 @@ test('salvar sem mudança nos dados não carimba, não grava e não marca rodada
   assert.equal(feito.guardado, guardado);
   assert.equal(feito.gravar, false);
   assert.equal(feito.rodar, false);
+});
+
+test('hora do carimbo: a da última gravação por conferir; sem gravação, a da conferência', () => {
+  assert.equal(horaDoCarimbo(200, 5200), 200);
+  assert.equal(horaDoCarimbo(null, 5200), 5200);
+});
+
+test('edição gravada às 200 e conferida às 5200 perde para a edição do site feita às 2000', () => {
+  const inicial = estadoCom([tarefa('t1', 'A')]);
+  let guardado = { ...iniciarSincro(sincroDesligada(), 100, false), ligada: true };
+  const editado = estadoCom([tarefa('t1', 'A daqui')]);
+  const conferido = conferir(guardado, pedacos(inicial), editado, horaDoCarimbo(200, 5200));
+  assert.equal(conferido.guardado.carimbos[T1], 200);
+  guardado = conferido.guardado;
+
+  const textoRemoto = paraArquivo({
+    pedacos: pedacos(estadoCom([tarefa('t1', 'A do site')])),
+    carimbos: { [T1]: 2000 },
+  });
+  const feito = juntar({ estado: editado, carimbos: guardado.carimbos, textoRemoto, contexto });
+  assert.equal(feito.estado.tarefas[0].titulo, 'A do site');
+  assert.equal(feito.carimbos[T1], 2000);
 });
 
 test('ao voltar ao app: só sincroniza se a última tentativa foi há 30 s ou mais, ou se o relógio voltou', () => {

@@ -350,14 +350,15 @@ test('edição feita antes de entrar é carimbada: vence cópia mais velha do si
     salvar();
     return Date.now();
   });
-  // O site tem a t1 de uma hora antes e a t2 de um minuto depois da edição daqui (a conferência
-  // que carimba a edição roda ao entrar, uns instantes depois dela).
+  // O site tem a t1 de uma hora antes e a t2 de 200 ms depois da edição daqui. A conferência que
+  // carimba a edição só roda ao entrar, mais de 500 ms depois, e mesmo assim o carimbo é a hora da
+  // gravação: a t2 do site, mais nova, vence.
   const p = pedacos(estadoCom([tarefa('t1', 'A do site'), tarefa('t2', 'B do site')]));
   const noSite = paraArquivo({
     pedacos: p,
     carimbos: {
       [JSON.stringify(['item', 'tarefas', 't1'])]: editadoEm - 3_600_000,
-      [JSON.stringify(['item', 'tarefas', 't2'])]: editadoEm + 60_000,
+      [JSON.stringify(['item', 'tarefas', 't2'])]: editadoEm + 200,
     },
   });
   await pagina.evaluate((texto) => {
@@ -499,7 +500,8 @@ test('instalação nova: nada é carimbado, "desde" é 0 e ao entrar o Drive ven
 
 const caminhoDe = (id) => JSON.stringify(['item', 'tarefas', id]);
 
-// Edita os títulos pelo mesmo caminho do app (uma gravação por tarefa).
+// Edita os títulos pelo mesmo caminho do app (uma gravação por tarefa). Devolve a hora da página
+// logo depois da última gravação.
 const editar = (pagina, ids, sufixo = ' editada') =>
   pagina.evaluate(
     async ([lista, texto]) => {
@@ -508,6 +510,7 @@ const editar = (pagina, ids, sufixo = ' editada') =>
         estado.tarefas.find((x) => x.id === id).titulo += texto;
         salvar();
       }
+      return Date.now();
     },
     [ids, sufixo],
   );
@@ -545,7 +548,7 @@ test('três edições seguidas: logo depois nenhum carimbo novo; passados 5 s, o
   const { pagina, erros } = await abrir(t, { celular: true, salvo: JSON.stringify(tresTarefas()) });
   await ligarAndroid(pagina);
 
-  await editar(pagina, ['t1', 't2', 't3']);
+  const editadoAte = await editar(pagina, ['t1', 't2', 't3']);
   assert.deepEqual((await guardada(pagina)).carimbos, {}, 'logo depois: nada carimbado');
   await pagina.waitForFunction(
     () => Object.keys(JSON.parse(localStorage.getItem('foco:sync')).carimbos).length >= 3,
@@ -555,6 +558,10 @@ test('três edições seguidas: logo depois nenhum carimbo novo; passados 5 s, o
   const { carimbos, desde } = await guardada(pagina);
   assert.deepEqual(Object.keys(carimbos).sort(), [caminhoDe('t1'), caminhoDe('t2'), caminhoDe('t3')]);
   assert.ok(Object.values(carimbos).every((hora) => hora >= desde));
+  assert.ok(
+    Object.values(carimbos).every((hora) => hora <= editadoAte),
+    'o carimbo é a hora da gravação, não a da conferência (5 s depois)',
+  );
   assert.deepEqual(erros, []);
 });
 
