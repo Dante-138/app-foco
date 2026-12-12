@@ -7,6 +7,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { iniciarServidor } from '../../tools/serve.mjs';
+import { recarregar } from './apoio.js';
 
 const CHAVE = 'foco:v1';
 const CHAVE_COPIA = 'foco:v1:copia';
@@ -84,19 +85,6 @@ const lerSalvo = (pagina, chave) => pagina.evaluate((k) => localStorage.getItem(
 async function voltar(pagina) {
   await pagina.waitForFunction(() => window.history.state?.folha === true, null, ESPERA);
   await pagina.goBack();
-}
-
-// Recarrega a página depois que o histórico assentou. Fechar uma folha desfaz a guarda
-// do histórico com um history.back() que só termina um instante depois; recarregar no
-// meio disso aborta a navegação (net::ERR_ABORTED). Assentado quer dizer: a guarda
-// existe se, e somente se, há uma folha aberta.
-async function recarregar(pagina) {
-  await pagina.waitForFunction(
-    () => (document.querySelector('dialog[open]') !== null) === (window.history.state?.folha === true),
-    null,
-    ESPERA,
-  );
-  await pagina.reload();
 }
 
 // Na aba Hábitos, como no Loop, não há o botão de Ajustes: o ⋮ do topo leva a eles.
