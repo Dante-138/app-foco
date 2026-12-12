@@ -31,14 +31,14 @@ const aviso = (pagina) => pagina.locator('.aviso');
 const maisOpcoes = (pagina, tela) =>
   pagina.getByRole('dialog', { name: tela }).getByRole('button', { name: 'Mais opções' }).click();
 
-// O Salvar lê o campo na hora de gravar: espera o armazenamento refletir antes de conferir.
-const esperarSalvo = (pagina, teste) =>
-  pagina.waitForFunction(
-    ([chave, corpo]) =>
-      new Function('estado', `return (${corpo})(estado)`)(JSON.parse(localStorage.getItem(chave))),
-    [CHAVE, teste.toString()],
-    ESPERA,
-  );
+// Espera o armazenamento refletir o passo (o Salvar e o Desfazer gravam depois do clique).
+async function esperarSalvo(pagina, teste) {
+  const limite = Date.now() + ESPERA.timeout;
+  while (!teste(await salvo(pagina))) {
+    assert.ok(Date.now() < limite, 'o armazenamento não chegou ao estado esperado');
+    await pagina.waitForTimeout(50);
+  }
+}
 
 async function anotar(pagina, tipo, texto, detalhe = null) {
   await pagina.getByRole('radio', { name: tipo, exact: true }).click();
@@ -116,8 +116,7 @@ test('ideia vira tarefa, hábito e item de rotina, e cada passo se desfaz', asyn
   await fechada(pagina);
   const id = (await salvo(pagina)).tarefas[0].id;
   const tarefa = async () => (await salvo(pagina)).tarefas.find((x) => x.id === id);
-  const listaDe = (lista) =>
-    esperarSalvo(pagina, new Function('e', `return e.tarefas[0].listaId === '${lista}'`));
+  const listaDe = (lista) => esperarSalvo(pagina, (e) => e.tarefas[0].listaId === lista);
 
   // Virar tarefa: a mesma tarefa passa para a lista comum. Desfazer devolve para a Ideias.
   await bloco(pagina, 'ideias').getByRole('button', { name: 'Beber água ao acordar' }).click();
@@ -146,9 +145,9 @@ test('ideia vira tarefa, hábito e item de rotina, e cada passo se desfaz', asyn
   await botao(pagina, 'Virar hábito').click();
   await fechada(pagina);
   await visivel(aviso(pagina).filter({ hasText: 'Virou hábito' }));
-  let dados = await salvo(pagina);
+  const comHabito = await salvo(pagina);
   assert.deepEqual(
-    dados.habitos.map((x) => [x.nome, x.tipo, x.diasDaSemana.length, x.arquivado]),
+    comHabito.habitos.map((x) => [x.nome, x.tipo, x.diasDaSemana.length, x.arquivado]),
     [['Beber água ao acordar', 'simnao', 7, false]],
   );
   assert.equal((await tarefa()).feita, true);
@@ -169,15 +168,15 @@ test('ideia vira tarefa, hábito e item de rotina, e cada passo se desfaz', asyn
   await pagina.getByRole('menuitem', { name: 'Pôr na rotina' }).click();
   await fechada(pagina);
   await visivel(aviso(pagina).filter({ hasText: 'Posto na rotina' }));
-  dados = await salvo(pagina);
+  const naRotina = await salvo(pagina);
   assert.deepEqual(
-    dados.rotinas[0].itens.map((x) => [x.texto, x.habitoId === dados.habitos[0].id]),
+    naRotina.rotinas[0].itens.map((x) => [x.texto, x.habitoId === naRotina.habitos[0].id]),
     [
       ['Café', false],
       ['Beber água ao acordar', true],
     ],
   );
-  assert.equal(dados.habitos.length, 1, 'o hábito continua existindo');
+  assert.equal(naRotina.habitos.length, 1, 'o hábito continua existindo');
   await botao(pagina, 'Desfazer').click();
   await esperarSalvo(pagina, (e) => e.rotinas[0].itens.length === 1 && e.habitos.length === 1);
   assert.deepEqual(erros, []);
