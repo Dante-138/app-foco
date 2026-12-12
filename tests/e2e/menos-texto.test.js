@@ -71,3 +71,17 @@ test('arquivar um hábito avisa só "Hábito arquivado"', async (t) => {
   assert.equal(JSON.parse(await lerSalvo(pagina, CHAVE)).habitos[0].arquivado, true);
   assert.deepEqual(erros, []);
 });
+
+test('Editar como texto guarda uma linha de ajuda só, com o que a tela não mostra', async (t) => {
+  const { pagina, erros } = await abrir(t, { salvo: semear({ aba: 'rotinas' }), celular: true });
+  await botao(pagina, 'Nova rotina').click();
+  await pagina.getByRole('textbox', { name: 'Título' }).fill('Manhã');
+  await botao(pagina, 'Mais opções').click();
+  await botao(pagina, 'Editar como texto').click();
+  await visivel(pagina.getByRole('heading', { name: 'Editar como texto' }));
+  const folha = pagina.locator('form.folha-form').filter({ has: pagina.getByLabel('Itens') });
+  const ajuda = await folha.locator('p.dica').allTextContents();
+  assert.deepEqual(ajuda, ['# Nome abre um item com subitens; 22:30 no começo é a hora.']);
+  assert.ok(ajuda[0].length <= 60, 'a ajuda cabe numa linha de até 60 caracteres');
+  assert.deepEqual(erros, []);
+});

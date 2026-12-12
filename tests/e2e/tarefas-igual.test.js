@@ -482,9 +482,12 @@ test('tarefa com data solta à direita em outra ordem: liga a Minha ordem, com D
   // (tem data), mas a ordem mudou e a lista passa para a Minha ordem.
   const agua = await linha('Água').boundingBox();
   await arrastarDeLado(pagina, linha('Conserto'), 60, agua.y + agua.height * 0.9);
-  // O aviso é só "Minha ordem": o motivo de não virar subtarefa não vai junto.
-  await porCima(aviso(pagina).filter({ hasText: /^Minha ordem/ }));
-  assert.equal(await pagina.getByText('Só vira subtarefa', { exact: false }).count(), 0);
+  // A recusa continua dizendo o porquê, também quando o arraste liga a Minha ordem.
+  await porCima(
+    aviso(pagina).filter({
+      hasText: 'Só vira subtarefa a tarefa sem data, detalhes, estrela e subtarefas. Lista em Minha ordem.',
+    }),
+  );
   let salvo2 = JSON.parse(await lerSalvo(pagina, CHAVE));
   assert.equal(salvo2.ordemTarefas, 'manual');
   assert.deepEqual(

@@ -489,9 +489,9 @@ const mesmaLista = (a, b) => a.length === b.length && a.every((t, i) => t === b[
 
 // O aviso depois de soltar: o que mudou e, quando a tarefa não pôde virar subtarefa, o porquê.
 // Trocar de nível e ligar a Minha ordem trazem o Desfazer; null quando não há o que desfazer.
-function avisoDoArraste({ trocouDeNivel, eraSubtarefa, ligouMinhaOrdem }) {
+function avisoDoArraste({ trocouDeNivel, eraSubtarefa, ligouMinhaOrdem, motivo }) {
   if (trocouDeNivel) return eraSubtarefa ? 'Subtarefa virou tarefa' : 'Tarefa virou subtarefa';
-  if (ligouMinhaOrdem) return 'Minha ordem';
+  if (ligouMinhaOrdem) return motivo ? `${MOTIVOS[motivo]} Lista em Minha ordem.` : 'Minha ordem';
   return null;
 }
 
@@ -527,7 +527,7 @@ function aoSoltarLinha(raiz) {
     if (ligouMinhaOrdem) estado.ordemTarefas = 'manual';
     salvar();
     redesenhar();
-    const aviso = avisoDoArraste({ trocouDeNivel, eraSubtarefa, ligouMinhaOrdem });
+    const aviso = avisoDoArraste({ trocouDeNivel, eraSubtarefa, ligouMinhaOrdem, motivo });
     if (!aviso) {
       if (motivo) avisar(MOTIVOS[motivo]);
       return;
