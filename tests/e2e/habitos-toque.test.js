@@ -77,7 +77,7 @@ test('toque curto na célula: marca, desmarca e transforma folga em feito', asyn
 
   // Folga marcada na folha do dia: o toque curto vira feito, não vazio.
   const celula = pagina.locator('.habito').first().locator('.cel').first();
-  let dedo = await dedoNo(pagina, celula);
+  const dedo = await dedoNo(pagina, celula);
   await dedo.toque();
   await visivel(botao(pagina, 'Leitura, hoje: feito'));
   await gravadoIgual(pagina, { h1: { [hojeIso()]: 'feito' } });
