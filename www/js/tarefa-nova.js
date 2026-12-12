@@ -47,14 +47,11 @@ const vazia = () => ({
 
 // Grava a tarefa nova: na aba Tarefas, na lista aberta (na visão "com estrela", na primeira lista
 // comum, já com estrela); fora dela, na lista das tarefas comuns, nunca numa reservada. Sem lista
-// comum, nada é criado e o aviso diz o que falta. Em Minha ordem a nova entra no alto, como no
-// Google Tasks; nas outras, a ordem vem da regra. Devolve se gravou.
+// comum, nada é criado (quem chama fecha a folha e avisa o que falta). Em Minha ordem a nova entra
+// no alto, como no Google Tasks; nas outras, a ordem vem da regra. Devolve se gravou.
 function criar(dados, naAbaTarefas) {
   const listaId = listaDaNovaTarefa(estado, naAbaTarefas);
-  if (listaId === null) {
-    avisar(SEM_LISTA_DE_TAREFAS);
-    return false;
-  }
+  if (listaId === null) return false;
   const nova = {
     id: uid(),
     listaId,
@@ -220,10 +217,17 @@ export function abrirNovaTarefa({ noPainel = false } = {}) {
   }
 
   // Devolve se gravou: sem texto, ou com texto que não cabe, não grava e o campo fica como está.
+  // Sem lista de tarefas, a folha fecha antes do aviso (o aviso fica atrás de qualquer folha
+  // aberta) e o texto fica guardado como rascunho, com o modo.
   const gravar = () => {
     if (!cabe()) return false;
     if (ehTarefa()) {
-      return criar({ ...dados, titulo: titulo.value.trim(), notas: notas.value.trim() }, !noPainel);
+      if (criar({ ...dados, titulo: titulo.value.trim(), notas: notas.value.trim() }, !noPainel)) {
+        return true;
+      }
+      fechar();
+      avisar(SEM_LISTA_DE_TAREFAS);
+      return false;
     }
     const novo = capturar(estado, {
       id: uid(),

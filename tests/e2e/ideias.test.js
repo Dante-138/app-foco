@@ -31,6 +31,29 @@ const aviso = (pagina) => pagina.locator('.aviso');
 const maisOpcoes = (pagina, tela) =>
   pagina.getByRole('dialog', { name: tela }).getByRole('button', { name: 'Mais opções' }).click();
 
+// O alvo está visível e é o que se vê no centro dele: o aviso de baixo fica no corpo da página,
+// atrás de qualquer folha aberta, e "visível" não olha o que está por cima. Repete até o limite.
+async function porCima(alvo) {
+  await visivel(alvo);
+  const limite = Date.now() + ESPERA.timeout;
+  // evaluateAll não espera o elemento: se o aviso some antes de aparecer por cima, a conferência
+  // reprova no limite em vez de ficar presa na espera do localizador.
+  const estaPorCima = async () =>
+    (
+      await alvo.evaluateAll((els) =>
+        els.map((el) => {
+          const caixa = el.getBoundingClientRect();
+          const topo = document.elementFromPoint(caixa.x + caixa.width / 2, caixa.y + caixa.height / 2);
+          return topo === el || el.contains(topo);
+        }),
+      )
+    ).includes(true);
+  while (!(await estaPorCima())) {
+    assert.ok(Date.now() < limite, 'outra camada cobre o aviso');
+    await alvo.page().waitForTimeout(50);
+  }
+}
+
 // Espera o armazenamento refletir o passo (o Salvar e o Desfazer gravam depois do clique).
 async function esperarSalvo(pagina, teste) {
   const limite = Date.now() + ESPERA.timeout;
@@ -255,21 +278,33 @@ test('tarefa comum nasce na lista padrão fora da aba Tarefas e na lista aberta 
   assert.deepEqual(erros, []);
 });
 
-test('sem lista comum nada é criado, o texto fica e o aviso diz o que falta', async (t) => {
+test('sem lista comum nada é criado, a folha fecha, o aviso fica por cima e o texto volta', async (t) => {
   const ideia = { id: 't1', listaId: 'ideias', titulo: 'Ideia solta', criadaEm: 1 };
   const { pagina, erros } = await abrir(t, {
     salvo: semear({ listas: [{ id: 'ideias', nome: 'Ideias' }], tarefas: [ideia] }),
     celular: true,
   });
 
+  // O aviso tem que aparecer por cima: com a folha aberta ele sairia atrás dela. A folha fecha e o
+  // texto fica guardado como rascunho, no modo Tarefa.
   await botao(pagina, 'Nova tarefa').click();
   await pagina.getByLabel('Título').fill('Pagar a conta');
   await pagina.getByLabel('Título').press('Enter');
-  await visivel(aviso(pagina).filter({ hasText: 'Falta uma lista de tarefas' }));
+  await porCima(aviso(pagina).filter({ hasText: 'Falta uma lista de tarefas' }));
+  await fechada(pagina);
+  assert.equal((await salvo(pagina)).tarefas.length, 1);
+  await botao(pagina, 'Nova tarefa').click();
   assert.equal(await pagina.getByLabel('Título').inputValue(), 'Pagar a conta');
+  await visivel(pagina.getByRole('radio', { name: 'Tarefa', exact: true, checked: true }));
+
+  // O Salvar faz o mesmo que o Enter.
+  await botao(pagina, 'Salvar').click();
+  await porCima(aviso(pagina).filter({ hasText: 'Falta uma lista de tarefas' }));
+  await fechada(pagina);
   assert.equal((await salvo(pagina)).tarefas.length, 1);
 
   // Ideia e problema não dependem de lista comum.
+  await botao(pagina, 'Nova tarefa').click();
   await pagina.getByRole('radio', { name: 'Ideia', exact: true }).click();
   await pagina.getByLabel('Texto').press('Enter');
   await esperarSalvo(pagina, (e) => e.tarefas.length === 2);
@@ -280,7 +315,7 @@ test('sem lista comum nada é criado, o texto fica e o aviso diz o que falta', a
   await bloco(pagina, 'ideias').getByRole('button', { name: 'Ideia solta' }).click();
   await botao(pagina, 'Virar tarefa').click();
   await fechada(pagina);
-  await visivel(aviso(pagina).filter({ hasText: 'Falta uma lista de tarefas' }));
+  await porCima(aviso(pagina).filter({ hasText: 'Falta uma lista de tarefas' }));
   assert.equal((await salvo(pagina)).tarefas.find((x) => x.id === 't1').listaId, 'ideias');
   assert.deepEqual(erros, []);
 });
