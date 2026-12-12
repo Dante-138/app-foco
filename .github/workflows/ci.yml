@@ -77,10 +77,21 @@ jobs:
           node-version: 24
           cache: npm
 
+      # cache: guarda o que o Gradle baixa (~/.gradle/caches) de uma rodada para a outra. Sem
+      # ele, cada rodada baixava tudo do Maven Central, que limita os runners compartilhados e
+      # derrubava o build com HTTP 429. A chave são os arquivos do Gradle do projeto: quando
+      # mudam, a rodada baixa tudo de novo e guarda. O JDK já vem na imagem do runner, então
+      # não entra no cache. O workflow Release não usa cache, de propósito.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
+          cache-jdk: false
+          cache-dependency-path: |
+            android/**/*.gradle*
+            android/gradle.properties
+            android/gradle/wrapper/gradle-wrapper.properties
 
       - name: Instalar dependências
         run: npm ci --ignore-scripts
