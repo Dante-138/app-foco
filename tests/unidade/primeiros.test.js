@@ -113,13 +113,13 @@ test('emOrdem com a lista no limite já fixa o corte', () => {
   assert.deepEqual(guarda.emOrdem(), [1, 3, 4]);
 });
 
-test('emOrdem no meio da leitura não perde itens que chegam depois', () => {
-  const itens = embaralhado(MUITOS, 1_000_000);
-  const guarda = primeiros(numerico, LIMITE);
+test('emOrdem com menos itens que o limite não cria corte: os que chegam depois entram', () => {
+  const itens = embaralhado(MUITOS, 1_000_000).map((chave, n) => ({ chave, n }));
+  const guarda = primeiros(porChave, LIMITE);
   for (const item of itens.slice(0, 4)) guarda.incluir(item);
-  assert.deepEqual(guarda.emOrdem(), esperado(itens.slice(0, 4), numerico, LIMITE));
+  assert.deepEqual(guarda.emOrdem(), esperado(itens.slice(0, 4), porChave, LIMITE));
   for (const item of itens.slice(4)) guarda.incluir(item);
-  assert.deepEqual(guarda.emOrdem(), esperado(itens, numerico, LIMITE));
+  assert.deepEqual(guarda.emOrdem(), esperado(itens, porChave, LIMITE));
 });
 
 test('limite 0: não guarda nada', () => {
@@ -130,6 +130,15 @@ test('limite 0: não guarda nada', () => {
   }
   assert.deepEqual(guarda.emOrdem(), []);
   assert.equal(guarda.guardados(), 0);
+});
+
+test('emOrdem com menos itens que o limite devolve cópia: mexer nela não muda o guardado', () => {
+  const guarda = guardar([3, 1, 2], numerico, LIMITE);
+  const primeira = guarda.emOrdem();
+  primeira.push(99);
+  primeira.reverse();
+  assert.equal(guarda.guardados(), 3);
+  assert.deepEqual(guarda.emOrdem(), [1, 2, 3]);
 });
 
 test('emOrdem duas vezes: listas iguais e objetos diferentes; mexer na lista não muda o guardado', () => {
