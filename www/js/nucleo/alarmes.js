@@ -113,12 +113,13 @@ const horasSeguintes = (primeira, demais) =>
     ? []
     : demais.filter((o) => o.grupoId === primeira.grupoId && o.dia === primeira.dia).map((o) => o.hora);
 
-// O "uma vez" ativo mais próximo, ou null. Serve quando a janela de "ocorrencias" está vazia (a
-// data vem de cópia e pode estar anos à frente): sem laço dia a dia.
+// O "uma vez" ativo mais próximo, ou null. Serve quando a janela de "ocorrencias" está vazia: aí
+// só sobra "uma vez" com a data longe (vem de cópia e pode estar anos à frente), e não há laço dia
+// a dia. Alarme com dias sempre toca dentro da janela, então não chega aqui.
 function umaVezMaisProximo(estado, agora) {
   const grupos = estado.gruposDeAlarme;
   const [primeira, ...demais] = estado.alarmes
-    .filter((alarme) => alarme.dias.length === 0 && alarmeAtivo(alarme, grupos, agora))
+    .filter((alarme) => alarmeAtivo(alarme, grupos, agora))
     .map((alarme) => ocorrenciaDe(alarme, alarme.data, grupos))
     .sort(porTempo);
   return primeira ? { ...primeira, sequencia: horasSeguintes(primeira, demais) } : null;
