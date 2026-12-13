@@ -1,7 +1,8 @@
 // Aviso por cima da folha e da tela cheia abertas, na tela do celular (501 px). A folha e a tela
 // cheia são <dialog> modais, na camada do topo do navegador: o aviso que mora no corpo da página
-// nasce atrás delas e não recebe toque. Aqui o aviso mora na janela de cima, fica legível, o
-// "Desfazer" recebe toque, e o aviso vivo não morre quando a janela fecha.
+// nasce atrás delas e não recebe toque. Aqui o aviso mora na janela de cima, fica legível, e o
+// aviso vivo não morre quando a janela fecha. O toque no "Desfazer" com a folha aberta é
+// conferido em calendario.test.js, pelo fluxo de excluir a tarefa pelo detalhe.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -37,8 +38,6 @@ async function abrirLigacoes(pagina) {
   await botao(pagina, 'Sugerir pelo nome').waitFor({ state: 'visible', ...ESPERA });
 }
 
-const abertas = (pagina) => pagina.locator('dialog[open]').count();
-
 test('a folha fecha e o aviso fica por cima, até sumir no tempo dele', async (t) => {
   const { pagina, erros } = await abrir(t, { salvo: semear(), celular: true });
   await abrirLigacoes(pagina);
@@ -71,27 +70,5 @@ test('a tela cheia fecha e o aviso fica por cima', async (t) => {
   await fecharAjustes(pagina);
   await porCima(copiados);
   assert.equal(await pagina.locator('body > .aviso').count(), 1);
-  assert.deepEqual(erros, []);
-});
-
-test('o Desfazer de um aviso dado com a folha aberta recebe toque', async (t) => {
-  const { pagina, erros } = await abrir(t, { salvo: semear(), celular: true });
-  // Nenhum fluxo do app dá "Desfazer" com folha aberta (as telas fecham antes de avisar): a folha
-  // abre pela tela e o aviso sai do módulo da própria página, o mesmo que o app carregou.
-  await abrirLigacoes(pagina);
-  await pagina.evaluate(async () => {
-    const { avisarComDesfazer } = await import('./js/ui.js');
-    window.desfeito = 0;
-    avisarComDesfazer('Feito de teste', () => {
-      window.desfeito += 1;
-    });
-  });
-  await porCima(aviso(pagina).filter({ hasText: 'Feito de teste' }));
-  await botao(pagina, 'Desfazer').click();
-
-  assert.equal(await pagina.evaluate(() => window.desfeito), 1);
-  assert.equal(await aviso(pagina).count(), 0);
-  assert.equal(await abertas(pagina), 1);
-  await botao(pagina, 'Sugerir pelo nome').waitFor({ state: 'visible', ...ESPERA });
   assert.deepEqual(erros, []);
 });
