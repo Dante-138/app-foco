@@ -344,22 +344,18 @@ test('dado guardado em v11 abre sem erro, e o que é gravado depois sai em v12 c
   const antigo = JSON.stringify({ versao: 11, aba: 'painel' });
   const { pagina, erros } = await abrir(t, { salvo: antigo, preparar: comRelogio });
 
-  await visivel(blocoDoAlarme(pagina));
-  assert.equal(
-    await blocoDoAlarme(pagina).locator('.painel-alarme-linha').textContent(),
-    'Nenhum alarme ligado',
-  );
+  await visivel(pagina.locator('.painel-data'));
   assert.equal(JSON.parse(await lerSalvo(pagina, CHAVE)).versao, 11);
 
-  await abrirATela(pagina);
-  await novoGrupo(pagina, 'Casa');
-  await visivel(cabecalhoDoGrupo(pagina, 'Casa'));
+  await botao(pagina, 'Tarefas').click();
+  await botao(pagina, 'Nova tarefa').click();
+  await pagina.getByLabel('Título').fill('Regar as plantas');
+  await botao(pagina, 'Salvar').click();
+  await visivel(pagina.getByText('Regar as plantas'));
   const guardado = await salvo(pagina);
   assert.equal(guardado.versao, 12);
-  assert.deepEqual(
-    guardado.gruposDeAlarme.map((g) => [g.nome, g.ligado]),
-    [['Casa', true]],
-  );
+  assert.deepEqual(guardado.gruposDeAlarme, []);
   assert.deepEqual(guardado.alarmes, []);
+  assert.equal(guardado.tarefas.length, 1);
   assert.deepEqual(erros, []);
 });
