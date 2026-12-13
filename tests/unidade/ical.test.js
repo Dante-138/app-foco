@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { agoraLocal } from '../../www/js/nucleo/datas.js';
 import {
@@ -11,6 +11,7 @@ import {
   lerIcal,
   pareceIcal,
 } from '../../www/js/nucleo/ical.js';
+import { FOLGA } from '../../www/js/nucleo/primeiros.js';
 
 // 16/11/2026 é uma segunda-feira.
 const HOJE = '2026-11-16';
@@ -459,4 +460,41 @@ test('o orçamento de passos limita as repetições que só dão para contar uma
   const lidos = lerIcal(texto, { de: '9000-01-31', dias: 1 });
   assert.equal(lidos.length, cabem);
   assert.deepEqual(lidos[0], { uid: '', titulo: 'Pesado', dia: '9000-01-31', hora: null });
+});
+
+// 400 eventos diários de títulos diferentes: em 60 dias são 24 000 ocorrências.
+const diarios = (quantidade) =>
+  calendario(
+    ...Array.from({ length: quantidade }, (_, i) =>
+      evento(`SUMMARY:Evento ${String(i).padStart(5, '0')}`, 'DTSTART:20261116T090000', 'RRULE:FREQ=DAILY'),
+    ),
+  );
+
+test('nunca ordena a lista inteira de ocorrências: guarda só as primeiras enquanto lê', () => {
+  const texto = diarios(400);
+  // mock.method recusa Array.prototype (é um Array): troca o sort por um espião de mock.fn.
+  const original = Array.prototype.sort;
+  const espiao = mock.fn(original);
+  let lidas;
+  Reflect.set(Array.prototype, 'sort', espiao);
+  try {
+    lidas = lerIcal(texto, { de: HOJE, dias: 60, teto: 300 });
+  } finally {
+    Reflect.set(Array.prototype, 'sort', original);
+  }
+  const tamanhos = espiao.mock.calls.map((chamada) => chamada.this.length);
+  assert.equal(lidas.length, 300);
+  assert.ok(tamanhos.length > 0, 'o espião não viu nenhuma ordenação');
+  assert.ok(
+    Math.max(...tamanhos) <= 300 + FOLGA + 1,
+    `uma ordenação passou de ${300 + FOLGA + 1} itens: ${Math.max(...tamanhos)}`,
+  );
+});
+
+test('o teto só corta: o resultado é o começo do que se leria sem teto', () => {
+  const texto = diarios(400);
+  const cortado = lerIcal(texto, { de: HOJE, dias: 60, teto: 300 });
+  const inteiro = lerIcal(texto, { de: HOJE, dias: 60, teto: 24_000 });
+  assert.equal(inteiro.length, 24_000);
+  assert.deepEqual(cortado, inteiro.slice(0, 300));
 });

@@ -16,9 +16,11 @@
 // - STATUS:CANCELLED: o evento fica de fora.
 //
 // Nunca lança exceção: texto que não é iCal devolve lista vazia. E nunca trava: a janela, o
-// número de eventos lidos e os passos das repetições têm teto.
+// número de eventos lidos e os passos das repetições têm teto, e as ocorrências guardadas
+// enquanto lê também (só as primeiras "teto", mais uma folga).
 
 import { dataValida } from './datas.js';
+import { primeiros } from './primeiros.js';
 
 export const TETO_DE_OCORRENCIAS = 200;
 export const MAXIMO_DE_DIAS = 60; // tamanho máximo da janela
@@ -382,10 +384,10 @@ export function lerIcal(texto, opcoes) {
   const eventos = blocosDeEvento(texto).map(lerEvento).filter(Boolean);
   const contexto = { alteradas: alteradasPorUid(eventos), orcamento: { passos: ORCAMENTO_DE_PASSOS } };
 
-  const saida = [];
+  const saida = primeiros(porMomento, inteiroEntre(teto, 0, TETO_DE_OCORRENCIAS));
   for (const evento of eventos) {
     for (const [numero, minuto] of ocorrencias(evento, janela, contexto)) {
-      saida.push({
+      saida.incluir({
         uid: evento.uid,
         titulo: evento.titulo,
         dia: isoDoNumero(numero),
@@ -393,5 +395,5 @@ export function lerIcal(texto, opcoes) {
       });
     }
   }
-  return saida.sort(porMomento).slice(0, inteiroEntre(teto, 0, TETO_DE_OCORRENCIAS));
+  return saida.emOrdem();
 }
