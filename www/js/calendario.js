@@ -251,10 +251,6 @@ export function abrirCalendario() {
       ),
       listaDoDia(escolhido),
     );
-    // O aviso com "Desfazer" (ui.js) nasce no body, que fica inerte atrás da folha modal: sem
-    // isto, o "Desfazer" de uma tarefa concluída aqui ficava atrás do véu, sem dar para tocar.
-    // Concluir redesenha o app, então a cada redesenho o aviso passa para dentro da folha.
-    corpo.closest('dialog')?.append(...document.querySelectorAll('body > .aviso'));
   }
 
   // Concluir ou editar uma tarefa redesenha o app: a folha acompanha enquanto está aberta.
@@ -265,8 +261,6 @@ export function abrirCalendario() {
     corpo,
     aoFechar: () => {
       document.removeEventListener('foco:redesenhar', desenhar);
-      // A folha já saiu da página: o aviso que estava nela volta para o body e segue valendo.
-      document.body.append(...corpo.closest('dialog').querySelectorAll('.aviso'));
     },
   });
 }

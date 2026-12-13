@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CHAVE, botao, lerSalvo, prepararNavegador, visivel } from './apoio.js';
+import { CHAVE, aviso, botao, lerSalvo, porCima, prepararNavegador, visivel } from './apoio.js';
 
 const abrir = prepararNavegador();
 
@@ -273,5 +273,35 @@ test('calendário: o "Desfazer" de uma tarefa concluída ali fica na folha e vol
     (chave) => JSON.parse(localStorage.getItem(chave)).tarefas.find((x) => x.id === 't2').feita === false,
     CHAVE,
   );
+  assert.deepEqual(erros, []);
+});
+
+test('calendário: excluir a tarefa pelo detalhe deixa o "Desfazer" por cima da folha, e ele devolve a tarefa', async (t) => {
+  const { pagina, erros } = await abrir(t, {
+    salvo,
+    preparar: (contexto) => contexto.clock.install({ time: AGORA }),
+  });
+  await pagina.getByRole('button', { name: /16 de novembro/i }).click();
+  await pagina.getByRole('button', { name: /^18 de novembro/ }).click();
+  const concluir = pagina.getByRole('checkbox', { name: 'Concluir: Comprar presente' });
+  const existe = async () => JSON.parse(await lerSalvo(pagina, CHAVE)).tarefas.some((x) => x.id === 't2');
+  await visivel(concluir);
+
+  // Detalhe, "Mais opções", "Excluir": o detalhe e a folha de opções fecham, o Calendário fica.
+  await pagina.getByRole('button', { name: /^Comprar presente/ }).click();
+  await botao(pagina, 'Mais opções').click();
+  await botao(pagina, 'Excluir').click();
+  await pagina.waitForFunction(() => document.querySelectorAll('dialog[open]').length === 1);
+  assert.equal(await existe(), false);
+
+  // O aviso nasceu dentro da folha do Calendário: está por cima e o toque chega nele.
+  await porCima(aviso(pagina).filter({ hasText: 'Tarefa excluída' }));
+  assert.equal(await pagina.locator('dialog[open]').count(), 1);
+  await botao(pagina.getByRole('dialog'), 'Desfazer').click();
+
+  await visivel(concluir);
+  assert.equal(await existe(), true);
+  assert.equal(await aviso(pagina).count(), 0);
+  assert.equal(await pagina.locator('dialog[open]').count(), 1);
   assert.deepEqual(erros, []);
 });

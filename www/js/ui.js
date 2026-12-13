@@ -367,6 +367,7 @@ export function abrirFolha({
     const posicao = folhasAbertas.indexOf(registro);
     if (posicao >= 0) folhasAbertas.splice(posicao, 1);
     agendarAcerto();
+    salvarAvisos(dialogo);
     dialogo.remove();
     aoFechar?.();
   };
@@ -546,6 +547,22 @@ export function avisarComDesfazer(texto, desfazer) {
   avisar(texto, { duracao: DESFAZER_MS, acao: { rotulo: 'Desfazer', executar: desfazer } });
 }
 
+// Onde o aviso mora: a janela modal aberta mais de cima (folha, janela pequena ou tela cheia), que
+// fica na camada do topo do navegador e deixa o resto da página sem toque; sem nenhuma aberta, o
+// corpo da página. Quem abre um <dialog> o põe no fim do corpo, então a última aberta é a de cima.
+// excluir: a janela que está fechando, que não conta.
+function casaDoAviso(excluir = null) {
+  const abertas = [...document.querySelectorAll('dialog[open]')].filter((d) => d !== excluir);
+  return abertas.at(-1) ?? document.body;
+}
+
+// Chamada por quem fecha uma janela modal, antes de tirá-la da página: o aviso que está vivo dentro
+// dela não morre junto, passa para a próxima janela aberta ou para o corpo e some no tempo dele.
+export function salvarAvisos(dialogo) {
+  const casa = casaDoAviso(dialogo);
+  for (const vivo of dialogo.querySelectorAll('.aviso')) casa.append(vivo);
+}
+
 export function avisar(texto, { acao = null, duracao = AVISO_MS } = {}) {
   for (const anterior of document.querySelectorAll('.aviso')) anterior.remove();
   const el = h('div', { class: `aviso${acao ? ' com-acao' : ''}`, role: 'status' }, texto);
@@ -565,7 +582,7 @@ export function avisar(texto, { acao = null, duracao = AVISO_MS } = {}) {
       ),
     );
   }
-  document.body.append(el);
+  casaDoAviso().append(el);
   setTimeout(() => el.remove(), duracao);
 }
 
