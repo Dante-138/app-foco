@@ -26,7 +26,7 @@ test('linhas viram itens, "#" abre seção e linhas em branco são ignoradas', (
 });
 
 test('sem gerador informado, os ids vêm do gerador padrão e são únicos', () => {
-  const itens = textoParaItens('Um\nDois\nTrês');
+  const itens = textoParaItens('Um\nDois\nTrês', []);
   assert.equal(new Set(itens.map((i) => i.id)).size, 3);
 });
 

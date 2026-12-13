@@ -75,7 +75,7 @@ function trechos(lista, idDoPar) {
 // antigo com a mesma âncora e a mesma quantidade de linhas casam posição a posição, se o tipo
 // for o mesmo. É editar a linha no lugar. No caso ambíguo a linha nasce nova. O horário não
 // entra na comparação. Linhas além do limite de itens por rotina são descartadas.
-export function textoParaItens(texto, antigos = [], gerarId = uid) {
+export function textoParaItens(texto, antigos, gerarId = uid) {
   const chave = (i) => `${i.tipo}|${i.texto}`;
   const livres = new Map();
   antigos.forEach((antigo, n) => {
@@ -85,12 +85,8 @@ export function textoParaItens(texto, antigos = [], gerarId = uid) {
   });
   const novos = texto.split(/\r?\n/).map(linhaParaItem).filter(Boolean).slice(0, LIMITES.itensPorRotina);
 
-  const comPar = new Set();
-  const pares = novos.map((item) => {
-    const n = livres.get(chave(item))?.shift();
-    if (n !== undefined) comPar.add(antigos[n]);
-    return n === undefined ? null : antigos[n];
-  });
+  const pares = novos.map((item) => antigos[livres.get(chave(item))?.shift()] ?? null);
+  const comPar = new Set(pares);
 
   const sobras = trechos(antigos, (antigo) => (comPar.has(antigo) ? antigo.id : null));
   for (const [ancora, linhas] of trechos(novos, (_, n) => pares[n]?.id ?? null)) {
