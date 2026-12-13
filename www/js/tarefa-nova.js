@@ -8,6 +8,7 @@
 
 import { estado, salvar } from './store.js';
 import { uid } from './nucleo/ids.js';
+import { MODO_TAREFA as TAREFA } from './nucleo/entrada.js';
 import { hoje } from './nucleo/datas.js';
 import { LIMITES, VISAO_ESTRELA } from './nucleo/esquema.js';
 import { rotuloDoChip } from './nucleo/tarefas-lista.js';
@@ -26,8 +27,6 @@ import { iconeTarefas } from './tarefas-icones.js';
 import { escolherDataHora, semData } from './tarefa-data.js';
 
 let rascunho = null;
-
-const TAREFA = 'tarefa';
 
 // Os três jeitos de anotar: o rótulo da escolha e os textos do campo e dos detalhes. No problema,
 // os detalhes são a solução.
@@ -77,10 +76,18 @@ function criar(dados, naAbaTarefas) {
 }
 
 // noPainel: aberta pelo "+" do Painel (com as três escolhas, e a tarefa comum fora da aba Tarefas).
-export function abrirNovaTarefa({ noPainel = false } = {}) {
-  let dados = rascunho ?? vazia();
-  let modo = noPainel ? (dados.modo ?? TAREFA) : TAREFA;
-  rascunho = null;
+// deFora: a entrada de fora já lida (nucleo/entrada.js), o texto compartilhado ou o atalho do ícone.
+//   - Com texto: abre no modo pedido, com o título e os detalhes preenchidos, sem data e sem
+//     estrela. O rascunho guardado não é usado nem apagado: se a folha fechar sem salvar, o texto
+//     de fora só vira rascunho quando não havia um guardado.
+//   - Sem texto (o atalho): abre como o "+" abre, com o rascunho se houver, mas no modo pedido.
+export function abrirNovaTarefa({ noPainel = false, deFora = null } = {}) {
+  const comTextoDeFora = deFora !== null && deFora.titulo !== '';
+  let dados = comTextoDeFora
+    ? { ...vazia(), titulo: deFora.titulo, notas: deFora.notas, estrela: false }
+    : (rascunho ?? vazia());
+  let modo = noPainel ? (deFora?.modo ?? dados.modo ?? TAREFA) : TAREFA;
+  if (!comTextoDeFora) rascunho = null;
   let salvou = false;
 
   const titulo = h('input', {
@@ -284,7 +291,8 @@ export function abrirNovaTarefa({ noPainel = false } = {}) {
     aoFechar: () => {
       // Fechou com texto e sem salvar: fica guardado para a próxima abertura.
       const sobrou = titulo.value.trim() || notas.value.trim();
-      rascunho = !salvou && sobrou ? { ...dados, titulo: titulo.value, notas: notas.value, modo } : null;
+      const sobras = !salvou && sobrou ? { ...dados, titulo: titulo.value, notas: notas.value, modo } : null;
+      rascunho = comTextoDeFora ? (rascunho ?? sobras) : sobras;
     },
   });
   desenhar();
