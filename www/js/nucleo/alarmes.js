@@ -60,6 +60,26 @@ export function alarmeAtivo(alarme, grupos, agora) {
   return alarme.dias.length > 0 || !jaPassou(alarme, agora);
 }
 
+// Uma vez em que o alarme toca, no formato de "ocorrencias".
+function ocorrenciaDe(alarme, dia, grupos) {
+  const grupo = grupoDe(alarme, grupos);
+  return {
+    dia,
+    hora: alarme.hora,
+    quando: `${dia}T${alarme.hora}`,
+    alarmeId: alarme.id,
+    rotulo: alarme.rotulo,
+    grupoId: grupo?.id ?? null,
+    grupoNome: grupo?.nome ?? null,
+  };
+}
+
+// Em ordem de tempo; no empate, pelo rótulo e depois pelo id.
+const porTempo = (a, b) =>
+  a.quando.localeCompare(b.quando) ||
+  a.rotulo.localeCompare(b.rotulo) ||
+  a.alarmeId.localeCompare(b.alarmeId);
+
 // As vezes em que os alarmes ativos tocam depois de "agora" e até o mesmo minuto "dias" dias
 // depois, incluído. Em ordem de tempo; no empate, pelo rótulo e depois pelo id.
 //   [{ dia, hora, quando, alarmeId, rotulo, grupoId | null, grupoNome | null }]
@@ -76,36 +96,36 @@ export function ocorrencias(estado, agora, dias = DIAS_A_FRENTE) {
       const toca = alarme.dias.length ? alarme.dias.includes(semana) : alarme.data === dia;
       const quando = `${dia}T${alarme.hora}`;
       if (!toca || quando <= agora || quando > limite) continue;
-      const grupo = grupoDe(alarme, grupos);
-      saida.push({
-        dia,
-        hora: alarme.hora,
-        quando,
-        alarmeId: alarme.id,
-        rotulo: alarme.rotulo,
-        grupoId: grupo?.id ?? null,
-        grupoNome: grupo?.nome ?? null,
-      });
+      saida.push(ocorrenciaDe(alarme, dia, grupos));
     }
   }
-  return saida.sort(
-    (a, b) =>
-      a.quando.localeCompare(b.quando) ||
-      a.rotulo.localeCompare(b.rotulo) ||
-      a.alarmeId.localeCompare(b.alarmeId),
-  );
+  return saida.sort(porTempo);
+}
+
+// As horas das ocorrências seguintes do mesmo grupo no mesmo dia, em ordem (vazia sem grupo).
+const horasSeguintes = (primeira, demais) =>
+  primeira.grupoId === null
+    ? []
+    : demais.filter((o) => o.grupoId === primeira.grupoId && o.dia === primeira.dia).map((o) => o.hora);
+
+// O "uma vez" ativo mais próximo, ou null. Serve quando a janela de "ocorrencias" está vazia (a
+// data vem de cópia e pode estar anos à frente): sem laço dia a dia.
+function umaVezMaisProximo(estado, agora) {
+  const grupos = estado.gruposDeAlarme;
+  const [primeira, ...demais] = estado.alarmes
+    .filter((alarme) => alarme.dias.length === 0 && alarmeAtivo(alarme, grupos, agora))
+    .map((alarme) => ocorrenciaDe(alarme, alarme.data, grupos))
+    .sort(porTempo);
+  return primeira ? { ...primeira, sequencia: horasSeguintes(primeira, demais) } : null;
 }
 
 // A primeira ocorrência, ou null. "sequencia" traz as horas das ocorrências seguintes do mesmo
-// grupo no mesmo dia, em ordem (vazia sem grupo ou sozinho no dia).
+// grupo no mesmo dia, em ordem (vazia sem grupo ou sozinho no dia). Sem ocorrência na janela de
+// DIAS_A_FRENTE, vale o "uma vez" ativo mais próximo: null só quando não há alarme ativo.
 export function proximoAlarme(estado, agora) {
   const [primeira, ...demais] = ocorrencias(estado, agora);
-  if (!primeira) return null;
-  const sequencia =
-    primeira.grupoId === null
-      ? []
-      : demais.filter((o) => o.grupoId === primeira.grupoId && o.dia === primeira.dia).map((o) => o.hora);
-  return { ...primeira, sequencia };
+  if (!primeira) return umaVezMaisProximo(estado, agora);
+  return { ...primeira, sequencia: horasSeguintes(primeira, demais) };
 }
 
 const doisDigitos = (n) => String(n).padStart(2, '0');
@@ -191,16 +211,18 @@ const motivoDoAlarme = ({ hora, grupoId }, grupos) => {
   return null;
 };
 
-// O alarme no formato guardado. Sem dias ("uma vez"), a data é a da próxima vez que a hora chega.
-function montarAlarme({ id, grupoId, rotulo, hora, dias, ligado }, agora) {
+// O alarme no formato guardado. Sem dias ("uma vez"), a data é a da próxima vez que a hora chega,
+// a não ser que "manterData" traga a data que o alarme já tinha.
+function montarAlarme({ id, grupoId, rotulo, hora, dias, ligado }, agora, manterData = false, data = null) {
   const diasCertos = diasValidos(dias);
+  const dataCerta = manterData ? data : dataDaProximaVez(hora, agora);
   return {
     id,
     grupoId,
     rotulo: aparar(rotulo, LIMITES.rotuloAlarme),
     hora,
     dias: diasCertos,
-    data: diasCertos.length ? null : dataDaProximaVez(hora, agora),
+    data: diasCertos.length ? null : dataCerta,
     ligado,
   };
 }
@@ -255,13 +277,22 @@ export function criarAlarme(estado, campos, agora, gerarId) {
 }
 
 // mudancas: os campos de criarAlarme que mudam; o resto fica. O "ligado" não muda aqui.
+// A data de um "uma vez" só é recalculada quando a hora mudou ou o alarme tinha dias; só o rótulo
+// ou o grupo mudando (ou a folha salvando os mesmos valores), a data fica como estava, também
+// quando é nula ou já passou.
 export function editarAlarme(estado, alarmeId, mudancas, agora) {
   const atual = estado.alarmes.find((a) => a.id === alarmeId);
   if (!atual) return falha(MOTIVO.ALARME_INEXISTENTE);
   const campos = { ...atual, ...mudancas };
   const motivo = motivoDoAlarme(campos, estado.gruposDeAlarme);
   if (motivo) return falha(motivo);
-  const alarme = montarAlarme({ ...campos, id: atual.id, ligado: atual.ligado }, agora);
+  const recalcula = atual.dias.length > 0 || campos.hora !== atual.hora;
+  const alarme = montarAlarme(
+    { ...campos, id: atual.id, ligado: atual.ligado },
+    agora,
+    !recalcula,
+    atual.data,
+  );
   return { ok: true, estado: comAlarmes(estado, trocar(estado.alarmes, alarmeId, alarme)) };
 }
 

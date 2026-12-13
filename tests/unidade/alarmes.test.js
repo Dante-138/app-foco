@@ -300,6 +300,81 @@ test('proximoAlarme: sem grupo ou sozinho no dia, a sequência é vazia', () => 
   assert.equal(proximoAlarme(calado, '2026-12-13T05:00'), null);
 });
 
+test('proximoAlarme: sem ocorrência na janela, vale o "uma vez" ativo mais próximo', () => {
+  const estado = estadoCom(
+    [
+      umaVez('longe', '09:00', '2028-03-01', { rotulo: 'Depois' }),
+      umaVez('perto', '10:30', '2027-06-15', { rotulo: 'Antes', grupoId: 'g' }),
+      umaVez('venceu', '07:00', '2026-12-13'),
+      umaVez('desligado', '07:00', '2026-12-20', { ligado: false }),
+    ],
+    [grupo('g', 'Facul')],
+  );
+  assert.deepEqual(proximoAlarme(estado, DOMINGO), {
+    dia: '2027-06-15',
+    hora: '10:30',
+    quando: '2027-06-15T10:30',
+    alarmeId: 'perto',
+    rotulo: 'Antes',
+    grupoId: 'g',
+    grupoNome: 'Facul',
+    sequencia: [],
+  });
+});
+
+test('proximoAlarme: no empate do "uma vez" distante, pelo rótulo e depois pelo id', () => {
+  const mesma = (id, rotulo) => umaVez(id, '09:00', '2027-01-10', { rotulo });
+  const porRotulo = estadoCom([mesma('a', 'Zeta'), mesma('b', 'Alfa')]);
+  assert.equal(proximoAlarme(porRotulo, DOMINGO).alarmeId, 'b');
+  const porId = estadoCom([mesma('z', 'Igual'), mesma('y', 'Igual')]);
+  assert.equal(proximoAlarme(porId, DOMINGO).alarmeId, 'y');
+});
+
+test('proximoAlarme: a sequência do "uma vez" distante são os outros do mesmo grupo no mesmo dia', () => {
+  const estado = estadoCom(
+    [
+      umaVez('a', '06:00', '2027-01-10', { grupoId: 'g' }),
+      umaVez('b', '06:20', '2027-01-10', { grupoId: 'g' }),
+      umaVez('c', '06:10', '2027-01-10', { grupoId: 'g' }),
+      umaVez('d', '06:15', '2027-01-10', { grupoId: 'h' }),
+      umaVez('e', '06:30', '2027-01-10'),
+      umaVez('f', '06:40', '2027-01-11', { grupoId: 'g' }),
+      umaVez('i', '06:50', '2027-01-10', { grupoId: 'g', ligado: false }),
+    ],
+    [grupo('g'), grupo('h')],
+  );
+  assert.deepEqual(proximoAlarme(estado, DOMINGO).sequencia, ['06:10', '06:20']);
+  const semGrupo = estadoCom([umaVez('a', '06:00', '2027-01-10'), umaVez('b', '06:10', '2027-01-10')]);
+  assert.deepEqual(proximoAlarme(semGrupo, DOMINGO).sequencia, []);
+});
+
+test('proximoAlarme: grupo desligado cala o "uma vez" distante', () => {
+  const estado = estadoCom([umaVez('a', '06:00', '2027-01-10', { grupoId: 'g' })], [grupo('g', 'G', false)]);
+  assert.equal(proximoAlarme(estado, DOMINGO), null);
+});
+
+test('proximoAlarme: a ocorrência da janela vence o "uma vez" distante', () => {
+  const estado = estadoCom([umaVez('longe', '06:00', '2027-01-10'), alarme('perto', '23:00')]);
+  assert.equal(proximoAlarme(estado, DOMINGO).alarmeId, 'perto');
+});
+
+test('proximoAlarme: só devolve null quando não há alarme ativo', () => {
+  const casos = [
+    estadoCom([]),
+    estadoCom([alarme('a', '09:00', { ligado: false })]),
+    estadoCom([umaVez('a', '09:00', '2026-12-13')]),
+    estadoCom([umaVez('a', '09:00', null)]),
+    estadoCom([umaVez('a', '09:00', '2027-01-10', { grupoId: 'g' })], [grupo('g', 'G', false)]),
+    estadoCom([alarme('a', '09:00')]),
+    estadoCom([umaVez('a', '09:00', '2027-01-10')]),
+    estadoCom([umaVez('a', '09:00', '2999-01-10'), alarme('b', '10:00', { dias: [3] })]),
+    estadoCom([alarme('a', '08:00', { dias: [0] })]),
+  ];
+  for (const estado of casos) {
+    assert.equal(proximoAlarme(estado, DOMINGO) === null, contarAtivos(estado, DOMINGO) === 0);
+  }
+});
+
 // -------------------------------------------------------- horasDaSequencia
 
 test('horasDaSequencia: a primeira é o início, depois uma por intervalo', () => {
@@ -674,15 +749,57 @@ test('editarAlarme: para "uma vez" a data é hoje ou amanhã; com dias a data so
   assert.deepEqual([umaVezHoje.dias, umaVezHoje.data], [[], '2026-12-13']);
   const passou = editarAlarme(base, 'a', { dias: [], hora: '07:00' }, '2026-12-13T08:00').estado.alarmes[0];
   assert.equal(passou.data, '2026-12-14');
-  // Editar um "uma vez" recalcula a data pela regra, mesmo que ela estivesse certa.
-  const antigo = congelar(estadoCom([umaVez('u', '09:00', '2026-12-25')]));
-  assert.equal(
-    editarAlarme(antigo, 'u', { rotulo: 'x' }, '2026-12-13T08:00').estado.alarmes[0].data,
-    '2026-12-13',
-  );
   // Voltar a ter dias tira a data.
+  const antigo = congelar(estadoCom([umaVez('u', '09:00', '2026-12-25')]));
   const comDias = editarAlarme(antigo, 'u', { dias: [2, 4] }, DOMINGO).estado.alarmes[0];
   assert.deepEqual([comDias.dias, comDias.data], [[2, 4], null]);
+});
+
+const dataDepoisDeEditar = (alarmes, mudancas, agora = '2026-12-13T08:00', grupos = []) =>
+  editarAlarme(congelar(estadoCom(alarmes, grupos)), 'u', mudancas, agora).estado.alarmes[0].data;
+
+test('editarAlarme: só o rótulo ou só o grupo mudando mantém a data futura do "uma vez"', () => {
+  const futuro = [umaVez('u', '09:00', '2026-12-25')];
+  assert.equal(dataDepoisDeEditar(futuro, { rotulo: 'x' }), '2026-12-25');
+  assert.equal(dataDepoisDeEditar(futuro, { grupoId: 'g' }, '2026-12-13T08:00', [grupo('g')]), '2026-12-25');
+  assert.equal(dataDepoisDeEditar(futuro, { grupoId: null }), '2026-12-25');
+});
+
+test('editarAlarme: só o rótulo num "uma vez" vencido não o rearma', () => {
+  const vencido = [umaVez('u', '07:00', '2026-12-13')];
+  assert.equal(dataDepoisDeEditar(vencido, { rotulo: 'x' }), '2026-12-13');
+  const base = congelar(estadoCom(vencido));
+  const feito = editarAlarme(base, 'u', { rotulo: 'x' }, '2026-12-13T08:00').estado;
+  assert.equal(alarmeAtivo(feito.alarmes[0], feito.gruposDeAlarme, '2026-12-13T08:00'), false);
+});
+
+test('editarAlarme: a mesma hora, ou os mesmos dias, mantém a data', () => {
+  const futuro = [umaVez('u', '09:00', '2026-12-25')];
+  assert.equal(dataDepoisDeEditar(futuro, { hora: '09:00' }), '2026-12-25');
+  assert.equal(dataDepoisDeEditar(futuro, { dias: [], hora: '09:00', rotulo: 'x' }), '2026-12-25');
+  assert.equal(dataDepoisDeEditar([umaVez('u', '07:00', '2026-12-13')], { hora: '07:00' }), '2026-12-13');
+});
+
+test('editarAlarme: hora diferente recalcula a data do "uma vez"', () => {
+  const futuro = [umaVez('u', '09:00', '2026-12-25')];
+  assert.equal(dataDepoisDeEditar(futuro, { hora: '10:00' }), '2026-12-13');
+  assert.equal(dataDepoisDeEditar(futuro, { hora: '07:00' }), '2026-12-14');
+  const vencido = [umaVez('u', '07:00', '2026-12-13')];
+  assert.equal(dataDepoisDeEditar(vencido, { hora: '09:00' }), '2026-12-13');
+});
+
+test('editarAlarme: "uma vez" com data nula continua nula quando só o rótulo muda', () => {
+  const semData = [umaVez('u', '09:00', null)];
+  assert.equal(dataDepoisDeEditar(semData, { rotulo: 'x' }), null);
+  assert.equal(dataDepoisDeEditar(semData, { hora: '10:00' }), '2026-12-13');
+});
+
+test('editarAlarme: uma "data" em mudancas não vale; sem dias o alarme ganha a data da próxima vez', () => {
+  const futuro = [umaVez('u', '09:00', '2026-12-25')];
+  assert.equal(dataDepoisDeEditar(futuro, { data: '2030-01-01' }), '2026-12-25');
+  const semanal = [alarme('u', '09:00', { dias: [1] })];
+  assert.equal(dataDepoisDeEditar(semanal, { dias: [] }), '2026-12-13');
+  assert.equal(dataDepoisDeEditar(semanal, { dias: [], hora: '07:00' }), '2026-12-14');
 });
 
 test('editarAlarme: hora inválida, grupo que não existe e alarme que não existe não editam', () => {
