@@ -16,6 +16,7 @@ import { atualizarAgendaEClima } from './agenda.js';
 import { registrarOffline } from './offline.js';
 import { atualizar } from './atualizador.js';
 import { iniciarSincronia, sincroDisponivel } from './sincronia-drive.js';
+import { ligarEntrada } from './entrada.js';
 
 // Cada aba expõe: id, titulo, rotuloAdicionar, render(raiz), aoAdicionar() e, se quiser,
 // flutuante(): devolve { icone, rotulo, acao } para o botão flutuante menor, ou null;
@@ -234,6 +235,9 @@ function iniciar() {
   } else if (correcoesNaCarga > 0) {
     avisar('Dados corrigidos ao abrir');
   }
+
+  // Texto compartilhado e atalhos do ícone: o endereço e o evento foco:entrada abrem a captura.
+  ligarEntrada();
 }
 
 aplicarTema(); // tema-inicial.js já definiu o tema; aqui acerta a cor da barra do sistema

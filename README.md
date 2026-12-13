@@ -112,6 +112,23 @@ Antes do primeiro deploy, o dono liga o Pages uma vez: Settings > Pages > Source
 Sem isso o workflow só avisa e termina verde. Ligado o Pages, a primeira publicação sai no próximo
 merge na `main` ou na hora, em Actions > Pages > Run workflow.
 
+### Anotar sem abrir o app: entrada de fora
+
+O app abre a folha "Nova tarefa" já preenchida a partir de fora, por duas portas com os mesmos
+quatro campos, todos opcionais (só valor de texto conta):
+
+- `nova`: `tarefa`, `ideia` ou `problema`, o modo da folha (é o que os atalhos pedem);
+- `titulo`, `texto` e `url`: o texto a anotar (o que o "Compartilhar" do sistema entrega). Sem
+  `nova`, texto abre como Ideia.
+
+A primeira porta é o endereço da página: `./?nova=ideia` ou `./?titulo=...&texto=...&url=...`. O
+manifesto da versão web já declara isso: o `share_target` (o app aparece no "Compartilhar" do
+sistema) e os atalhos do ícone "Nova tarefa", "Nova ideia" e "Novo problema". A segunda é o evento
+`foco:entrada` no `document`, com esses campos no `detail`: é por ele que o lado Android vai
+entregar o texto compartilhado e os atalhos do ícone. Nada é gravado sem o toque em Salvar, e o
+rascunho que a pessoa tinha digitado nunca é apagado. Com uma folha ou diálogo aberto, a entrada
+espera a tela ficar livre. A regra está em `www/js/nucleo/entrada.js`.
+
 ## Desenvolvimento
 
 Quem edita o quê, o fluxo de PR e as armadilhas conhecidas estão em [AGENTS.md](AGENTS.md).
