@@ -24,6 +24,8 @@ const base = () => ({
   rotinas: [{ id: 'r1', nome: 'Manhã', diasDaSemana: [], itens: [] }],
   habitos: [{ id: 'h1', nome: 'Ler' }],
   pausas: [],
+  gruposDeAlarme: [],
+  alarmes: [],
   listas: [{ id: 'l1', nome: 'Tarefas' }],
   tarefas: [
     { id: 't1', listaId: 'l1', titulo: 'Prova' },
@@ -58,7 +60,7 @@ test('pedaços: um por item, um pela ordem de cada coleção, um por célula e u
   assert.equal(p.get(c('pref', 'avisosDoDia')), '{"manha":true,"noite":false}');
   // O que é da tela deste aparelho não vira pedaço.
   for (const chave of SO_DESTE_APARELHO) assert.ok(![...p.keys()].some((k) => JSON.parse(k).includes(chave)));
-  assert.equal(p.size, 14);
+  assert.equal(p.size, 16);
 });
 
 test('remontar: os pedaços de um estado voltam ao mesmo estado, com a tela deste aparelho', () => {
@@ -493,4 +495,112 @@ test('propriedade: o estado válido vai a pedaços e volta, e passa na validaç�
     }),
     OPCOES,
   );
+});
+
+// ----------------------------------------------------- alarmes e grupos (formato v12)
+
+const alarme = (codigo, hora, extra = {}) => ({
+  id: codigo,
+  grupoId: null,
+  rotulo: '',
+  hora,
+  dias: [1],
+  data: null,
+  ligado: true,
+  ...extra,
+});
+
+test('mesclar: alarme criado de um lado e outro criado do outro ficam os dois', () => {
+  const comum = copia(base(), 10);
+  const celular = editar(comum, 20, (e) => {
+    e.gruposDeAlarme.push({ id: 'g1', nome: 'Facul', ligado: true });
+    e.alarmes.push(alarme('a1', '06:30', { grupoId: 'g1' }));
+  });
+  const pc = editar(comum, 30, (e) => {
+    e.alarmes.push(alarme('a2', '07:00'));
+  });
+  for (const junto of [mesclar(celular, pc), mesclar(pc, celular)]) {
+    const estado = remontar(junto.pedacos, base());
+    assert.deepEqual(estado.alarmes.map((a) => a.id).sort(), ['a1', 'a2']);
+    assert.deepEqual(
+      estado.gruposDeAlarme.map((g) => g.id),
+      ['g1'],
+    );
+  }
+});
+
+test('mesclar: excluir um alarme de um lado vence a edição mais antiga do outro', () => {
+  const comAlarme = editar(copia(base(), 10), 11, (e) => {
+    e.alarmes.push(alarme('a1', '06:30'), alarme('a2', '07:00'));
+  });
+  const editado = editar(comAlarme, 20, (e) => {
+    e.alarmes[0].hora = '06:45';
+  });
+  const excluido = editar(comAlarme, 30, (e) => {
+    e.alarmes.shift();
+  });
+  for (const junto of [mesclar(editado, excluido), mesclar(excluido, editado)]) {
+    assert.deepEqual(
+      remontar(junto.pedacos, base()).alarmes.map((a) => a.id),
+      ['a2'],
+    );
+    assert.equal(junto.carimbos[c('item', 'alarmes', 'a1')], 30);
+    assert.ok(!junto.pedacos.has(c('item', 'alarmes', 'a1')));
+  }
+});
+
+test('mesclar: a ordem dos alarmes e dos grupos viaja', () => {
+  const comum = editar(copia(base(), 10), 11, (e) => {
+    e.gruposDeAlarme.push({ id: 'g1', nome: 'A', ligado: true }, { id: 'g2', nome: 'B', ligado: true });
+    e.alarmes.push(alarme('a1', '06:30'), alarme('a2', '07:00'), alarme('a3', '08:00'));
+  });
+  const arrastou = editar(comum, 20, (e) => {
+    e.alarmes.reverse();
+    e.gruposDeAlarme.reverse();
+  });
+  const estado = remontar(mesclar(comum, arrastou).pedacos, base());
+  assert.deepEqual(
+    estado.alarmes.map((a) => a.id),
+    ['a3', 'a2', 'a1'],
+  );
+  assert.deepEqual(
+    estado.gruposDeAlarme.map((g) => g.id),
+    ['g2', 'g1'],
+  );
+  assert.ok(mesclar(comum, arrastou).pedacos.has(c('ordem', 'alarmes')));
+  assert.ok(mesclar(comum, arrastou).pedacos.has(c('ordem', 'gruposDeAlarme')));
+});
+
+test('mesclar: lado antigo, sem as coleções novas e sem lápide delas, não apaga os alarmes do lado novo', () => {
+  const novo = editar(copia(base(), 10), 20, (e) => {
+    e.gruposDeAlarme.push({ id: 'g1', nome: 'Facul', ligado: true });
+    e.alarmes.push(alarme('a1', '06:30', { grupoId: 'g1' }));
+  });
+  // O lado antigo não conhece as coleções novas: descarta os pedaços delas e regrava sem eles.
+  const antigo = {
+    pedacos: new Map([...novo.pedacos].filter(([caminho]) => !/alarmes|gruposDeAlarme/i.test(caminho))),
+    carimbos: Object.fromEntries(
+      Object.entries(novo.carimbos).filter(([caminho]) => !/alarmes|gruposDeAlarme/i.test(caminho)),
+    ),
+  };
+  assert.ok(!Object.keys(antigo.carimbos).some((caminho) => caminho.includes('alarmes')));
+  for (const junto of [mesclar(novo, antigo), mesclar(antigo, novo)]) {
+    const estado = remontar(junto.pedacos, base());
+    assert.deepEqual(
+      estado.alarmes.map((a) => a.id),
+      ['a1'],
+    );
+    assert.deepEqual(
+      estado.gruposDeAlarme.map((g) => g.id),
+      ['g1'],
+    );
+    assert.ok(Object.hasOwn(junto.carimbos, c('item', 'alarmes', 'a1')));
+  }
+});
+
+test('caminhos: grupos de alarme e alarmes são coleções conhecidas', () => {
+  assert.deepEqual(lerCaminho(c('item', 'alarmes', 'a1')), ['item', 'alarmes', 'a1']);
+  assert.deepEqual(lerCaminho(c('ordem', 'gruposDeAlarme')), ['ordem', 'gruposDeAlarme']);
+  assert.equal(lerCaminho(c('pref', 'alarmes')), null);
+  assert.equal(lerCaminho(c('pref', 'gruposDeAlarme')), null);
 });

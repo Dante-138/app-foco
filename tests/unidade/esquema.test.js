@@ -110,6 +110,22 @@ function valido() {
     ordemTarefas: 'titulo',
     lembretes: false,
     avisosDoDia: { manha: true, noite: false, rotina: true, habitos: false },
+    gruposDeAlarme: [
+      { id: 'g1', nome: 'Facul', ligado: true },
+      { id: 'g2', nome: 'Trabalho', ligado: false },
+    ],
+    alarmes: [
+      {
+        id: 'a1',
+        grupoId: 'g1',
+        rotulo: 'Sair de casa',
+        hora: '06:30',
+        dias: [1, 2, 3, 4, 5],
+        data: null,
+        ligado: true,
+      },
+      { id: 'a2', grupoId: null, rotulo: '', hora: '23:59', dias: [], data: '2026-12-14', ligado: false },
+    ],
   };
 }
 
@@ -148,6 +164,8 @@ test('objeto vazio vira um estado utilizável, com a lista padrão', () => {
     ordemTarefas: 'data',
     lembretes: true,
     avisosDoDia: { manha: true, noite: true, rotina: false, habitos: true },
+    gruposDeAlarme: [],
+    alarmes: [],
   });
   assert.deepEqual(avisos, []);
 });
@@ -802,4 +820,172 @@ test('hábito: dias da semana sem repetir e em ordem; vazio ou inválido vale to
       [0, 1, 2, 3, 4, 5, 6],
     ],
   );
+});
+
+// ------------------------------------------------- alarmes e grupos (versão 12)
+
+const alarme = (extra = {}) => ({ id: 'a', hora: '07:00', ...extra });
+
+test('alarmes: sem as chaves, ou com chaves que não são listas, as duas listas ficam vazias', () => {
+  const sem = limpar({});
+  assert.deepEqual([sem.estado.gruposDeAlarme, sem.estado.alarmes], [[], []]);
+  assert.deepEqual(sem.avisos, []);
+  const errado = limpar({ gruposDeAlarme: 'x', alarmes: {} });
+  assert.deepEqual([errado.estado.gruposDeAlarme, errado.estado.alarmes], [[], []]);
+  assert.equal(errado.avisos.length, 2);
+});
+
+test('grupo de alarme correto passa igual; ligado só vale falso quando é exatamente falso', () => {
+  const grupo = { id: 'g1', nome: 'Facul', ligado: true };
+  assert.deepEqual(limpar({ gruposDeAlarme: [grupo] }).estado.gruposDeAlarme, [grupo]);
+  const ligados = [undefined, null, 0, 'false', '', 1].map((ligado, i) => ({
+    id: `g${i}`,
+    nome: 'G',
+    ligado,
+  }));
+  assert.ok(limpar({ gruposDeAlarme: ligados }).estado.gruposDeAlarme.every((g) => g.ligado === true));
+  const desligado = limpar({ gruposDeAlarme: [{ id: 'g', nome: 'G', ligado: false }] });
+  assert.equal(desligado.estado.gruposDeAlarme[0].ligado, false);
+});
+
+test('dois grupos de alarme com o mesmo id: fica o primeiro', () => {
+  const { estado, avisos } = limpar({
+    gruposDeAlarme: [
+      { id: 'g', nome: 'Primeiro', ligado: false },
+      { id: 'g', nome: 'Segundo', ligado: true },
+    ],
+  });
+  assert.deepEqual(estado.gruposDeAlarme, [{ id: 'g', nome: 'Primeiro', ligado: false }]);
+  assert.equal(avisos.length, 1);
+});
+
+test('grupo de alarme: nome aparado, cortado em 30 caracteres e nunca vazio', () => {
+  const longo = limpar({ gruposDeAlarme: [{ id: 'g', nome: `  ${'n'.repeat(40)}  ` }] });
+  assert.equal(longo.estado.gruposDeAlarme[0].nome, 'n'.repeat(LIMITES.nomeGrupoDeAlarme));
+  assert.equal(LIMITES.nomeGrupoDeAlarme, 30);
+  for (const nome of ['   ', '', undefined, 7]) {
+    assert.equal(limpar({ gruposDeAlarme: [{ id: 'g', nome }] }).estado.gruposDeAlarme[0].nome, 'Grupo');
+  }
+});
+
+test('alarme com hora inválida ou ausente é descartado, com aviso', () => {
+  for (const hora of ['6:00', '24:00', '', undefined, '07:60', 700, null]) {
+    const { estado, avisos } = limpar({ alarmes: [{ id: 'a', hora }] });
+    assert.deepEqual(estado.alarmes, [], String(hora));
+    assert.equal(avisos.length, 1, String(hora));
+  }
+  assert.equal(limpar({ alarmes: [alarme({ hora: '00:00' })] }).estado.alarmes[0].hora, '00:00');
+  assert.equal(limpar({ alarmes: [alarme({ hora: '23:59' })] }).estado.alarmes[0].hora, '23:59');
+});
+
+test('alarme: o grupo tem que existir depois da leitura, senão vira sem grupo', () => {
+  const grupos = [{ id: 'g1', nome: 'Facul' }];
+  const comGrupo = (grupoId) => limpar({ gruposDeAlarme: grupos, alarmes: [alarme({ grupoId })] });
+  assert.equal(comGrupo('g1').estado.alarmes[0].grupoId, 'g1');
+  for (const grupoId of ['nao-existe', 7, null, undefined, ['g1'], { id: 'g1' }]) {
+    assert.equal(comGrupo(grupoId).estado.alarmes[0].grupoId, null, String(grupoId));
+  }
+  // Grupo descartado (id repetido, sem id) não conta.
+  const descartado = limpar({
+    gruposDeAlarme: [{ id: 'g1' }, { id: 'g1' }, { nome: 'sem id' }],
+    alarmes: [alarme({ grupoId: 'g2' })],
+  });
+  assert.equal(descartado.estado.alarmes[0].grupoId, null);
+  assert.equal(limpar({ alarmes: [alarme({ grupoId: 'g1' })] }).estado.alarmes[0].grupoId, null);
+});
+
+test('alarme: rótulo aparado, cortado em 40 caracteres e pode ficar vazio', () => {
+  assert.equal(LIMITES.rotuloAlarme, 40);
+  const longo = limpar({ alarmes: [alarme({ rotulo: `  ${'r'.repeat(50)}  ` })] });
+  assert.equal(longo.estado.alarmes[0].rotulo, 'r'.repeat(40));
+  assert.equal(limpar({ alarmes: [alarme({ rotulo: '  Aula  ' })] }).estado.alarmes[0].rotulo, 'Aula');
+  for (const rotulo of ['   ', '', undefined, 7]) {
+    assert.equal(limpar({ alarmes: [alarme({ rotulo })] }).estado.alarmes[0].rotulo, '', String(rotulo));
+  }
+});
+
+test('alarme: dias são inteiros de 0 a 6, sem repetir e em ordem; vazio continua vazio', () => {
+  const dias = (valor) => limpar({ alarmes: [alarme({ dias: valor })] }).estado.alarmes[0].dias;
+  assert.deepEqual(dias([5, 1, 1, 9, '2', 3.5]), [1, 5]);
+  assert.deepEqual(dias([0, 6, -1]), [0, 6]);
+  assert.deepEqual(dias([]), []);
+  for (const errado of ['seg', undefined, null, 3, { 0: 1 }]) assert.deepEqual(dias(errado), []);
+});
+
+test('alarme com dias não guarda data; sem dias guarda só data real', () => {
+  const data = (extra) => limpar({ alarmes: [alarme(extra)] }).estado.alarmes[0].data;
+  assert.equal(data({ dias: [1], data: '2026-12-14' }), null);
+  assert.equal(data({ dias: [], data: '2026-12-14' }), '2026-12-14');
+  assert.equal(data({ data: '2026-12-14' }), '2026-12-14');
+  for (const ruim of ['2026-02-30', '', undefined, null, 20261214, '2026-1-5']) {
+    assert.equal(data({ dias: [], data: ruim }), null, String(ruim));
+  }
+});
+
+test('alarme: ligado só vale falso quando é exatamente falso', () => {
+  const ligado = (valor) => limpar({ alarmes: [alarme({ ligado: valor })] }).estado.alarmes[0].ligado;
+  assert.equal(ligado(false), false);
+  for (const valor of [undefined, null, 0, 'false', '', true])
+    assert.equal(ligado(valor), true, String(valor));
+});
+
+test('alarmes e grupos passam por sanear sem mudar (idempotência)', () => {
+  const sujo = {
+    gruposDeAlarme: [
+      { id: 'g1', nome: `  ${'x'.repeat(40)}`, ligado: 0, extra: 1 },
+      { id: 'g1', nome: 'repetido' },
+    ],
+    alarmes: [
+      alarme({ id: 'a1', grupoId: 'g1', dias: [3, 1, 1, 8], data: '2026-12-14', rotulo: 'r'.repeat(60) }),
+      alarme({ id: 'a2', grupoId: 'x', dias: 'seg', data: '2026-12-14', ligado: false, extra: 1 }),
+      alarme({ id: 'a3', hora: '25:00' }),
+    ],
+  };
+  const uma = limpar(sujo);
+  assert.equal(uma.estado.alarmes.length, 2);
+  const duas = limpar(uma.estado);
+  assert.deepEqual(duas.estado, uma.estado);
+  assert.deepEqual(duas.avisos, []);
+});
+
+test('campos a mais dentro de grupo e de alarme não são guardados', () => {
+  const { estado } = limpar({
+    gruposDeAlarme: [{ id: 'g', nome: 'G', ligado: true, lixo: 1 }],
+    alarmes: [alarme({ lixo: 1 })],
+  });
+  assert.deepEqual(Object.keys(estado.gruposDeAlarme[0]), ['id', 'nome', 'ligado']);
+  assert.deepEqual(Object.keys(estado.alarmes[0]), [
+    'id',
+    'grupoId',
+    'rotulo',
+    'hora',
+    'dias',
+    'data',
+    'ligado',
+  ]);
+});
+
+test('alarmes: a ordem da lista é a que veio', () => {
+  const { estado } = limpar({
+    gruposDeAlarme: [{ id: 'g2' }, { id: 'g1' }],
+    alarmes: [alarme({ id: 'b' }), alarme({ id: 'a' })],
+  });
+  assert.deepEqual(
+    estado.gruposDeAlarme.map((g) => g.id),
+    ['g2', 'g1'],
+  );
+  assert.deepEqual(
+    estado.alarmes.map((a) => a.id),
+    ['b', 'a'],
+  );
+});
+
+test('dois alarmes com o mesmo id, o primeiro com hora inválida: os dois somem', () => {
+  const { estado } = limpar({
+    alarmes: [
+      { id: 'a', hora: '99:99', rotulo: 'primeiro' },
+      { id: 'a', hora: '07:00', rotulo: 'segundo' },
+    ],
+  });
+  assert.deepEqual(estado.alarmes, []);
 });

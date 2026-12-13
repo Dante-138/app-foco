@@ -64,8 +64,14 @@ test('a migração termina sempre na versão atual e devolve o mesmo objeto', ()
 });
 
 test('da v2 em diante a migração só sobe o número: os campos novos nascem na validação', () => {
-  for (const versao of [2, 3, 4]) {
+  for (const versao of [2, 3, 4, 11]) {
     const dados = migrar({ versao, habitos: [{ id: 'a', cor: 'rosa' }], tarefas: [] });
     assert.deepEqual(dados, { versao: VERSAO, habitos: [{ id: 'a', cor: 'rosa' }], tarefas: [] });
   }
+});
+
+test('a versão atual é a 12 e a v11 sobe para ela sem mexer em nada', () => {
+  assert.equal(VERSAO, 12);
+  const dados = { versao: 11, rotinas: [{ id: 'r' }], alarmes: [{ id: 'a', hora: '07:00' }] };
+  assert.deepEqual(migrar(structuredClone(dados)), { ...dados, versao: 12 });
 });

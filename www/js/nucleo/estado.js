@@ -32,6 +32,8 @@ export function estadoInicial({ dia, gerarId }) {
     ordemTarefas: ORDENS_TAREFAS[0],
     lembretes: true,
     avisosDoDia: avisosDoDiaValidos(null),
+    gruposDeAlarme: [],
+    alarmes: [],
   };
 }
 
