@@ -2,7 +2,7 @@
 // tela toda, barra de abas inclusive, e o voltar do Android fecha a tela em vez de sair do app.
 // É um <dialog> modal: o que abrir por cima dela (folha, janela, menu) fica na frente.
 
-import { h, guardarVoltar } from './ui.js';
+import { h, guardarVoltar, salvarAvisos } from './ui.js';
 
 // rotulo: nome para o leitor de tela. conteudo: elementos da tela. aoFechar: depois de fechar.
 // Devolve { dialogo, fechar }.
@@ -17,6 +17,7 @@ export function abrirTelaCheia({ rotulo, classe = '', conteudo, aoFechar }) {
     fechada = true;
     tirarGuarda();
     if (dialogo.open) dialogo.close();
+    salvarAvisos(dialogo);
     dialogo.remove();
     aoFechar?.();
   };

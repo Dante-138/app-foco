@@ -16,6 +16,7 @@ import {
   assentado,
   botao,
   lerSalvo,
+  porCima,
   prepararNavegador,
   recarregar,
   resumoDaSecao,
@@ -412,7 +413,7 @@ test('ajustes: o resumo de cada linha muda com o valor, e o valor fica gravado o
   assert.equal(await lerSalvo(pagina, 'foco:ultima-copia'), null);
   await naSecao(pagina, 'dados', async () => {
     await botao(pagina, 'Copiar dados').tap();
-    await visivel(pagina.getByText('Dados copiados:'));
+    await porCima(pagina.locator('.aviso').filter({ hasText: 'Dados copiados:' }));
   });
   await gravadoIgual(() => json(pagina, 'foco:ultima-copia'), '2026-12-12');
   assert.equal(await resumo('dados'), 'Copiado em 12/12/2026');
@@ -508,7 +509,7 @@ test('ajustes: recarregar com uma seção aberta fecha tudo e mantém os valores
   });
   await naSecao(pagina, 'dados', async () => {
     await botao(pagina, 'Copiar dados').tap();
-    await visivel(pagina.getByText('Dados copiados:'));
+    await porCima(pagina.locator('.aviso').filter({ hasText: 'Dados copiados:' }));
   });
   const mudadas = [
     ['Aparência', 'Claro'],

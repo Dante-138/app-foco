@@ -597,8 +597,7 @@ test('rotina ligada a hábito: marcar o item marca o hábito; desfazer e desmarc
   await botao(pagina, 'Opções da rotina').click();
   await botao(pagina, 'Ligar itens a hábitos').click();
   await botao(pagina, 'Sugerir pelo nome').click();
-  // O aviso nasce atrás da folha aberta: aqui só se confere o texto, não que ele esteja por cima.
-  await visivel(pagina.locator('.aviso').filter({ hasText: /^3 sugestões$/ }));
+  await porCima(pagina.locator('.aviso').filter({ hasText: /^3 sugestões$/ }));
   assert.deepEqual(
     await pagina.locator('.ligacao select').evaluateAll((lista) => lista.map((s) => s.value)),
     ['cama', 'agua', 'agua', ''],
@@ -3179,7 +3178,9 @@ test('backup: os dados copiados em um aparelho são restaurados em outro', async
   await abrirAjustesDosHabitos(origem.pagina);
   await entrarNaSecao(origem.pagina, 'dados');
   await botao(origem.pagina, 'Copiar dados').click();
-  await visivel(origem.pagina.getByText('Dados copiados: 0 rotinas, 1 hábito, 0 tarefas.'));
+  await porCima(
+    origem.pagina.locator('.aviso').filter({ hasText: 'Dados copiados: 0 rotinas, 1 hábito, 0 tarefas.' }),
+  );
   const copiado = await origem.pagina.evaluate(() => navigator.clipboard.readText());
   assert.equal(JSON.parse(copiado).habitos[0].nome, 'Leitura');
 
