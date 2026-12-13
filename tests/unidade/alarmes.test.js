@@ -524,6 +524,7 @@ test('criarGrupo: além do teto não cria nada e diz o motivo', () => {
 test('renomearGrupo: só o nome muda; grupo que não existe é recusado', () => {
   const base = congelar(estadoCom([alarme('a', '09:00')], [grupo('g', 'Velho', false), grupo('h', 'H')]));
   const feito = renomearGrupo(base, 'g', '  Novo  ');
+  assert.equal(feito.ok, true);
   assert.deepEqual(feito.estado.gruposDeAlarme, [grupo('g', 'Novo', false), grupo('h', 'H')]);
   assert.equal(feito.estado.alarmes, base.alarmes);
   assert.equal(renomearGrupo(base, 'g', '').estado.gruposDeAlarme[0].nome, 'Grupo');
@@ -537,6 +538,7 @@ test('renomearGrupo: só o nome muda; grupo que não existe é recusado', () => 
 test('ligarGrupo: só a chave do grupo muda; grupo que não existe é recusado', () => {
   const base = congelar(estadoCom([alarme('a', '09:00', { grupoId: 'g', ligado: false })], [grupo('g')]));
   const desligado = ligarGrupo(base, 'g', false);
+  assert.equal(desligado.ok, true);
   assert.equal(desligado.estado.gruposDeAlarme[0].ligado, false);
   assert.deepEqual(desligado.estado.alarmes, base.alarmes);
   assert.equal(ligarGrupo(desligado.estado, 'g', true).estado.gruposDeAlarme[0].ligado, true);
@@ -552,6 +554,7 @@ test('excluirGrupo: leva os alarmes dele e deixa os outros', () => {
     ),
   );
   const feito = excluirGrupo(base, 'g');
+  assert.equal(feito.ok, true);
   assert.equal(feito.ok, true);
   assert.deepEqual(
     feito.estado.gruposDeAlarme.map((g) => g.id),
@@ -647,6 +650,7 @@ test('editarAlarme: muda só o que veio, mantém o "ligado" e o resto do estado'
   const original = alarme('a', '07:00', { rotulo: 'Velho', grupoId: 'g', dias: [1], ligado: false });
   const base = congelar(estadoCom([original, alarme('b', '08:00')], [grupo('g'), grupo('h')]));
   const feito = editarAlarme(base, 'a', { rotulo: 'Novo', hora: '07:45' }, DOMINGO);
+  assert.equal(feito.ok, true);
   assert.deepEqual(feito.estado.alarmes, [
     { id: 'a', grupoId: 'g', rotulo: 'Novo', hora: '07:45', dias: [1], data: null, ligado: false },
     base.alarmes[1],
@@ -699,6 +703,7 @@ test('editarAlarme: hora inválida, grupo que não existe e alarme que não exis
 test('ligarAlarme: liga e desliga sem mexer no resto', () => {
   const base = congelar(estadoCom([alarme('a', '07:00', { ligado: false }), alarme('b', '08:00')]));
   const ligado = ligarAlarme(base, 'a', true, DOMINGO);
+  assert.equal(ligado.ok, true);
   assert.deepEqual(ligado.estado.alarmes, [alarme('a', '07:00'), alarme('b', '08:00')]);
   const desligado = ligarAlarme(base, 'b', false, DOMINGO);
   assert.deepEqual(
@@ -727,6 +732,7 @@ test('ligarAlarme: "uma vez" vencido ganha a data da próxima vez; o que ainda v
 test('excluirAlarme: tira só o alarme; o que não existe é recusado', () => {
   const base = congelar(estadoCom([alarme('a', '07:00'), alarme('b', '08:00')], [grupo('g')]));
   const feito = excluirAlarme(base, 'a');
+  assert.equal(feito.ok, true);
   assert.deepEqual(
     feito.estado.alarmes.map((a) => a.id),
     ['b'],
@@ -817,4 +823,37 @@ test('criarSequencia: que passe do teto de alarmes não cria nem parte dela', ()
   // O que conta é o que seria criado: a sequência cortada pela meia-noite cabe.
   const cortada = criarSequencia(quase, { ...certo, inicio: '23:55', intervalo: 5 }, DOMINGO, gerarId);
   assert.equal(cortada.estado.alarmes.length, LIMITE_DE_ALARMES - 1);
+});
+
+test('nome e rótulo: o corte no limite não deixa espaço nas pontas', () => {
+  const base = estadoCom([]);
+  // Espaço no começo não conta para o limite; espaço que sobra no fim do corte sai.
+  const nome = `   ${'a'.repeat(29)} ${'b'.repeat(10)}`;
+  assert.equal(criarGrupo(base, nome, () => 'g').estado.gruposDeAlarme[0].nome, 'a'.repeat(29));
+  assert.equal(
+    criarGrupo(base, `  ${'n'.repeat(30)}`, () => 'g').estado.gruposDeAlarme[0].nome,
+    'n'.repeat(30),
+  );
+  const rotulo = `   ${'a'.repeat(39)} ${'b'.repeat(10)}`;
+  assert.equal(
+    criarAlarme(base, { hora: '07:00', rotulo }, DOMINGO, () => 'a').estado.alarmes[0].rotulo,
+    'a'.repeat(39),
+  );
+  assert.equal(
+    criarAlarme(base, { hora: '07:00', rotulo: `  ${'r'.repeat(40)}` }, DOMINGO, () => 'a').estado.alarmes[0]
+      .rotulo,
+    'r'.repeat(40),
+  );
+});
+
+test('criarSequencia: o grupo pode ser qualquer um dos que existem', () => {
+  const base = estadoCom([], [grupo('g'), grupo('h')]);
+  const certo = { inicio: '06:00', intervalo: 10, quantidade: 2 };
+  for (const grupoId of ['g', 'h']) {
+    const feito = criarSequencia(base, { ...certo, grupoId }, DOMINGO, gerarId);
+    assert.deepEqual(
+      feito.estado.alarmes.map((a) => a.grupoId),
+      [grupoId, grupoId],
+    );
+  }
 });

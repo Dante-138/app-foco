@@ -247,7 +247,7 @@ export function excluirGrupo(estado, grupoId) {
 // campos: { grupoId (padrão null), rotulo, hora, dias }. Sem dias é "uma vez".
 export function criarAlarme(estado, campos, agora, gerarId) {
   if (estado.alarmes.length >= LIMITE_DE_ALARMES) return falha(MOTIVO.LIMITE_DE_ALARMES);
-  const { grupoId = null, rotulo = '', hora, dias = [] } = campos;
+  const { grupoId = null, rotulo, hora, dias } = campos;
   const motivo = motivoDoAlarme({ hora, grupoId }, estado.gruposDeAlarme);
   if (motivo) return falha(motivo);
   const alarme = montarAlarme({ id: gerarId(), grupoId, rotulo, hora, dias, ligado: true }, agora);
@@ -293,7 +293,7 @@ export function excluirAlarme(estado, alarmeId) {
 // de 23:59 não é criado. campos: { grupoId, inicio, intervalo, quantidade, rotulo, dias }.
 // Se não couber no teto, não cria nenhum.
 export function criarSequencia(estado, campos, agora, gerarId) {
-  const { grupoId, rotulo = '', dias = [] } = campos;
+  const { grupoId, rotulo, dias } = campos;
   if (!estado.gruposDeAlarme.some((g) => g.id === grupoId)) return falha(MOTIVO.GRUPO_INEXISTENTE);
   const horas = horasDaSequencia(campos);
   if (!horas.length) return falha(MOTIVO.SEQUENCIA_INVALIDA);

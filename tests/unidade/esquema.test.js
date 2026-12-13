@@ -832,7 +832,10 @@ test('alarmes: sem as chaves, ou com chaves que não são listas, as duas listas
   assert.deepEqual(sem.avisos, []);
   const errado = limpar({ gruposDeAlarme: 'x', alarmes: {} });
   assert.deepEqual([errado.estado.gruposDeAlarme, errado.estado.alarmes], [[], []]);
-  assert.equal(errado.avisos.length, 2);
+  assert.deepEqual(errado.avisos, [
+    'grupos de alarme: esperava uma lista, veio string',
+    'alarmes: esperava uma lista, veio object',
+  ]);
 });
 
 test('grupo de alarme correto passa igual; ligado só vale falso quando é exatamente falso', () => {
@@ -856,7 +859,7 @@ test('dois grupos de alarme com o mesmo id: fica o primeiro', () => {
     ],
   });
   assert.deepEqual(estado.gruposDeAlarme, [{ id: 'g', nome: 'Primeiro', ligado: false }]);
-  assert.equal(avisos.length, 1);
+  assert.deepEqual(avisos, ['grupos de alarme: entrada sem id válido ou repetida, descartada']);
 });
 
 test('grupo de alarme: nome aparado, cortado em 30 caracteres e nunca vazio', () => {
@@ -872,7 +875,7 @@ test('alarme com hora inválida ou ausente é descartado, com aviso', () => {
   for (const hora of ['6:00', '24:00', '', undefined, '07:60', 700, null]) {
     const { estado, avisos } = limpar({ alarmes: [{ id: 'a', hora }] });
     assert.deepEqual(estado.alarmes, [], String(hora));
-    assert.equal(avisos.length, 1, String(hora));
+    assert.deepEqual(avisos, ['alarme com hora inválida, descartado'], String(hora));
   }
   assert.equal(limpar({ alarmes: [alarme({ hora: '00:00' })] }).estado.alarmes[0].hora, '00:00');
   assert.equal(limpar({ alarmes: [alarme({ hora: '23:59' })] }).estado.alarmes[0].hora, '23:59');
@@ -981,11 +984,15 @@ test('alarmes: a ordem da lista é a que veio', () => {
 });
 
 test('dois alarmes com o mesmo id, o primeiro com hora inválida: os dois somem', () => {
-  const { estado } = limpar({
+  const { estado, avisos } = limpar({
     alarmes: [
       { id: 'a', hora: '99:99', rotulo: 'primeiro' },
       { id: 'a', hora: '07:00', rotulo: 'segundo' },
     ],
   });
   assert.deepEqual(estado.alarmes, []);
+  assert.deepEqual(avisos, [
+    'alarmes: entrada sem id válido ou repetida, descartada',
+    'alarme com hora inválida, descartado',
+  ]);
 });
