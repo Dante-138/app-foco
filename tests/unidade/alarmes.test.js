@@ -363,6 +363,7 @@ test('resumoDeRepeticao: dias da semana', () => {
   assert.equal(com([2]), 'ter');
   assert.equal(com([0, 1, 2, 3, 4, 5]), 'dom, seg, ter, qua, qui, sex');
   assert.equal(com([1, 2, 3, 4]), 'seg, ter, qua, qui');
+  assert.equal(com([4, 5, 6]), 'qui, sex, sáb');
 });
 
 test('resumoDeRepeticao: "uma vez" é hoje, amanhã, a data ou só "Uma vez" quando venceu', () => {

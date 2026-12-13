@@ -75,3 +75,8 @@ test('a versão atual é a 12 e a v11 sobe para ela sem mexer em nada', () => {
   const dados = { versao: 11, rotinas: [{ id: 'r' }], alarmes: [{ id: 'a', hora: '07:00' }] };
   assert.deepEqual(migrar(structuredClone(dados)), { ...dados, versao: 12 });
 });
+
+test('dado de versão maior que a atual não é rebaixado pelo último passo', () => {
+  const dados = { versao: VERSAO + 1 };
+  assert.equal(migrar(dados).versao, VERSAO + 1);
+});
