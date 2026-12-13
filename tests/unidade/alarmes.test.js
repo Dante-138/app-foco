@@ -10,6 +10,7 @@ import {
   MINIMO_NA_SEQUENCIA,
   MOTIVO,
   TEXTO_DO_MOTIVO,
+  TIPO_DE_AVISO_DO_ALARME,
   alarmeAtivo,
   alarmesPorGrupo,
   chaveDoAlarme,
@@ -23,11 +24,13 @@ import {
   horasDaSequencia,
   ligarAlarme,
   ligarGrupo,
+  listarAlarmes,
   ocorrencias,
   planejarAlarmes,
   proximoAlarme,
   renomearGrupo,
   resumoDeRepeticao,
+  textoDoProximo,
 } from '../../www/js/nucleo/alarmes.js';
 import { LIMITES } from '../../www/js/nucleo/esquema.js';
 import { idDaNotificacao } from '../../www/js/nucleo/lembretes.js';
@@ -68,6 +71,7 @@ test('as constantes são as da ordem', () => {
   assert.equal(MAXIMO_NA_SEQUENCIA, 6);
   assert.equal(DIAS_A_FRENTE, 7);
   assert.equal(MAXIMO_DE_ALARMES_NO_PLANO, 60);
+  assert.equal(TIPO_DE_AVISO_DO_ALARME, 'alarme');
 });
 
 test('cada motivo tem um texto para a tela', () => {
@@ -498,6 +502,75 @@ test('contarAtivos e alarmesPorGrupo', () => {
 });
 
 // ------------------------------------------------------- planejarAlarmes
+
+test('listarAlarmes: cada grupo na ordem guardada, com os alarmes em ordem de hora', () => {
+  const estado = congelar(
+    estadoCom(
+      [
+        alarme('a', '07:00', { grupoId: 'g2', rotulo: 'Zeta' }),
+        alarme('b', '06:00', { grupoId: 'g1', ligado: false }),
+        alarme('c', '07:00', { grupoId: 'g2', rotulo: 'Alfa' }),
+        alarme('e', '07:00', { grupoId: 'g2', rotulo: 'Alfa' }),
+        alarme('d', '05:00', { grupoId: 'g1' }),
+        alarme('f', '08:00', { grupoId: 'g3' }),
+      ],
+      [grupo('g2', 'Segundo', false), grupo('g1', 'Primeiro'), grupo('g3', 'Terceiro')],
+    ),
+  );
+  const { grupos, semGrupo } = listarAlarmes(estado);
+  assert.deepEqual(
+    grupos.map((g) => [g.id, g.nome, g.ligado, g.alarmes.map((a) => a.id)]),
+    [
+      ['g2', 'Segundo', false, ['c', 'e', 'a']],
+      ['g1', 'Primeiro', true, ['d', 'b']],
+      ['g3', 'Terceiro', true, ['f']],
+    ],
+  );
+  assert.deepEqual(semGrupo, []);
+  // Não mexe na lista recebida.
+  assert.deepEqual(
+    estado.alarmes.map((a) => a.id),
+    ['a', 'b', 'c', 'e', 'd', 'f'],
+  );
+});
+
+test('listarAlarmes: sem grupo e de grupo que não existe vão juntos, em ordem de hora; grupo vazio fica', () => {
+  const estado = estadoCom(
+    [
+      alarme('a', '09:00'),
+      alarme('b', '08:00', { grupoId: 'fantasma' }),
+      alarme('c', '08:00', { rotulo: 'A' }),
+      alarme('d', '07:00', { grupoId: 'g' }),
+    ],
+    [grupo('g'), grupo('vazio')],
+  );
+  const { grupos, semGrupo } = listarAlarmes(estado);
+  assert.deepEqual(
+    semGrupo.map((a) => a.id),
+    ['b', 'c', 'a'],
+  );
+  assert.deepEqual(
+    grupos.map((g) => [g.id, g.alarmes.length]),
+    [
+      ['g', 1],
+      ['vazio', 0],
+    ],
+  );
+  assert.deepEqual(listarAlarmes(estadoCom([])), { grupos: [], semGrupo: [] });
+});
+
+test('textoDoProximo: o dia, a hora e o rótulo; hoje não leva dia', () => {
+  const proximo = (dia, rotulo = 'Acordar') => ({ dia, hora: '06:00', rotulo });
+  assert.equal(textoDoProximo(null, '2026-12-13'), 'Nenhum alarme ligado');
+  assert.equal(textoDoProximo(proximo('2026-12-13'), '2026-12-13'), 'Próximo: 06:00 · Acordar');
+  assert.equal(textoDoProximo(proximo('2026-12-14'), '2026-12-13'), 'Próximo: amanhã 06:00 · Acordar');
+  assert.equal(
+    textoDoProximo(proximo('2026-12-16'), '2026-12-13'),
+    'Próximo: qua., 16 de dez. 06:00 · Acordar',
+  );
+  assert.equal(textoDoProximo(proximo('2026-12-14', ''), '2026-12-13'), 'Próximo: amanhã 06:00');
+  assert.equal(textoDoProximo(proximo('2026-12-13', ''), '2026-12-13'), 'Próximo: 06:00');
+});
 
 test('planejarAlarmes: o formato dos avisos, com id estável', () => {
   const estado = estadoCom(

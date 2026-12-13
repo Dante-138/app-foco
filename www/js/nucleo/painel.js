@@ -5,17 +5,18 @@
 
 import { deIso, somaDias } from './datas.js';
 import { cumprido, valorDoDia } from './habito-calculo.js';
-import { porPrazo, rotuloData } from './prazos.js';
+import { porPrazo, rotuloData, rotuloDoDia } from './prazos.js';
 import { horarioDaRotina } from './rotina-horario.js';
 import { sequenciasEmRisco } from './em-risco.js';
 import { agendaPorDia } from './agenda.js';
+import { TIPO_DE_AVISO_DO_ALARME } from './alarmes.js';
 
 export const PROXIMOS_DA_ROTINA = 3;
 export const TAREFAS_NO_PAINEL = 8;
 export const DIAS_DA_AGENDA_NO_PAINEL = 3; // hoje e os 2 dias seguintes
 
-// Como a tela chama cada origem de aviso. O alarme entra aqui quando existir: o aviso é só
-// { quando, titulo, tipo }, e o bloco não muda.
+// Como a tela chama cada origem de aviso. O alarme não entra aqui: ele tem bloco próprio (o
+// "Próximo alarme"), e o bloco do aviso o ignora (ver proximoAviso).
 const ORIGENS = Object.freeze({
   tarefa: 'Tarefa',
   habito: 'Hábito',
@@ -150,32 +151,47 @@ function barras({ habitos, rotina, tarefas, dia }) {
 // O próximo aviso que o app vai disparar: { quando, hora, titulo, origem, rotuloDaOrigem,
 // rotuloDoDia }. avisos: o plano de notificações, em qualquer ordem (cada um com quando, titulo
 // e tipo); o que já passou fica de fora, e entre os que faltam vale o de menor quando (empate: o
-// primeiro da lista). rotuloDoDia é vazio quando o aviso é de hoje.
+// primeiro da lista). rotuloDoDia é vazio quando o aviso é de hoje. O aviso de alarme fica de
+// fora: o alarme tem o bloco dele (blocoDoAlarme).
 function proximoAviso(avisos, dia, hora) {
   const agora = `${dia}T${hora}`;
   let aviso = null;
   for (const candidato of avisos) {
+    if (candidato.tipo === TIPO_DE_AVISO_DO_ALARME) continue;
     if (candidato.quando > agora && (!aviso || candidato.quando < aviso.quando)) aviso = candidato;
   }
   if (!aviso) return null;
-  const doAviso = aviso.quando.slice(0, 10);
-  const rotuloDoDia =
-    doAviso === dia ? '' : doAviso === somaDias(dia, 1) ? 'amanhã' : rotuloData(doAviso, dia);
   return {
     quando: aviso.quando,
     hora: aviso.quando.slice(11),
     titulo: aviso.titulo,
     origem: aviso.tipo,
     rotuloDaOrigem: ORIGENS[aviso.tipo] ?? 'Aviso',
-    rotuloDoDia,
+    rotuloDoDia: rotuloDoDia(aviso.quando.slice(0, 10), dia),
+  };
+}
+
+// O próximo alarme: { hora, rotuloDoDia, rotulo, grupo, depois }, ou null sem alarme ativo (a tela
+// escreve "Nenhum alarme ligado"). proximo: o resultado de proximoAlarme (nucleo/alarmes.js);
+// rotuloDoDia é vazio quando o alarme é de hoje; grupo é o nome do grupo ou null; depois são as
+// horas seguintes do mesmo grupo no mesmo dia.
+function blocoDoAlarme(proximo, dia) {
+  if (!proximo) return null;
+  return {
+    hora: proximo.hora,
+    rotuloDoDia: rotuloDoDia(proximo.dia, dia),
+    rotulo: proximo.rotulo,
+    grupo: proximo.grupoNome,
+    depois: proximo.sequencia,
   };
 }
 
 // rotina: a rotina aberta (ou null); marcadas: Set com os ids marcados hoje nela.
 // dia: hoje, 'AAAA-MM-DD'; hora: agora, 'HH:MM'; pausas: as férias e feriados do estado.
 // eventos e calendarios: a agenda guardada (nucleo/agenda.js); avisos: o plano de notificações.
-// manter: id do hábito recém-marcado (ver blocoDosHabitos).
-// Devolve { barras, rotina, habitos, tarefas, agenda, aviso }. Cada bloco vem null (a agenda, lista
+// alarme: o resultado de proximoAlarme (nucleo/alarmes.js) ou null; manter: id do hábito
+// recém-marcado (ver blocoDosHabitos).
+// Devolve { barras, rotina, habitos, tarefas, agenda, alarme, aviso }. Cada bloco vem null (a agenda, lista
 // vazia) quando não há nada para mostrar nele; sem hábito faltando, o bloco dos hábitos some.
 export function resumoDoDia({
   rotina,
@@ -189,6 +205,7 @@ export function resumoDoDia({
   eventos = [],
   calendarios = [],
   avisos = [],
+  alarme = null,
   manter = null,
 }) {
   const daRotina = blocoDaRotina(rotina, marcadas, hora);
@@ -199,6 +216,7 @@ export function resumoDoDia({
     habitos: dosHabitos.pendentes.length ? dosHabitos : null,
     tarefas: blocoDasTarefas(tarefas, dia),
     agenda: agendaPorDia(eventos, calendarios, dia, DIAS_DA_AGENDA_NO_PAINEL),
+    alarme: blocoDoAlarme(alarme, dia),
     aviso: proximoAviso(avisos, dia, hora),
   };
 }

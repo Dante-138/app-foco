@@ -10,7 +10,7 @@
 import { deIso, diasValidos, horaValida, somaDias } from './datas.js';
 import { LIMITES } from './esquema.js';
 import { idDaNotificacao } from './lembretes.js';
-import { rotuloData } from './prazos.js';
+import { rotuloData, rotuloDoDia } from './prazos.js';
 import { NOMES_CURTOS_DOS_DIAS } from './rotina-do-dia.js';
 
 // Tetos da tela (a leitura do dado não tem teto).
@@ -22,6 +22,9 @@ export const MAXIMO_NA_SEQUENCIA = 6;
 // Quantos dias à frente "ocorrencias" olha, e quantos avisos o plano de notificações leva.
 export const DIAS_A_FRENTE = 7;
 export const MAXIMO_DE_ALARMES_NO_PLANO = 60;
+
+// O tipo dos avisos do plano de notificações que vêm dos alarmes (planejarAlarmes).
+export const TIPO_DE_AVISO_DO_ALARME = 'alarme';
 
 export const MOTIVO = Object.freeze({
   LIMITE_DE_GRUPOS: 'limite-de-grupos',
@@ -152,6 +155,14 @@ export function horasDaSequencia({ inicio, intervalo, quantidade }) {
   return horas;
 }
 
+// A linha do próximo alarme no alto da tela: "Próximo: amanhã 06:00 · Acordar" (hoje, sem o dia).
+// proximo: o resultado de proximoAlarme; dia: hoje, 'AAAA-MM-DD'.
+export function textoDoProximo(proximo, dia) {
+  if (!proximo) return 'Nenhum alarme ligado';
+  const quando = [rotuloDoDia(proximo.dia, dia), proximo.hora].filter(Boolean).join(' ');
+  return `Próximo: ${juntar(quando, proximo.rotulo)}`;
+}
+
 // O texto curto da linha do alarme.
 export function resumoDeRepeticao(alarme, agora) {
   const { dias } = alarme;
@@ -180,6 +191,24 @@ export function alarmesPorGrupo(estado) {
   return contagem;
 }
 
+// Os alarmes em ordem de hora; no empate, pelo rótulo e depois pelo id.
+const porHora = (a, b) =>
+  a.hora.localeCompare(b.hora) || a.rotulo.localeCompare(b.rotulo) || a.id.localeCompare(b.id);
+
+// O que a tela mostra: cada grupo, na ordem em que estão guardados, com os alarmes dele em ordem
+// de hora (ligados ou não), e os alarmes sem grupo (também os de grupo que não existe).
+//   { grupos: [{ id, nome, ligado, alarmes: [alarme] }], semGrupo: [alarme] }
+export function listarAlarmes(estado) {
+  const existentes = new Set(estado.gruposDeAlarme.map((g) => g.id));
+  return {
+    grupos: estado.gruposDeAlarme.map((grupo) => ({
+      ...grupo,
+      alarmes: estado.alarmes.filter((a) => a.grupoId === grupo.id).sort(porHora),
+    })),
+    semGrupo: estado.alarmes.filter((a) => !existentes.has(a.grupoId)).sort(porHora),
+  };
+}
+
 const juntar = (...partes) => partes.filter(Boolean).join(' · ');
 
 // As ocorrências no formato dos avisos que o plano de notificações junta (ver avisos-do-dia.js).
@@ -189,7 +218,7 @@ export function planejarAlarmes(estado, agora, maximo = MAXIMO_DE_ALARMES_NO_PLA
     .slice(0, maximo)
     .map((o) => ({
       id: idDaNotificacao(`alarme:${o.alarmeId}:${o.dia}`),
-      tipo: 'alarme',
+      tipo: TIPO_DE_AVISO_DO_ALARME,
       dia: o.dia,
       titulo: o.rotulo || 'Alarme',
       corpo: juntar(o.hora, o.grupoNome),

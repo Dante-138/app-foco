@@ -1,6 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agrupar, ordenar, porPrazo, quantoFalta, rotuloData } from '../../www/js/nucleo/prazos.js';
+import {
+  agrupar,
+  ordenar,
+  porPrazo,
+  quantoFalta,
+  rotuloData,
+  rotuloDoDia,
+} from '../../www/js/nucleo/prazos.js';
 
 const HOJE = '2026-11-12';
 
@@ -200,4 +207,12 @@ test('ordenar com ordem desconhecida usa o prazo, e nunca altera a lista recebid
   assert.deepEqual(titulos(ordenar(lista, 'data')), ['dia 20', 'sem data']);
   assert.deepEqual(titulos(ordenar(lista, 'qualquer coisa')), ['dia 20', 'sem data']);
   assert.deepEqual(lista, copia);
+});
+
+test('rotuloDoDia: vazio hoje, "amanhã" no dia seguinte e a data curta nos outros', () => {
+  assert.equal(rotuloDoDia(HOJE, HOJE), '');
+  assert.equal(rotuloDoDia('2026-11-13', HOJE), 'amanhã');
+  assert.equal(rotuloDoDia('2026-11-14', HOJE), rotuloData('2026-11-14', HOJE));
+  assert.equal(rotuloDoDia('2026-11-11', HOJE), rotuloData('2026-11-11', HOJE));
+  assert.equal(rotuloDoDia('2027-01-05', HOJE), rotuloData('2027-01-05', HOJE));
 });
