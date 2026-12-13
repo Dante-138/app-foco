@@ -12,6 +12,7 @@ import {
   TEXTO_DO_MOTIVO,
   alarmeAtivo,
   alarmesPorGrupo,
+  chaveDoAlarme,
   contarAtivos,
   criarAlarme,
   criarGrupo,
@@ -112,6 +113,22 @@ test('alarmeAtivo: sem dias e sem data nunca está ativo', () => {
 });
 
 // ------------------------------------------------------------- ocorrencias
+
+test('chaveDoAlarme: ligado, e "uma vez" só enquanto ainda por vir; não olha o grupo', () => {
+  assert.equal(chaveDoAlarme(alarme('a', '09:00'), DOMINGO), true);
+  assert.equal(chaveDoAlarme(alarme('a', '09:00', { ligado: false }), DOMINGO), false);
+  // Semanal vale mesmo com a hora de hoje já passada.
+  assert.equal(chaveDoAlarme(alarme('a', '07:00', { dias: [0] }), DOMINGO), true);
+  assert.equal(chaveDoAlarme(umaVez('u', '09:00', '2026-12-13'), DOMINGO), true);
+  assert.equal(chaveDoAlarme(umaVez('u', '08:00', '2026-12-13'), DOMINGO), false);
+  assert.equal(chaveDoAlarme(umaVez('u', '07:00', '2026-12-13'), DOMINGO), false);
+  assert.equal(chaveDoAlarme(umaVez('u', '09:00', null), DOMINGO), false);
+  assert.equal(chaveDoAlarme(umaVez('u', '09:00', '2026-12-13', { ligado: false }), DOMINGO), false);
+  // O grupo desligado não muda a chave do alarme (só o alarmeAtivo).
+  const doGrupo = alarme('a', '09:00', { grupoId: 'g' });
+  assert.equal(chaveDoAlarme(doGrupo, DOMINGO), true);
+  assert.equal(alarmeAtivo(doGrupo, [grupo('g', 'G', false)], DOMINGO), false);
+});
 
 test('ocorrencias: o alarme semanal que acabou de tocar aparece de novo 7 dias à frente', () => {
   const estado = estadoCom([alarme('a', '08:00', { dias: [0] })]);

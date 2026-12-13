@@ -52,13 +52,15 @@ const grupoDe = (alarme, grupos) => grupos.find((g) => g.id === alarme.grupoId) 
 // da hora ele já passou).
 const jaPassou = (alarme, agora) => alarme.data === null || `${alarme.data}T${alarme.hora}` <= agora;
 
-// Ligado, com o grupo (se existir) ligado e, sendo "uma vez", ainda por vir. Grupo que não
-// existe vale como sem grupo.
-export function alarmeAtivo(alarme, grupos, agora) {
-  if (!alarme.ligado) return false;
-  if (grupoDe(alarme, grupos)?.ligado === false) return false;
-  return alarme.dias.length > 0 || !jaPassou(alarme, agora);
-}
+// O que a chave do alarme mostra na tela: ligado e, sendo "uma vez", ainda por vir. Não olha o
+// grupo (a chave do grupo é outra).
+export const chaveDoAlarme = (alarme, agora) =>
+  alarme.ligado && (alarme.dias.length > 0 || !jaPassou(alarme, agora));
+
+// A chave do alarme ligada e o grupo (se existir) ligado. Grupo que não existe vale como sem
+// grupo.
+export const alarmeAtivo = (alarme, grupos, agora) =>
+  chaveDoAlarme(alarme, agora) && grupoDe(alarme, grupos)?.ligado !== false;
 
 // Uma vez em que o alarme toca, no formato de "ocorrencias".
 function ocorrenciaDe(alarme, dia, grupos) {
