@@ -55,27 +55,54 @@ export function lerLinha(texto) {
   return { hora: `${m[1].padStart(2, '0')}:${m[2]}`, texto: m[3] };
 }
 
-// Reaproveita o id de quem manteve o mesmo texto, para a edição não apagar
-// as marcas de hoje nem a ligação com um hábito. Mudar só o horário de um item
-// preserva as duas coisas; mudar o texto faz dele um item novo, sem ligação.
-// Linhas além do limite de itens por rotina são descartadas.
-export function textoParaItens(texto, antigos = [], gerarId = uid) {
+// Agrupa o que ficou sem par pela âncora: o id do último com par antes dele (null no começo).
+// Devolve ancora -> posições, na ordem da lista.
+function trechos(lista, idDoPar) {
+  const grupos = new Map();
+  let ancora = null;
+  lista.forEach((valor, n) => {
+    const id = idDoPar(valor, n);
+    if (id !== null) ancora = id;
+    else grupos.set(ancora, [...(grupos.get(ancora) ?? []), n]);
+  });
+  return grupos;
+}
+
+// Reaproveita o id de quem manteve o item, para a edição não apagar as marcas de hoje nem a
+// ligação com um hábito. Dois passos: (1) a linha com o mesmo tipo e o mesmo texto de um item
+// antigo fica com o id dele, na ordem em que aparecem; (2) o que ficou sem par é olhado por
+// trecho (linhas seguidas sem par, ancoradas no último item com par antes delas): trecho novo e
+// antigo com a mesma âncora e a mesma quantidade de linhas casam posição a posição, se o tipo
+// for o mesmo. É editar a linha no lugar. No caso ambíguo a linha nasce nova. O horário não
+// entra na comparação. Linhas além do limite de itens por rotina são descartadas.
+export function textoParaItens(texto, antigos, gerarId = uid) {
   const chave = (i) => `${i.tipo}|${i.texto}`;
   const livres = new Map();
-  for (const antigo of antigos) {
+  antigos.forEach((antigo, n) => {
     const fila = livres.get(chave(antigo)) ?? [];
-    fila.push(antigo);
+    fila.push(n);
     livres.set(chave(antigo), fila);
-  }
-  return texto
-    .split(/\r?\n/)
-    .map(linhaParaItem)
-    .filter(Boolean)
-    .slice(0, LIMITES.itensPorRotina)
-    .map((item) => {
-      const antigo = livres.get(chave(item))?.shift();
-      return { id: antigo?.id ?? gerarId(), ...item, habitoId: antigo?.habitoId ?? null };
+  });
+  const novos = texto.split(/\r?\n/).map(linhaParaItem).filter(Boolean).slice(0, LIMITES.itensPorRotina);
+
+  const pares = novos.map((item) => antigos[livres.get(chave(item))?.shift()] ?? null);
+  const comPar = new Set(pares);
+
+  const sobras = trechos(antigos, (antigo) => (comPar.has(antigo) ? antigo.id : null));
+  for (const [ancora, linhas] of trechos(novos, (_, n) => pares[n]?.id ?? null)) {
+    const candidatos = sobras.get(ancora) ?? [];
+    if (candidatos.length !== linhas.length) continue;
+    linhas.forEach((n, k) => {
+      const antigo = antigos[candidatos[k]];
+      if (antigo.tipo === novos[n].tipo) pares[n] = antigo;
     });
+  }
+
+  return novos.map((item, n) => ({
+    id: pares[n]?.id ?? gerarId(),
+    ...item,
+    habitoId: pares[n]?.habitoId ?? null,
+  }));
 }
 
 export function itensParaTexto(itens) {

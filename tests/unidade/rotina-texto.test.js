@@ -26,7 +26,7 @@ test('linhas viram itens, "#" abre seção e linhas em branco são ignoradas', (
 });
 
 test('sem gerador informado, os ids vêm do gerador padrão e são únicos', () => {
-  const itens = textoParaItens('Um\nDois\nTrês');
+  const itens = textoParaItens('Um\nDois\nTrês', []);
   assert.equal(new Set(itens.map((i) => i.id)).size, 3);
 });
 
@@ -136,9 +136,164 @@ test('editar preserva a ligação com o hábito de quem manteve o texto; item no
     ],
   );
 
-  // Mudar o texto faz um item novo: a ligação não acompanha.
+  // Uma linha no lugar de duas: ambíguo, então a linha nasce nova e a ligação não acompanha.
   const renomeado = textoParaItens('Fazer a cama', antigos, contador());
   assert.deepEqual([renomeado[0].id, renomeado[0].habitoId], ['n1', null]);
+});
+
+// Rotina de referência dos testes de reescrita: o item "a" está ligado ao hábito "cama".
+const manha = () => [
+  { id: 'a', tipo: 'item', texto: 'Arrumar a cama', hora: '06:35', habitoId: 'cama' },
+  { id: 'b', tipo: 'item', texto: 'Beber água', hora: null, habitoId: 'agua' },
+  { id: 'c', tipo: 'item', texto: 'Café', hora: null, habitoId: null },
+];
+const marcas = (texto, antigos = manha()) =>
+  textoParaItens(texto, antigos, contador()).map((i) => [i.id, i.hora, i.habitoId]);
+
+test('reescrever a primeira linha mantém o id, a hora some com a linha e a ligação fica', () => {
+  assert.deepEqual(marcas('Fazer a cama\nBeber água\nCafé'), [
+    ['a', null, 'cama'],
+    ['b', null, 'agua'],
+    ['c', null, null],
+  ]);
+});
+
+test('reescrever o texto e o horário juntos mantém o id e a ligação com o horário novo', () => {
+  assert.deepEqual(marcas('07:00 Fazer a cama\nBeber água\nCafé'), [
+    ['a', '07:00', 'cama'],
+    ['b', null, 'agua'],
+    ['c', null, null],
+  ]);
+});
+
+test('reescrever a linha do meio mantém os ids e as ligações', () => {
+  assert.deepEqual(marcas('06:35 Arrumar a cama\nÁgua\nCafé'), [
+    ['a', '06:35', 'cama'],
+    ['b', null, 'agua'],
+    ['c', null, null],
+  ]);
+});
+
+test('reescrever a última linha mantém os ids e as ligações', () => {
+  assert.deepEqual(marcas('06:35 Arrumar a cama\nBeber água\nCafé coado'), [
+    ['a', '06:35', 'cama'],
+    ['b', null, 'agua'],
+    ['c', null, null],
+  ]);
+});
+
+test('reescrever todas as linhas com a mesma quantidade mantém ids e ligações nas mesmas posições', () => {
+  assert.deepEqual(marcas('Fazer a cama\nÁgua\nCafé coado'), [
+    ['a', null, 'cama'],
+    ['b', null, 'agua'],
+    ['c', null, null],
+  ]);
+});
+
+test('linha nova antes de tudo não atrapalha o trecho seguinte', () => {
+  assert.deepEqual(marcas('Novo\n06:35 Arrumar a cama\nÁgua\nCafé'), [
+    ['n1', null, null],
+    ['a', '06:35', 'cama'],
+    ['b', null, 'agua'],
+    ['c', null, null],
+  ]);
+});
+
+test('duas linhas no lugar de uma é ambíguo: as duas nascem novas', () => {
+  assert.deepEqual(marcas('06:35 Arrumar a cama\nÁgua\nNovo\nCafé'), [
+    ['a', '06:35', 'cama'],
+    ['n1', null, null],
+    ['n2', null, null],
+    ['c', null, null],
+  ]);
+});
+
+test('uma linha no lugar de duas é ambíguo: a linha nasce nova e o par do fim fica', () => {
+  assert.deepEqual(marcas('Fazer a cama\nCafé'), [
+    ['n1', null, null],
+    ['c', null, null],
+  ]);
+});
+
+test('mudar de texto e de lugar ao mesmo tempo é âncora diferente: nasce nova', () => {
+  assert.deepEqual(marcas('06:35 Arrumar a cama\nCafé\nÁgua'), [
+    ['a', '06:35', 'cama'],
+    ['c', null, null],
+    ['n1', null, null],
+  ]);
+});
+
+test('item que vira seção não herda o id nem a ligação', () => {
+  assert.deepEqual(marcas('# Fazer a cama\nBeber água\nCafé'), [
+    ['n1', null, null],
+    ['b', null, 'agua'],
+    ['c', null, null],
+  ]);
+});
+
+test('seção e item reescritos no lugar mantêm os ids', () => {
+  const antigos = [
+    { id: 's', tipo: 'secao', texto: 'MANHÃ', hora: null, habitoId: null },
+    { id: 'a', tipo: 'item', texto: 'Acordar', hora: null, habitoId: 'acordar' },
+  ];
+  assert.deepEqual(marcas('# CEDO\nLevantar', antigos), [
+    ['s', null, null],
+    ['a', null, 'acordar'],
+  ]);
+});
+
+test('seção e item que trocam de posição e de texto nascem novos', () => {
+  const antigos = [
+    { id: 's', tipo: 'secao', texto: 'MANHÃ', hora: null, habitoId: null },
+    { id: 'a', tipo: 'item', texto: 'Acordar', hora: null, habitoId: 'acordar' },
+  ];
+  assert.deepEqual(marcas('Levantar\n# CEDO', antigos), [
+    ['n1', null, null],
+    ['n2', null, null],
+  ]);
+});
+
+test('num trecho de tipos mistos, só a linha do mesmo tipo herda', () => {
+  const antigos = [
+    { id: 's', tipo: 'secao', texto: 'MANHÃ', hora: null, habitoId: null },
+    { id: 'a', tipo: 'item', texto: 'Acordar', hora: null, habitoId: 'acordar' },
+  ];
+  assert.deepEqual(marcas('# CEDO\n# TARDE', antigos), [
+    ['s', null, null],
+    ['n1', null, null],
+  ]);
+});
+
+test('o trecho depois de um par só casa com o trecho antigo da mesma âncora e do mesmo tamanho', () => {
+  const antigos = [
+    { id: 'a', tipo: 'item', texto: 'Arrumar a cama', hora: null, habitoId: null },
+    { id: 'b', tipo: 'item', texto: 'Beber água', hora: null, habitoId: 'agua' },
+    { id: 'c', tipo: 'item', texto: 'Café', hora: null, habitoId: null },
+    { id: 'd', tipo: 'item', texto: 'Dentes', hora: null, habitoId: 'dentes' },
+  ];
+  // Depois do "Beber água" havia duas linhas (c, d) e agora há uma: ambíguo, nasce nova.
+  assert.deepEqual(marcas('Arrumar a cama\nBeber água\nEscovar', antigos), [
+    ['a', null, null],
+    ['b', null, 'agua'],
+    ['n1', null, null],
+  ]);
+  // Com duas linhas novas no mesmo trecho (a mesma quantidade de c e d), cada uma herda a sua.
+  assert.deepEqual(marcas('Arrumar a cama\nBeber água\nCoado\nEscovar', antigos), [
+    ['a', null, null],
+    ['b', null, 'agua'],
+    ['c', null, null],
+    ['d', null, 'dentes'],
+  ]);
+});
+
+test('o corte no limite vem antes do pareamento: linha cortada não leva o id de ninguém', () => {
+  const novas = Array.from({ length: LIMITES.itensPorRotina }, (_, n) => `Novo ${n}`);
+  const itens = textoParaItens([...novas, 'Beber água'].join('\n'), manha(), contador());
+  assert.equal(itens.length, LIMITES.itensPorRotina);
+  assert.deepEqual(
+    itens.map((i) => i.id),
+    novas.map((_, n) => `n${n + 1}`),
+  );
 });
 
 test('itens com o mesmo texto recebem ids diferentes e são reaproveitados em ordem', () => {
