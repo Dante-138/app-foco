@@ -447,7 +447,7 @@ test('lista: segurar seleciona (copiar e excluir, com desfazer) e arrastar o car
   assert.deepEqual(erros, []);
 });
 
-test('lista: a busca é o topo, como no Keep; Ajustes à direita dela e o + grande', async (t) => {
+test('lista: a busca é o topo, como no Keep; Ajustes à direita dela e o + igual ao das outras abas', async (t) => {
   const salvo = JSON.stringify({
     versao: 11,
     aba: 'rotinas',
@@ -460,10 +460,11 @@ test('lista: a busca é o topo, como no Keep; Ajustes à direita dela e o + gran
   assert.equal(await pagina.locator('.topo').isVisible(), false);
   const busca = await pagina.locator('.notas-topo').boundingBox();
   assert.ok(busca.y < 20, `busca em y=${busca.y}`);
+  // O + tem o tamanho das outras abas (só a cor é das rotinas).
   const fab = await botao(pagina, 'Nova rotina').boundingBox();
-  assert.deepEqual([fab.width, fab.height], [80, 80]);
+  assert.deepEqual([fab.width, fab.height], [56, 56]);
 
-  // Nas outras abas o topo do app volta, com o + de sempre.
+  // Nas outras abas o topo do app volta, com o mesmo +.
   await pagina.locator('#abas button', { hasText: 'Tarefas' }).click();
   await visivel(pagina.locator('.topo'));
   assert.equal((await botao(pagina, 'Nova tarefa').boundingBox()).width, 56);
