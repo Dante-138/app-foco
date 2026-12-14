@@ -204,149 +204,121 @@ function aplicarNota(habito, dia, nota) {
   if (!Object.keys(notas).length) delete estado.notasHabito[habito.id];
 }
 
-// Estado de um dia, do jeito que a folha do dia mostra: 'feito' (no hábito numérico, 'quantidade'),
-// 'pulado' (a folga) ou 'vazio'.
-function escolhaDoDia(habito, valor) {
-  if (valor === 'pulado') return 'pulado';
-  if (valor == null) return 'vazio';
-  return habito.tipo === 'numero' ? 'quantidade' : 'feito';
-}
-
-// Janela do dia, no jeito do popup da marca do Loop: segurar uma célula da grade abre uma janela
-// pequena presa a ela, com botões redondos de Feito, Folga e Vazio na cor do hábito (o atual
-// preenchido) e a nota do dia logo abaixo. No hábito numérico, o primeiro botão é a quantidade,
-// com o campo do valor. Salvar grava estado e nota juntos; tocar fora fecha sem salvar.
-// A janela abre sem pôr o foco na nota: no celular o teclado subiria e cobriria as opções.
-// O estado só é regravado se mudou aqui; mudar por aqui não mexe nas marcas das rotinas,
-// como o toque na grade.
-function editarDia(habito, dia, ancora) {
+// Janela do dia, igual ao popup da marca do Loop: o toque numa célula abre, no centro da tela, a
+// nota do dia em cima e uma linha de botões embaixo. No sim/não, os botões são Feito e Folga (na
+// cor do hábito) e Não feito: tocar num deles grava o estado e a nota e fecha. No numérico, a
+// linha tem o valor (já com o teclado), Salvar e Folga. Tocar fora ou voltar grava só a nota, se
+// ela mudou; apagar o texto apaga a nota. Sem título nem botão de excluir, como no Loop.
+// No sim/não a janela abre sem pôr o foco na nota: no celular o teclado subiria sem ser pedido.
+// O estado só é regravado se mudou; mudar por aqui não mexe nas marcas das rotinas, como o toque.
+function editarDia(habito, dia) {
   const notaAtual = estado.notasHabito[habito.id]?.[dia] ?? '';
   const valorAtual = estado.registros[habito.id]?.[dia] ?? null;
   const numerico = habito.tipo === 'numero';
-  const escolhaInicial = escolhaDoDia(habito, valorAtual);
-  const quantidadeInicial = typeof valorAtual === 'number' ? formatar(valorAtual) : '';
-  let escolha = escolhaInicial;
+  let encerrada = false;
 
-  const quantidade = h('input', {
-    class: 'entrada',
-    type: 'text',
-    inputMode: 'decimal',
-    value: quantidadeInicial,
-    placeholder: '0',
-    autocomplete: 'off',
-    'aria-label': habito.unidade ? `Quantidade (${habito.unidade})` : 'Quantidade',
-  });
-  const campoQuantidade = h('div', { class: 'janela-quantidade' }, quantidade, habito.unidade);
   const nota = h('textarea', {
     class: 'janela-nota',
-    rows: 2,
+    rows: 3,
     value: notaAtual,
-    placeholder: 'Nota do dia',
+    placeholder: 'Nota',
     'aria-label': 'Nota do dia',
     maxLength: LIMITES.notaHabito,
   });
 
-  const opcoes = [
-    numerico ? ['quantidade', 'Quantidade', 'check'] : ['feito', 'Feito', 'check'],
-    ['pulado', 'Folga', 'menos'],
-    ['vazio', 'Vazio', 'x'],
-  ];
-  const botoesDeEstado = h('div', {
-    class: 'janela-estados',
-    role: 'radiogroup',
-    'aria-label': 'Estado do dia',
-  });
-  const desenhar = () => {
-    botoesDeEstado.replaceChildren(
-      ...opcoes.map(([valor, rotulo, marca]) =>
-        h(
-          'button',
-          {
-            type: 'button',
-            class: `janela-estado${escolha === valor ? ' ativo' : ''}`,
-            role: 'radio',
-            'aria-checked': String(escolha === valor),
-            'aria-label': rotulo,
-            onclick: () => {
-              escolha = valor;
-              desenhar();
-              if (valor === 'quantidade') quantidade.focus();
-            },
-          },
-          icone(marca, { tam: 24 }),
-        ),
-      ),
-    );
-    campoQuantidade.hidden = escolha !== 'quantidade';
-  };
-  desenhar();
-
-  // Valor a gravar no registro: { mudou, valor }, ou null quando a quantidade não é um número.
-  const estadoEscolhido = () => {
-    if (escolha !== 'quantidade') {
-      return { mudou: escolha !== escolhaInicial, valor: escolha === 'vazio' ? null : escolha };
-    }
-    const texto = quantidade.value.trim();
-    if (escolha === escolhaInicial && texto === quantidadeInicial) return { mudou: false, valor: valorAtual };
-    const numero = texto ? lerNumero(texto) : null;
-    return numero == null ? null : { mudou: true, valor: numero };
-  };
-
-  const aoSalvar = (e) => {
-    e.preventDefault();
-    const novo = estadoEscolhido();
-    if (!novo) {
-      quantidade.focus();
-      quantidade.select();
-      return;
-    }
-    aplicarNota(habito, dia, nota.value.trim());
+  // Grava e fecha. valor: o estado escolhido; undefined deixa o estado como estava.
+  const concluir = (valor) => {
+    if (encerrada) return;
+    encerrada = true;
+    const texto = nota.value.trim();
+    const notaMudou = texto !== notaAtual;
+    if (notaMudou) aplicarNota(habito, dia, texto);
     fechar();
     // "gravar" salva, vibra e anima a célula, como o toque na grade.
-    if (novo.mudou) gravar(habito, dia, novo.valor);
-    else {
+    if (valor !== undefined && valor !== valorAtual) gravar(habito, dia, valor);
+    else if (notaMudou) {
       salvar();
       redesenhar();
     }
   };
 
-  const excluirNota = () => {
-    aplicarNota(habito, dia, '');
-    salvar();
-    fechar();
-    redesenhar();
-  };
+  const botao = (rotulo, conteudo, aoTocar, classe = '') =>
+    h(
+      'button',
+      { type: 'button', class: `janela-botao${classe}`, 'aria-label': rotulo, onclick: aoTocar },
+      conteudo,
+    );
+
+  let linha;
+  if (numerico) {
+    const valor = h('input', {
+      class: 'janela-valor',
+      type: 'text',
+      inputMode: 'decimal',
+      enterKeyHint: 'done',
+      value: typeof valorAtual === 'number' ? formatar(valorAtual) : '',
+      placeholder: habito.unidade || '0',
+      autocomplete: 'off',
+      'aria-label': habito.unidade ? `Quantidade (${habito.unidade})` : 'Quantidade',
+    });
+    // Valor vazio limpa o dia; valor que não é número fica na janela para corrigir.
+    const salvarValor = (e) => {
+      e?.preventDefault();
+      const texto = valor.value.trim();
+      const numero = texto ? lerNumero(texto) : null;
+      if (texto && numero == null) {
+        valor.focus();
+        valor.select();
+        return;
+      }
+      concluir(numero);
+    };
+    valor.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') salvarValor(e);
+    });
+    linha = [
+      valor,
+      botao('Salvar', 'Salvar', salvarValor, ' texto na-cor'),
+      botao('Folga', 'Folga', () => concluir('pulado'), ' texto'),
+    ];
+    requestAnimationFrame(() => {
+      valor.focus();
+      valor.select();
+    });
+  } else {
+    linha = [
+      botao('Feito', icone('check', { tam: 20 }), () => concluir('feito'), ' na-cor'),
+      botao('Folga', icone('menos', { tam: 20 }), () => concluir('pulado'), ' na-cor'),
+      botao('Não feito', icone('x', { tam: 18 }), () => concluir(null), ' apagado'),
+    ];
+  }
 
   const fechar = abrirJanela({
     rotulo: `${habito.nome} (${rotuloDia(dia, hoje())})`,
-    ancora,
+    // autofocus no corpo: sem ele o diálogo põe o foco na nota e o teclado sobe sozinho.
     corpo: h(
-      'form',
-      { class: 'janela-form', onsubmit: aoSalvar, style: { '--cor': corCss(habito.cor) } },
-      h('p', { class: 'janela-titulo' }, `${habito.nome} · ${rotuloDia(dia, hoje())}`),
-      botoesDeEstado,
-      campoQuantidade,
+      'div',
+      { class: 'janela-dia', tabIndex: -1, autofocus: true, style: { '--cor': corCss(habito.cor) } },
       nota,
-      h(
-        'div',
-        { class: 'janela-acoes' },
-        notaAtual
-          ? h('button', { type: 'button', class: 'botao perigo', onclick: excluirNota }, 'Excluir nota')
-          : null,
-        h('span', { class: 'espaco' }),
-        h('button', { type: 'submit', class: 'botao cheio' }, 'Salvar'),
-      ),
+      h('div', { class: 'janela-linha' }, linha),
     ),
+    aoFechar: () => concluir(undefined),
   });
 }
 
 // --------------------------------------------------------------- desenho
 
-// A célula guarda a marca do dia; segurar abre a folha do dia (estado e nota). Com nota, aparece
-// um ponto no canto.
-function celula(habito, dia, diaHoje) {
-  const botao = celulaSemNota(habito, dia, diaHoje);
-  aoSegurar(botao, () => editarDia(habito, dia, botao));
+// A célula guarda a marca do dia. Como no Loop: o toque abre a janela do dia (estado e nota) e
+// segurar marca (no numérico, segurar também abre a janela). Com toqueMarca (o Painel), é o
+// contrário: o toque marca e segurar abre a janela. Com nota, aparece um ponto no canto.
+function celula(habito, dia, diaHoje, { toqueMarca = false } = {}) {
+  const numerico = habito.tipo === 'numero';
+  const marcar = () => (numerico ? editarDia(habito, dia) : alternar(habito, dia));
+  const abrir = () => editarDia(habito, dia);
+  const botao = celulaSemNota(habito, dia, diaHoje, toqueMarca ? marcar : abrir);
+  // Segurar para marcar vibra só com o efeito da marca (gravar vibra), não com o do segurar.
+  const seguraMarca = !toqueMarca && !numerico;
+  aoSegurar(botao, toqueMarca ? abrir : marcar, { vibra: !seguraMarca });
   if (estado.notasHabito[habito.id]?.[dia]) {
     botao.classList.add('com-nota');
     botao.setAttribute('aria-label', `${botao.getAttribute('aria-label')}, com nota`);
@@ -358,7 +330,7 @@ function celula(habito, dia, diaHoje) {
 // sem nada gravado) aparece como a folga marcada, só que mais apagada.
 const ROTULO_FOLGA = 'folga';
 
-function celulaSemNota(habito, dia, diaHoje) {
+function celulaSemNota(habito, dia, diaHoje, aoTocar) {
   const gravado = estado.registros[habito.id]?.[dia];
   const valor = valorDoDia(habito, estado.registros[habito.id], dia, estado.pausas);
   // A folga automática e a resposta ao toque entram juntas no fim das classes da célula.
@@ -366,11 +338,11 @@ function celulaSemNota(habito, dia, diaHoje) {
   const extra = `${folgaAutomatica ? ' folga-auto' : ''}${respostaAoToque(habito, dia)}`;
   const rotulo = (estadoTexto) => `${habito.nome}, ${rotuloDia(dia, diaHoje)}: ${estadoTexto}`;
   return habito.tipo === 'numero'
-    ? celulaNumerica(habito, dia, { valor, extra, rotulo })
-    : celulaSimNao(habito, dia, { valor, extra, rotulo });
+    ? celulaNumerica(habito, { valor, extra, rotulo, aoTocar })
+    : celulaSimNao({ valor, extra, rotulo, aoTocar });
 }
 
-function celulaNumerica(habito, dia, { valor, extra, rotulo }) {
+function celulaNumerica(habito, { valor, extra, rotulo, aoTocar }) {
   const pulado = valor === 'pulado';
   const numero = typeof valor === 'number' ? valor : null;
   const estadoTexto = pulado ? ROTULO_FOLGA : `${formatar(numero ?? 0)} ${habito.unidade ?? ''}`.trim();
@@ -380,7 +352,7 @@ function celulaNumerica(habito, dia, { valor, extra, rotulo }) {
       type: 'button',
       class: `cel num${numero == null && !pulado ? ' vazio' : ''}${numero != null && !cumprido(habito, numero) ? ' parcial' : ''}${extra}`,
       'aria-label': rotulo(estadoTexto),
-      onclick: () => pedirValor(habito, dia),
+      onclick: aoTocar,
     },
     pulado
       ? icone('menos', { tam: 20 })
@@ -388,7 +360,7 @@ function celulaNumerica(habito, dia, { valor, extra, rotulo }) {
   );
 }
 
-function celulaSimNao(habito, dia, { valor, extra, rotulo }) {
+function celulaSimNao({ valor, extra, rotulo, aoTocar }) {
   const marca = valor === 'feito' ? 'check' : valor === 'pulado' ? 'menos' : 'x';
   const estadoTexto = valor === 'feito' ? 'feito' : valor === 'pulado' ? ROTULO_FOLGA : 'não feito';
   return h(
@@ -397,7 +369,7 @@ function celulaSimNao(habito, dia, { valor, extra, rotulo }) {
       type: 'button',
       class: `cel${marca === 'x' ? ' vazio' : ''}${extra}`,
       'aria-label': rotulo(estadoTexto),
-      onclick: () => alternar(habito, dia),
+      onclick: aoTocar,
     },
     icone(marca, { tam: marca === 'x' ? 14 : 20 }),
   );
@@ -777,9 +749,9 @@ export function marcarHabitoNoDia(habitoId, dia) {
   gravar(habito, dia, 'feito');
 }
 
-// O Painel desenha a mesma célula da grade, só a de hoje: toque marca (o numérico abre a folha da
-// quantidade) e segurar abre a folha do dia. O nome abre a tela do hábito.
-export const celulaDoHabito = celula;
+// O Painel desenha a mesma célula da grade, só a de hoje, para marcar rápido: o toque marca (o
+// numérico abre a janela do dia) e segurar abre a janela do dia. O nome abre a tela do hábito.
+export const celulaDoHabito = (habito, dia, diaHoje) => celula(habito, dia, diaHoje, { toqueMarca: true });
 export const abrirHabito = abrirTela;
 
 // O hábito que acabou de ser marcado fica na lista do Painel por um instante, para a resposta ao

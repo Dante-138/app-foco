@@ -1,6 +1,7 @@
 // Aba Hábitos, o toque na célula do dia, com um dedo de verdade (interface de depuração do Chrome,
-// tela de 501 px): toque curto marca e desmarca, segurar abre a folha do dia sem mudar a marca,
-// arrastar não marca nem abre, e a célula numérica abre o campo do valor.
+// tela de 501 px), como no Loop: o toque curto abre a janela do dia sem mudar a marca, segurar
+// marca e desmarca sem abrir a janela, arrastar não marca nem abre, e na célula numérica o toque
+// e o segurar abrem a janela com o valor.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,8 +39,9 @@ const gravadoIgual = (pagina, esperado) =>
     ESPERA,
   );
 
-// Um dedo na tela, no centro do elemento. "dedo.toque" levanta o dedo logo; "dedo.descer" e
-// "dedo.subir" deixam o dedo parado entre um e outro; "dedo.mover" anda em passos.
+// Um dedo na tela, no centro do elemento. "dedo.toque" levanta o dedo logo; "dedo.segurar" fica
+// parado além do tempo de segurar; "dedo.descer" e "dedo.subir" deixam o dedo parado entre um e
+// outro; "dedo.mover" anda em passos.
 async function dedoNo(pagina, alvo) {
   const caixa = await alvo.boundingBox();
   const x = caixa.x + caixa.width / 2;
@@ -62,6 +64,11 @@ async function dedoNo(pagina, alvo) {
       await this.descer();
       await this.subir();
     },
+    async segurar() {
+      await this.descer();
+      await pagina.waitForTimeout(SEGURAR_MS);
+      await this.subir();
+    },
     fechar: () => cdp.detach(),
   };
 }
@@ -69,60 +76,51 @@ async function dedoNo(pagina, alvo) {
 const semFolha = (pagina) =>
   pagina.waitForFunction(() => !document.querySelector('dialog[open]'), null, ESPERA);
 
-test('toque curto na célula: marca, desmarca e transforma folga em feito', async (t) => {
+test('segurar a célula: marca, desmarca e transforma folga em feito, sem abrir a janela', async (t) => {
   const { pagina, erros } = await abrir(t, {
     salvo: semear({ registros: { h1: { [hojeIso()]: 'pulado' } } }),
     celular: true,
   });
+  const semJanela = async () => assert.equal(await pagina.locator('dialog[open]').count(), 0);
 
-  // Folga marcada na folha do dia: o toque curto vira feito, não vazio.
+  // Folga marcada na janela do dia: segurar vira feito, não vazio.
   const celula = pagina.locator('.habito').first().locator('.cel').first();
   const dedo = await dedoNo(pagina, celula);
-  await dedo.toque();
+  await dedo.segurar();
   await visivel(botao(pagina, 'Leitura, hoje: feito'));
   await gravadoIgual(pagina, { h1: { [hojeIso()]: 'feito' } });
+  await semJanela();
 
-  // Segundo toque: desmarca (vazio), sem passar por "pulado".
-  await dedo.toque();
+  // Segurar de novo: desmarca (vazio), sem passar por "pulado".
+  await dedo.segurar();
   await visivel(botao(pagina, 'Leitura, hoje: não feito'));
   await gravadoIgual(pagina, {});
+  await semJanela();
 
-  // Terceiro toque: marca de novo.
-  await dedo.toque();
+  // Mais uma vez: marca de novo.
+  await dedo.segurar();
   await visivel(botao(pagina, 'Leitura, hoje: feito'));
   await gravadoIgual(pagina, { h1: { [hojeIso()]: 'feito' } });
   await dedo.fechar();
 
-  assert.equal(await pagina.locator('dialog[open]').count(), 0);
+  // Soltar depois de segurar não vale como toque: a janela não abriu.
+  await pagina.waitForTimeout(200);
+  await semJanela();
   assert.deepEqual(erros, []);
 });
 
-test('segurar a célula abre a folha do dia, que tem feito, folga e vazio, e soltar não muda a marca', async (t) => {
+test('toque curto na célula abre a janela do dia, com feito, folga e não feito, sem mudar a marca', async (t) => {
   const { pagina, erros } = await abrir(t, { salvo: semear(), celular: true });
 
-  const celula = botao(pagina, 'Leitura, hoje: não feito');
-  const dedo = await dedoNo(pagina, celula);
-  await dedo.descer();
-  const janela = pagina.getByRole('dialog', { name: 'Leitura (hoje)' });
-  await visivel(janela);
-  await pagina.waitForTimeout(SEGURAR_MS - 550); // segura mais um pouco, depois solta
-  await dedo.subir();
+  const dedo = await dedoNo(pagina, botao(pagina, 'Leitura, hoje: não feito'));
+  await dedo.toque();
   await dedo.fechar();
-
-  // A folha continua aberta e nada foi gravado: o toque ao soltar não vale como toque curto.
-  await visivel(janela);
-  for (const nome of ['Feito', 'Folga', 'Vazio']) {
-    await visivel(pagina.getByRole('radio', { name: nome, exact: true }));
-  }
-  assert.equal(
-    await pagina.getByRole('radio', { name: 'Vazio', exact: true }).getAttribute('aria-checked'),
-    'true',
-  );
+  await visivel(pagina.getByRole('dialog', { name: 'Leitura (hoje)' }));
+  for (const nome of ['Feito', 'Folga', 'Não feito']) await visivel(botao(pagina, nome));
   assert.deepEqual(await registros(pagina), {});
 
-  // Pular o dia é escolha da folha.
-  await pagina.getByRole('radio', { name: 'Folga', exact: true }).click();
-  await botao(pagina, 'Salvar').click();
+  // Pular o dia é um toque na janela, que grava e fecha.
+  await botao(pagina, 'Folga').click();
   await semFolha(pagina);
   await visivel(botao(pagina, 'Leitura, hoje: folga'));
   await gravadoIgual(pagina, { h1: { [hojeIso()]: 'pulado' } });
@@ -152,32 +150,36 @@ test('segurar e arrastar a célula não marca nem abre a folha', async (t) => {
   assert.deepEqual(erros, []);
 });
 
-test('célula numérica: o toque curto abre o campo do valor e segurar abre a folha do dia', async (t) => {
+test('célula numérica: o toque e o segurar abrem a janela do dia com o valor, como no Loop', async (t) => {
   const { pagina, erros } = await abrir(t, { salvo: semear(), celular: true });
   const celula = botao(pagina, 'Passos, hoje: 0 passos');
+  const campo = pagina.getByLabel('Quantidade (passos)');
 
-  // Toque curto: o campo do valor, e a marca não muda sozinha.
+  // Toque curto: a janela com o valor (já com o foco), e a marca não muda sozinha.
   let dedo = await dedoNo(pagina, celula);
   await dedo.toque();
   await dedo.fechar();
-  const campo = pagina.getByLabel(/Quantidade em passos, meta 1000 passos/);
   await visivel(campo);
-  assert.equal(await pagina.getByRole('radiogroup', { name: 'Estado do dia' }).count(), 0);
+  await pagina.waitForFunction(
+    () => document.activeElement?.classList.contains('janela-valor'),
+    null,
+    ESPERA,
+  );
   assert.deepEqual(await registros(pagina), {});
   await campo.fill('1500');
   await botao(pagina, 'Salvar').click();
   await semFolha(pagina);
   await visivel(botao(pagina, 'Passos, hoje: 1500 passos'));
 
-  // Segurar: a folha do dia, com os estados e a quantidade; soltar não abre o campo nem muda o valor.
+  // Segurar: a mesma janela, com o valor de agora; soltar não fecha nem muda o valor.
   dedo = await dedoNo(pagina, botao(pagina, 'Passos, hoje: 1500 passos'));
   await dedo.descer();
   await visivel(pagina.getByRole('dialog', { name: 'Passos (hoje)' }));
   await pagina.waitForTimeout(SEGURAR_MS - 550);
   await dedo.subir();
   await dedo.fechar();
-  await visivel(pagina.getByRole('radiogroup', { name: 'Estado do dia' }));
-  assert.equal(await pagina.getByLabel(/Quantidade em passos, meta/).count(), 0);
+  await visivel(campo);
+  assert.equal(await campo.inputValue(), '1500');
   await gravadoIgual(pagina, { h2: { [hojeIso()]: 1500 } });
   assert.deepEqual(erros, []);
 });

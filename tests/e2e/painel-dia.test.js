@@ -1,6 +1,7 @@
 // Painel como painel do dia, na tela do celular (501 px) e com toque de verdade: marcar item da
-// rotina, marcar hábito, concluir tarefa e desfazer, bloco vazio que não aparece, título que abre
-// a aba, segurar o bloco, a folha de onde vem cada barra e a rolagem que não pula ao marcar.
+// rotina, marcar hábito, o valor do hábito numérico, concluir tarefa e desfazer, bloco vazio que
+// não aparece, título que abre a aba, segurar o bloco, a folha de onde vem cada barra e a rolagem
+// que não pula ao marcar.
 // O relógio fica na sexta, 13/11/2026, às 07:10.
 
 import { test } from 'node:test';
@@ -215,6 +216,23 @@ test('segurar a célula do hábito abre a folha do dia e não leva à aba', asyn
   assert.equal(await titulo(pagina), 'Painel - Foco');
   assert.equal((await salvo(pagina)).registros.h1?.[DIA], undefined);
   await dedo.fechar();
+  assert.deepEqual(erros, []);
+});
+
+test('tocar no hábito numérico abre a janela do dia, com o valor e a nota, e não leva à aba', async (t) => {
+  const { pagina, erros } = await abrir(t, { salvo: semear(), celular: true, preparar: comRelogio() });
+
+  await tocar(pagina, botao(pagina, 'Passos, hoje: 0 passos'));
+  await visivel(pagina.getByRole('dialog', { name: 'Passos (hoje)' }));
+  await pagina.getByLabel('Nota do dia').fill('Caminhada no parque');
+  await pagina.getByLabel('Quantidade (passos)').fill('1200');
+  await botao(pagina, 'Salvar').click();
+  await pagina.waitForFunction(() => !document.querySelector('dialog[open]'), null, ESPERA);
+
+  const dados = await salvo(pagina);
+  assert.equal(dados.registros.h2[DIA], 1200);
+  assert.equal(dados.notasHabito.h2[DIA], 'Caminhada no parque');
+  assert.equal(await titulo(pagina), 'Painel - Foco');
   assert.deepEqual(erros, []);
 });
 
