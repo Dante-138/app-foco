@@ -261,6 +261,7 @@ function paginaDeNotificacoes(fecharAjustes) {
       estado.lembretes = !estado.lembretes;
       salvar(); // quem salva avisa os lembretes, que agendam ou cancelam tudo
       desenhar();
+      redesenhar(); // o Painel, por baixo, mostra ou tira "Notificações desligadas" na hora
     },
   });
   const permitir = h(

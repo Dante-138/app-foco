@@ -393,6 +393,21 @@ test('com o plugin de notificações: o alarme é agendado, o grupo desligado n�
   await pagina.getByRole('switch', { name: 'Lembretes ligados' }).click();
   await visivel(pagina.getByRole('switch', { name: 'Lembretes desligados' }));
   await esperar(0);
+  // O Painel, por baixo dos Ajustes, acompanha a chave na hora, sem passar pela tela "Alarmes" e sem
+  // o relógio andar: desligada mostra a linha, religada tira.
+  await fecharAjustes(pagina);
+  await visivel(pagina.locator(semAvisoNoPainel));
+  await botao(pagina, 'Ajustes').click();
+  await entrarNaSecao(pagina, 'notificacoes');
+  await pagina.getByRole('switch', { name: 'Lembretes desligados' }).click();
+  await visivel(pagina.getByRole('switch', { name: 'Lembretes ligados' }));
+  await fecharAjustes(pagina);
+  await pagina.locator(semAvisoNoPainel).waitFor({ state: 'detached', ...ESPERA });
+  await botao(pagina, 'Ajustes').click();
+  await entrarNaSecao(pagina, 'notificacoes');
+  await pagina.getByRole('switch', { name: 'Lembretes ligados' }).click();
+  await visivel(pagina.getByRole('switch', { name: 'Lembretes desligados' }));
+  await esperar(0);
   await pagina.locator('.ajuste-alarmes').click();
   await visivel(tela(pagina).getByText('Notificações desligadas: os alarmes não avisam'));
   // Ao fechar a tela o Painel se redesenha: o bloco do alarme diz que nada vai avisar.
