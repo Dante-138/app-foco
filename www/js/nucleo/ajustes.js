@@ -24,7 +24,8 @@ export function resumoDasNotificacoes({ disponivel, lembretes, avisos }) {
   return plural(ligadas, 'ligada', 'ligadas');
 }
 
-// A linha "Alarmes" das notificações: quantos estão ligados agora (contarAtivos, nucleo/alarmes.js).
+// A linha "Alarmes" das notificações: quantos estão ligados agora (contarAtivos, em
+// nucleo/alarmes.js).
 export const resumoDosAlarmes = (ligados) =>
   ligados === 0 ? 'Nenhum' : plural(ligados, 'ligado', 'ligados');
 

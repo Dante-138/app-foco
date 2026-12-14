@@ -35,7 +35,7 @@ import {
 } from '../../www/js/nucleo/alarmes.js';
 import { LIMITES } from '../../www/js/nucleo/esquema.js';
 import { idDaNotificacao } from '../../www/js/nucleo/lembretes.js';
-import { mudancas } from '../../www/js/nucleo/sincronia.js';
+import { mudancas as mudancasDosAvisos } from '../../www/js/nucleo/sincronia.js';
 
 // 2026-12-13 é um domingo (0); 14 é segunda (1); 19 é sábado (6).
 const DOMINGO = '2026-12-13T08:00';
@@ -641,7 +641,7 @@ test('planejarAlarmes: hora editada para antes de agora, no mesmo dia, cancela o
     plano.some((aviso) => aviso.dia === '2026-12-13'),
     false,
   );
-  assert.ok(mudancas(aplicado, plano, vivos).cancelar.includes(velhoDeHoje));
+  assert.ok(mudancasDosAvisos(aplicado, plano, vivos).cancelar.includes(velhoDeHoje));
 });
 
 test('planejarAlarmes: em ordem de tempo, só as primeiras "maximo"', () => {

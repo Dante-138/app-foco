@@ -440,7 +440,8 @@ liga a sincronia com o Foco Web, e "Sair" desliga (o arquivo no Drive fica onde 
 
 - O que sincroniza: os dados do app (rotinas, hábitos, tarefas e as preferências que valem nos
   dois lados), junto com o que o Foco Web guarda no mesmo arquivo. O que é só da tela deste
-  aparelho (aba aberta, lista aberta) não viaja. O formato dos dados é a versão 12 (grupos de alarme e alarmes, duas listas novas).
+  aparelho (aba aberta, lista aberta) não viaja. O formato dos dados é a versão 12 (grupos de
+  alarme e alarmes, duas listas novas).
 - Onde fica: o arquivo `foco-sync.json`, na pasta oculta do app no Drive da própria pessoa
   (`appDataFolder`, escopo `drive.appdata`). O contrato do arquivo é o do Foco Web.
 - Como junta: cada pedaço dos dados tem um carimbo de hora; na junção vence o mais novo, e a
