@@ -86,16 +86,10 @@
     pointer-events: none;
   }
 
+  /* Só a cor muda aqui: tamanho, cantos e lugar do + são os mesmos das outras abas (app.css). */
   body:has(.notas-topo) #fab {
-    width: 80px;
-    height: 80px;
-    border-radius: 24px;
     background: var(--nota-fab-fundo);
     color: var(--nota-fab-texto);
-  }
-
-  body:has(.notas-topo) #conteudo {
-    padding-bottom: 112px; /* o último cartão rola para cima do + */
   }
 }
 
