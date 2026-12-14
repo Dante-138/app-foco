@@ -8,6 +8,7 @@
 //   o texto para a tela está em TEXTO_DO_MOTIVO).
 
 import { deIso, diasValidos, horaValida, somaDias } from './datas.js';
+import { devolver } from './desfazer.js';
 import { LIMITES } from './esquema.js';
 import { idDaNotificacao } from './lembretes.js';
 import { rotuloData, rotuloDoDia } from './prazos.js';
@@ -352,6 +353,17 @@ export function excluirAlarme(estado, alarmeId) {
       estado.alarmes.filter((a) => a.id !== alarmeId),
     ),
   };
+}
+
+// Devolve um alarme excluído (o desfazer da tela) à posição que ele tinha na lista. Se o grupo
+// dele não existe mais, volta sem grupo. Já havendo um alarme com o mesmo id, não duplica. No teto
+// de alarmes, recusa.
+export function devolverAlarme(estado, alarme, posicao) {
+  if (estado.alarmes.some((a) => a.id === alarme.id)) return { ok: true, estado };
+  if (estado.alarmes.length >= LIMITE_DE_ALARMES) return falha(MOTIVO.LIMITE_DE_ALARMES);
+  const grupoId = estado.gruposDeAlarme.some((g) => g.id === alarme.grupoId) ? alarme.grupoId : null;
+  const volta = [{ item: { ...alarme, grupoId }, indice: posicao }];
+  return { ok: true, estado: comAlarmes(estado, devolver(estado.alarmes, volta)) };
 }
 
 // Uma sequência vira alarmes comuns do grupo, um por hora de horasDaSequencia. O que passaria

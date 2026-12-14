@@ -18,6 +18,7 @@ import {
   criarAlarme,
   criarGrupo,
   criarSequencia,
+  devolverAlarme,
   editarAlarme,
   excluirAlarme,
   excluirGrupo,
@@ -975,6 +976,56 @@ test('excluirAlarme: tira só o alarme; o que não existe é recusado', () => {
   );
   assert.equal(feito.estado.gruposDeAlarme, base.gruposDeAlarme);
   assert.deepEqual(excluirAlarme(base, 'nao'), { ok: false, motivo: MOTIVO.ALARME_INEXISTENTE });
+});
+
+test('devolverAlarme: volta à posição que tinha, com o resto do estado como estava', () => {
+  const [a, b, c] = [alarme('a', '07:00'), alarme('b', '08:00'), alarme('c', '09:00')];
+  const base = congelar(estadoCom([a, c], [grupo('g')]));
+  const feito = devolverAlarme(base, b, 1);
+  assert.equal(feito.ok, true);
+  assert.deepEqual(feito.estado.alarmes, [a, b, c]);
+  assert.equal(feito.estado.gruposDeAlarme, base.gruposDeAlarme);
+  assert.equal(feito.estado.outro, 'fica');
+  assert.deepEqual(devolverAlarme(base, b, 0).estado.alarmes, [b, a, c]);
+  // A lista que encolheu nesse meio-tempo põe o alarme no fim.
+  assert.deepEqual(devolverAlarme(base, b, 9).estado.alarmes, [a, c, b]);
+});
+
+test('devolverAlarme: o grupo que ainda existe fica, o que sumiu vira sem grupo', () => {
+  const doGrupo = alarme('a', '07:00', { grupoId: 'g' });
+  const com = devolverAlarme(congelar(estadoCom([], [grupo('g')])), doGrupo, 0);
+  assert.equal(com.estado.alarmes[0].grupoId, 'g');
+  const sem = devolverAlarme(congelar(estadoCom([], [grupo('h')])), doGrupo, 0);
+  assert.equal(sem.estado.alarmes[0].grupoId, null);
+  assert.deepEqual(sem.estado.alarmes[0], { ...doGrupo, grupoId: null });
+});
+
+test('devolverAlarme: alarme que já está na lista não duplica, nem no teto', () => {
+  const a = alarme('a', '07:00');
+  const base = congelar(estadoCom([a], []));
+  assert.deepEqual(devolverAlarme(base, a, 0), { ok: true, estado: base });
+  const cheio = congelar(
+    estadoCom(
+      Array.from({ length: LIMITE_DE_ALARMES }, (_, i) => alarme(`x${i}`, '09:00')),
+      [],
+    ),
+  );
+  assert.deepEqual(devolverAlarme(cheio, cheio.alarmes[3], 3), { ok: true, estado: cheio });
+});
+
+test('devolverAlarme: no teto de alarmes recusa com o motivo do teto; com uma vaga, devolve', () => {
+  const cheio = congelar(
+    estadoCom(
+      Array.from({ length: LIMITE_DE_ALARMES }, (_, i) => alarme(`x${i}`, '09:00')),
+      [],
+    ),
+  );
+  assert.deepEqual(devolverAlarme(cheio, alarme('a', '07:00'), 0), {
+    ok: false,
+    motivo: MOTIVO.LIMITE_DE_ALARMES,
+  });
+  const quase = excluirAlarme(cheio, 'x0').estado;
+  assert.equal(devolverAlarme(quase, alarme('a', '07:00'), 0).estado.alarmes.length, LIMITE_DE_ALARMES);
 });
 
 // --------------------------------------------------------------- sequência
