@@ -213,12 +213,13 @@ export function listarAlarmes(estado) {
 const juntar = (...partes) => partes.filter(Boolean).join(' · ');
 
 // As ocorrências no formato dos avisos que o plano de notificações junta (ver avisos-do-dia.js).
-// O id é estável: o mesmo alarme no mesmo dia tem sempre o mesmo número.
+// O id é estável: o mesmo alarme no mesmo dia e na mesma hora tem sempre o mesmo número. A hora
+// entra nele para que, mudando a hora, o aviso da hora velha saia do plano e seja cancelado.
 export function planejarAlarmes(estado, agora, maximo = MAXIMO_DE_ALARMES_NO_PLANO) {
   return ocorrencias(estado, agora)
     .slice(0, maximo)
     .map((o) => ({
-      id: idDaNotificacao(`alarme:${o.alarmeId}:${o.dia}`),
+      id: idDaNotificacao(`alarme:${o.alarmeId}:${o.dia}:${o.hora}`),
       tipo: TIPO_DE_AVISO_DO_ALARME,
       dia: o.dia,
       titulo: o.rotulo || 'Alarme',
@@ -275,10 +276,11 @@ function mudarGrupo(estado, grupoId, mudar) {
   return { ok: true, estado: comGrupos(estado, trocar(estado.gruposDeAlarme, grupoId, mudar(grupo))) };
 }
 
+// Nome vazio (ou só espaços) mantém o nome que o grupo tinha.
 export const renomearGrupo = (estado, grupoId, nome) =>
   mudarGrupo(estado, grupoId, (grupo) => ({
     ...grupo,
-    nome: aparar(nome, LIMITES.nomeGrupoDeAlarme) || 'Grupo',
+    nome: aparar(nome, LIMITES.nomeGrupoDeAlarme) || grupo.nome,
   }));
 
 // Só a chave do grupo muda: o "ligado" de cada alarme fica como estava.
@@ -353,7 +355,8 @@ export function excluirAlarme(estado, alarmeId) {
 }
 
 // Uma sequência vira alarmes comuns do grupo, um por hora de horasDaSequencia. O que passaria
-// de 23:59 não é criado. campos: { grupoId, inicio, intervalo, quantidade, rotulo, dias }.
+// de 23:59 não é criado. Sem dias ("uma vez"), todos os alarmes têm a mesma data: a da próxima vez
+// que a primeira hora chega. campos: { grupoId, inicio, intervalo, quantidade, rotulo, dias }.
 // Se não couber no teto, não cria nenhum.
 export function criarSequencia(estado, campos, agora, gerarId) {
   const { grupoId, rotulo, dias } = campos;
@@ -361,8 +364,9 @@ export function criarSequencia(estado, campos, agora, gerarId) {
   const horas = horasDaSequencia(campos);
   if (!horas.length) return falha(MOTIVO.SEQUENCIA_INVALIDA);
   if (estado.alarmes.length + horas.length > LIMITE_DE_ALARMES) return falha(MOTIVO.LIMITE_DE_ALARMES);
+  const data = dataDaProximaVez(horas[0], agora);
   const novos = horas.map((hora) =>
-    montarAlarme({ id: gerarId(), grupoId, rotulo, hora, dias, ligado: true }, agora),
+    montarAlarme({ id: gerarId(), grupoId, rotulo, hora, dias, ligado: true }, agora, true, data),
   );
   return {
     ok: true,

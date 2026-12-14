@@ -34,6 +34,7 @@ import {
 } from '../../www/js/nucleo/alarmes.js';
 import { LIMITES } from '../../www/js/nucleo/esquema.js';
 import { idDaNotificacao } from '../../www/js/nucleo/lembretes.js';
+import { mudancas } from '../../www/js/nucleo/sincronia.js';
 
 // 2026-12-13 é um domingo (0); 14 é segunda (1); 19 é sábado (6).
 const DOMINGO = '2026-12-13T08:00';
@@ -583,7 +584,7 @@ test('planejarAlarmes: o formato dos avisos, com id estável', () => {
   const plano = planejarAlarmes(estado, DOMINGO);
   assert.deepEqual(plano, [
     {
-      id: idDaNotificacao('alarme:a1:2026-12-14'),
+      id: idDaNotificacao('alarme:a1:2026-12-14:09:00'),
       tipo: 'alarme',
       dia: '2026-12-14',
       titulo: 'Aula',
@@ -593,7 +594,7 @@ test('planejarAlarmes: o formato dos avisos, com id estável', () => {
       comFeito: false,
     },
     {
-      id: idDaNotificacao('alarme:a2:2026-12-14'),
+      id: idDaNotificacao('alarme:a2:2026-12-14:10:15'),
       tipo: 'alarme',
       dia: '2026-12-14',
       titulo: 'Alarme',
@@ -615,6 +616,31 @@ test('planejarAlarmes: o formato dos avisos, com id estável', () => {
 test('planejarAlarmes: o id muda de um dia para o outro e de um alarme para o outro', () => {
   const plano = planejarAlarmes(estadoCom([alarme('a', '09:00'), alarme('b', '09:00')]), DOMINGO);
   assert.equal(new Set(plano.map((a) => a.id)).size, plano.length);
+});
+
+test('planejarAlarmes: o id muda quando a hora muda e fica o mesmo para o mesmo alarme, dia e hora', () => {
+  const idsDe = (hora, agora = DOMINGO) =>
+    planejarAlarmes(estadoCom([alarme('a', hora, { dias: [1] })]), agora).map((aviso) => aviso.id);
+  assert.notDeepEqual(idsDe('09:00'), idsDe('09:01'));
+  assert.deepEqual(idsDe('09:00'), idsDe('09:00', '2026-12-13T08:30'));
+});
+
+test('planejarAlarmes: hora editada para antes de agora, no mesmo dia, cancela o aviso da hora velha', () => {
+  // Hoje 06:00; o alarme diário das 07:00 já está agendado (o plano de antes da edição).
+  const agora = '2026-12-13T06:00';
+  const antes = planejarAlarmes(estadoCom([alarme('a', '07:00')]), agora);
+  const aplicado = new Map(antes.map((aviso) => [aviso.id, JSON.stringify(aviso)]));
+  const velhoDeHoje = antes.find((aviso) => aviso.dia === '2026-12-13').id;
+  // A hora vira 05:30, que hoje já passou: o plano novo não tem a de hoje, mas os "vivos", contados
+  // do início do dia, têm.
+  const editado = estadoCom([alarme('a', '05:30')]);
+  const plano = planejarAlarmes(editado, agora);
+  const vivos = new Set(planejarAlarmes(editado, '2026-12-13T00:00', Infinity).map((aviso) => aviso.id));
+  assert.equal(
+    plano.some((aviso) => aviso.dia === '2026-12-13'),
+    false,
+  );
+  assert.ok(mudancas(aplicado, plano, vivos).cancelar.includes(velhoDeHoje));
 });
 
 test('planejarAlarmes: em ordem de tempo, só as primeiras "maximo"', () => {
@@ -693,7 +719,9 @@ test('renomearGrupo: só o nome muda; grupo que não existe é recusado', () => 
   assert.equal(feito.ok, true);
   assert.deepEqual(feito.estado.gruposDeAlarme, [grupo('g', 'Novo', false), grupo('h', 'H')]);
   assert.equal(feito.estado.alarmes, base.alarmes);
-  assert.equal(renomearGrupo(base, 'g', '').estado.gruposDeAlarme[0].nome, 'Grupo');
+  // Nome vazio, ou só espaços, mantém o nome que o grupo tinha.
+  assert.equal(renomearGrupo(base, 'g', '').estado.gruposDeAlarme[0].nome, 'Velho');
+  assert.equal(renomearGrupo(base, 'g', '   ').estado.gruposDeAlarme[0].nome, 'Velho');
   assert.equal(
     renomearGrupo(base, 'g', 'y'.repeat(60)).estado.gruposDeAlarme[0].nome.length,
     LIMITES.nomeGrupoDeAlarme,
@@ -968,7 +996,7 @@ test('criarSequencia: vira alarmes comuns do grupo, um por hora', () => {
     { id: 's3', grupoId: 'g', rotulo: 'Acordar', hora: '06:20', dias: [1, 3], data: null, ligado: true },
   ]);
   assert.equal(feito.estado.alarmes[0], base.alarmes[0]);
-  // Sem dias, cada alarme é "uma vez" e ganha a data pela regra de hoje ou amanhã.
+  // Sem dias, cada alarme é "uma vez" e todos ganham a data da primeira hora (aqui, amanhã).
   const umaVezCada = criarSequencia(
     base,
     { grupoId: 'g', inicio: '07:55', intervalo: 10, quantidade: 2 },
@@ -979,9 +1007,26 @@ test('criarSequencia: vira alarmes comuns do grupo, um por hora', () => {
     umaVezCada.estado.alarmes.slice(1).map((a) => [a.hora, a.dias, a.data, a.rotulo]),
     [
       ['07:55', [], '2026-12-14', ''],
-      ['08:05', [], '2026-12-13', ''],
+      ['08:05', [], '2026-12-14', ''],
     ],
   );
+});
+
+test('criarSequencia: sem dias, todos os alarmes ganham a data da próxima vez da primeira hora', () => {
+  const base = congelar(estadoCom([], [grupo('g')]));
+  const datas = (inicio, agora, dias) =>
+    criarSequencia(
+      base,
+      { grupoId: 'g', inicio, intervalo: 30, quantidade: 4, dias },
+      agora,
+      gerarId,
+    ).estado.alarmes.map((a) => a.data);
+  // 22:40 com 22:00, 22:30, 23:00 e 23:30: os quatro ficam para amanhã.
+  assert.deepEqual(datas('22:00', '2026-12-13T22:40'), Array(4).fill('2026-12-14'));
+  // A primeira hora ainda por vir: os quatro são de hoje.
+  assert.deepEqual(datas('22:50', '2026-12-13T22:40'), Array(3).fill('2026-12-13'));
+  // Com dias, a data não existe.
+  assert.deepEqual(datas('22:00', '2026-12-13T22:40', [1]), Array(4).fill(null));
 });
 
 test('criarSequencia: o que passaria de 23:59 não é criado', () => {
