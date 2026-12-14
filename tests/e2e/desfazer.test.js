@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CHAVE, botao, lerSalvo, prepararNavegador, visivel } from './apoio.js';
+import { CHAVE, botao, lerSalvo, marcarCelula, prepararNavegador, visivel } from './apoio.js';
 
 const abrir = prepararNavegador();
 
@@ -39,7 +39,7 @@ test('desfazer: concluir e excluir tarefa e excluir hábito voltam como estavam'
   await botao(pagina, 'Sim ou não').click();
   await pagina.getByLabel('Nome').fill('Leitura');
   await botao(pagina, 'Salvar').click();
-  await pagina.locator('.cel').last().click();
+  await marcarCelula(pagina.locator('.cel').last());
   const antes = await salvo();
   assert.equal(Object.keys(antes.registros).length, 1);
   // Como no Loop: a tela do hábito, o ⋮ da barra dela e Excluir.

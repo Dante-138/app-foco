@@ -15,6 +15,8 @@ export const visivel = (alvo) => alvo.waitFor({ state: 'visible', ...ESPERA });
 export const botao = (pagina, nome) => pagina.getByRole('button', { name: nome, exact: true });
 export const lerSalvo = (pagina, chave) => pagina.evaluate((k) => localStorage.getItem(k), chave);
 export const aviso = (pagina) => pagina.locator('.aviso');
+// Como no Loop: segurar a célula do hábito marca o dia; o toque abre a janela do dia.
+export const marcarCelula = (alvo) => alvo.click({ delay: 800 });
 
 // O alvo está visível e é o que se vê no centro dele: o aviso de baixo fica no corpo da página,
 // atrás de qualquer folha aberta, e "visível" não olha o que está por cima. Repete até o limite.
