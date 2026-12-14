@@ -409,12 +409,13 @@ export function abrirFolha({
   return fechar;
 }
 
-// Janela pequena presa a um elemento da tela (como o popup da marca no Loop), em vez da folha
-// que sobe do rodapé. Usa a mesma guarda do botão voltar das folhas. rotulo: nome para o
-// leitor de tela. aoTocarFora: chamado quando o toque começa e termina fora da janela
-// (sem ele, fecha). Devolve a função que fecha.
-export function abrirJanela({ rotulo, ancora, corpo, aoTocarFora }) {
-  const fechar = abrirFolha({ corpo, fecharNoFundo: false });
+// Janela pequena presa a um elemento da tela (ancora) ou, sem ele, no centro (como o popup da
+// marca no Loop), em vez da folha que sobe do rodapé. Usa a mesma guarda do botão voltar das
+// folhas. rotulo: nome para o leitor de tela. aoTocarFora: chamado quando o toque começa e
+// termina fora da janela (sem ele, fecha). aoFechar: chamado uma vez, do jeito que ela fechar
+// (toque fora, voltar ou a função devolvida). Devolve a função que fecha.
+export function abrirJanela({ rotulo, ancora, corpo, aoTocarFora, aoFechar }) {
+  const fechar = abrirFolha({ corpo, fecharNoFundo: false, aoFechar });
   const dialogo = corpo.closest('dialog');
   dialogo.classList.add('janela');
   dialogo.setAttribute('aria-label', rotulo);
@@ -432,7 +433,8 @@ export function abrirJanela({ rotulo, ancora, corpo, aoTocarFora }) {
     else fechar();
   });
 
-  posicionarJanela(dialogo, ancora);
+  if (ancora) posicionarJanela(dialogo, ancora);
+  else dialogo.classList.add('no-centro');
   return fechar;
 }
 
@@ -591,10 +593,12 @@ export function avisar(texto, { acao = null, duracao = AVISO_MS } = {}) {
 // tempo cancela. O menu do sistema (long press no Android, botão direito no computador) também chama.
 // aceitar(evento): recebe o toque que começou e diz se ele conta; para um bloco que tem dentro
 // elementos que já respondem ao segurar (a célula de um hábito).
+// vibra: false quando a própria ação vibra (marcar a célula): duas vibrações seguidas viram uma
+// só (a rajada é cortada) e a que ficaria seria a do segurar, não a da marca.
 const TEMPO_DE_SEGURAR_MS = 550;
 const FOLGA_DO_DEDO_PX = 10;
 
-export function aoSegurar(elemento, acao, { aceitar = () => true } = {}) {
+export function aoSegurar(elemento, acao, { aceitar = () => true, vibra = true } = {}) {
   let espera = null;
   let disparou = false;
   let origem = null;
@@ -603,7 +607,8 @@ export function aoSegurar(elemento, acao, { aceitar = () => true } = {}) {
     if (disparou) return;
     disparou = true;
     cancelar();
-    vibrar('segurar');
+    ignorarCliqueAoSoltar();
+    if (vibra) vibrar('segurar');
     acao();
   };
   elemento.addEventListener('pointerdown', (e) => {
@@ -622,16 +627,31 @@ export function aoSegurar(elemento, acao, { aceitar = () => true } = {}) {
     e.preventDefault();
     disparar();
   });
-  // Depois de segurar, o clique ao soltar não vale (fase de captura: roda antes do onclick).
-  elemento.addEventListener(
-    'click',
-    (e) => {
-      if (!disparou) return;
-      disparou = false;
-      e.stopImmediatePropagation();
-    },
-    { capture: true },
-  );
+}
+
+// Depois de segurar, o clique ao soltar não vale (fase de captura: roda antes do onclick). Ele é
+// ignorado na página toda, não só no elemento: a ação pode redesenhar a tela antes de o dedo
+// subir (marcar a célula redesenha a grade), e aí o clique cai no elemento novo que ficou no
+// lugar. O próximo toque começa limpo: se o soltar não gerou clique (o menu do sistema no
+// computador), nada fica preso. Um par de ouvintes por vez: segurar de novo antes do clique
+// (o menu pelo teclado) troca o par em vez de empilhar outro.
+let pararDeIgnorar = null;
+
+function ignorarCliqueAoSoltar() {
+  pararDeIgnorar?.();
+  const ignorar = (e) => {
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    parar();
+  };
+  const parar = () => {
+    document.removeEventListener('click', ignorar, true);
+    document.removeEventListener('pointerdown', parar, true);
+    pararDeIgnorar = null;
+  };
+  document.addEventListener('click', ignorar, true);
+  document.addEventListener('pointerdown', parar, true);
+  pararDeIgnorar = parar;
 }
 
 // Segurar e arrastar para mudar a ordem, como no Google Keep. Segurar a "pega" de uma linha pelo
