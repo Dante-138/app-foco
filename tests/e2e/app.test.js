@@ -259,7 +259,7 @@ test('rotina: cria pelo texto, marca um item e mantém depois de recarregar', as
   assert.equal(await pagina.getByRole('checkbox', { name: /Arrumar/ }).getAttribute('aria-checked'), 'false');
 
   const salvo = JSON.parse(await lerSalvo(pagina, CHAVE));
-  assert.equal(salvo.versao, 11);
+  assert.equal(salvo.versao, 12);
   assert.deepEqual(
     salvo.rotinas[0].itens.map((i) => [i.tipo, i.hora, i.texto]),
     [
@@ -3564,7 +3564,7 @@ test('hábito com dias da semana: fora deles o dia vira folga sem gravar nada', 
 
   await visivel(botao(pagina, 'Leitura, hoje: folga'));
   const salvo = JSON.parse(await lerSalvo(pagina, CHAVE));
-  assert.equal(salvo.versao, 11);
+  assert.equal(salvo.versao, 12);
   assert.equal(salvo.habitos[0].diasDaSemana.length, 6);
   assert.equal(salvo.habitos[0].diasDaSemana.includes(hojeNaSemana), false);
   assert.deepEqual(salvo.registros.h ?? {}, {});

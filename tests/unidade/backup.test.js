@@ -151,3 +151,21 @@ test('as marcas de rotina só voltam se o backup for do mesmo dia', () => {
   const deOntem = { ...estado, marcasRotina: { data: '2026-11-11', porRotina: { r: ['i'] } } };
   assert.deepEqual(ler(gerarBackup(deOntem)).estado.marcasRotina, { data: HOJE, porRotina: {} });
 });
+
+test('o backup leva os grupos de alarme e os alarmes, sem mudança', () => {
+  const estado = {
+    ...comDados(),
+    gruposDeAlarme: [{ id: 'g', nome: 'Facul', ligado: false }],
+    alarmes: [
+      { id: 'a', grupoId: 'g', rotulo: 'Aula', hora: '07:30', dias: [1, 3], data: null, ligado: true },
+      { id: 'u', grupoId: null, rotulo: '', hora: '22:00', dias: [], data: '2026-12-14', ligado: false },
+    ],
+  };
+  const texto = gerarBackup(estado);
+  assert.deepEqual(JSON.parse(texto).alarmes, estado.alarmes);
+  assert.deepEqual(JSON.parse(texto).gruposDeAlarme, estado.gruposDeAlarme);
+  const leitura = ler(texto);
+  assert.equal(leitura.ok, true);
+  assert.deepEqual(leitura.estado, estado);
+  assert.equal(leitura.correcoes, 0);
+});

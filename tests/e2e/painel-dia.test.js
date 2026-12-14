@@ -280,7 +280,7 @@ test('bloco sem nada não aparece: sem tarefa, sem hábito faltando e sem agenda
   assert.deepEqual(erros, []);
 });
 
-test('dia sem nada: só a data no alto, sem bloco, sem barras e sem texto de ajuda', async (t) => {
+test('dia sem nada: só a data no alto e o bloco do alarme, sem barras e sem texto de ajuda', async (t) => {
   const { pagina, erros } = await abrir(t, {
     salvo: JSON.stringify({ versao: 11, aba: 'painel' }),
     celular: true,
@@ -288,7 +288,11 @@ test('dia sem nada: só a data no alto, sem bloco, sem barras e sem texto de aju
   });
 
   await visivel(pagina.locator('.painel-data'));
-  assert.equal(await pagina.locator('.painel-bloco').count(), 0);
+  // O bloco do alarme está sempre lá (sem alarme, diz isso e abre a tela); nenhum outro aparece.
+  assert.deepEqual(
+    await pagina.locator('.painel-bloco').evaluateAll((el) => el.map((e) => e.dataset.bloco)),
+    ['alarme'],
+  );
   assert.deepEqual(erros, []);
 });
 

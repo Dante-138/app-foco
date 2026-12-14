@@ -40,6 +40,7 @@ test('dia sem nada: nenhum bloco, e a agenda vem vazia', () => {
     habitos: null,
     tarefas: null,
     agenda: [],
+    alarme: null,
     aviso: null,
   });
 });
@@ -432,9 +433,73 @@ test('próximo aviso: de amanhã diz "amanhã"; de outro dia, a data; sem plano 
   assert.equal(de('2026-11-14T07:00', 'manha').rotuloDaOrigem, 'Resumo do dia');
   assert.equal(de('2026-11-16T07:00', 'habito').rotuloDoDia, 'seg., 16 de nov.');
   assert.deepEqual(
-    ['noite', 'rotina', 'habito', 'alarme'].map((tipo) => de('2026-11-13T22:00', tipo).rotuloDaOrigem),
+    ['noite', 'rotina', 'habito', 'desconhecido'].map((tipo) => de('2026-11-13T22:00', tipo).rotuloDaOrigem),
     ['Revisão do dia', 'Rotina', 'Hábito', 'Aviso'],
   );
   assert.equal(resumoDoDia({ ...vazio, avisos: [] }).aviso, null);
   assert.equal(de('2026-11-13T08:00', 'tarefa'), null);
+});
+
+test('próximo aviso: o aviso de alarme não entra; vale o seguinte que não é de alarme', () => {
+  const avisos = [
+    { quando: '2026-11-13T11:00', titulo: 'Acordar', tipo: 'alarme' },
+    { quando: '2026-11-13T12:00', titulo: 'Almoço', tipo: 'tarefa' },
+  ];
+  assert.equal(resumoDoDia({ ...vazio, avisos }).aviso.titulo, 'Almoço');
+  assert.equal(resumoDoDia({ ...vazio, avisos: avisos.slice(0, 1) }).aviso, null);
+});
+
+// ----------------------------------------------------------- próximo alarme
+
+const proximo = (extra = {}) => ({
+  dia: HOJE,
+  hora: '18:30',
+  quando: `${HOJE}T18:30`,
+  alarmeId: 'a',
+  rotulo: 'Aula',
+  grupoId: 'g',
+  grupoNome: 'Facul',
+  sequencia: [],
+  ...extra,
+});
+
+test('próximo alarme: sem alarme ativo, nada', () => {
+  assert.equal(resumoDoDia(vazio).alarme, null);
+  assert.equal(resumoDoDia({ ...vazio, alarme: null }).alarme, null);
+});
+
+test('próximo alarme: a hora, o rótulo, o grupo e as horas seguintes; hoje não leva dia', () => {
+  assert.deepEqual(resumoDoDia({ ...vazio, alarme: proximo({ sequencia: ['18:40', '18:50'] }) }).alarme, {
+    hora: '18:30',
+    rotuloDoDia: '',
+    rotulo: 'Aula',
+    grupo: 'Facul',
+    depois: ['18:40', '18:50'],
+    semAviso: false,
+  });
+  const solto = proximo({ rotulo: '', grupoId: null, grupoNome: null });
+  assert.deepEqual(resumoDoDia({ ...vazio, alarme: solto }).alarme, {
+    hora: '18:30',
+    rotuloDoDia: '',
+    rotulo: '',
+    grupo: null,
+    depois: [],
+    semAviso: false,
+  });
+});
+
+test('próximo alarme: com a chave "Lembretes" desligada o bloco avisa que nada vai tocar', () => {
+  const alarme = (lembretes) => resumoDoDia({ ...vazio, alarme: proximo(), lembretes }).alarme;
+  assert.equal(alarme(false).semAviso, true);
+  assert.equal(alarme(true).semAviso, false);
+  assert.equal(resumoDoDia({ ...vazio, alarme: proximo() }).alarme.semAviso, false);
+  // Sem alarme ativo não há bloco para avisar nada.
+  assert.equal(resumoDoDia({ ...vazio, lembretes: false }).alarme, null);
+});
+
+test('próximo alarme: de amanhã diz "amanhã"; de outro dia, a data curta', () => {
+  const de = (dia) => resumoDoDia({ ...vazio, alarme: proximo({ dia }) }).alarme.rotuloDoDia;
+  assert.equal(de('2026-11-14'), 'amanhã');
+  assert.equal(de('2026-11-16'), 'seg., 16 de nov.');
+  assert.equal(de('2027-01-10'), '10 de jan. de 2027');
 });
