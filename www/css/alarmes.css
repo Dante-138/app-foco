@@ -78,7 +78,8 @@
   list-style: none;
 }
 
-.alarmes-linhas.apagada .alarmes-linha-abrir {
+.alarmes-linhas.apagada .alarmes-linha-abrir,
+.alarmes-linhas.apagada .alarmes-chave {
   opacity: 0.5;
 }
 

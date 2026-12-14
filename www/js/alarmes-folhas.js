@@ -6,7 +6,6 @@ import { estado, salvar } from './store.js';
 import { uid } from './nucleo/ids.js';
 import { agoraLocal } from './nucleo/datas.js';
 import { LIMITES } from './nucleo/esquema.js';
-import { devolver, retirar } from './nucleo/desfazer.js';
 import {
   INTERVALOS_DE_SEQUENCIA,
   MAXIMO_NA_SEQUENCIA,
@@ -15,6 +14,7 @@ import {
   criarAlarme,
   criarGrupo,
   criarSequencia,
+  devolverAlarme,
   editarAlarme,
   excluirAlarme,
   excluirGrupo,
@@ -85,13 +85,14 @@ export function abrirFolhaDoAlarme({ alarme = null, grupoId = null, aoFechar }) 
   };
 
   const excluir = () => {
-    const { removidos } = retirar(estado.alarmes, (a) => a.id === alarme.id);
+    const posicao = estado.alarmes.findIndex((a) => a.id === alarme.id);
+    const excluido = estado.alarmes[posicao];
     if (!aplicarResultado(excluirAlarme(estado, alarme.id))) return;
     fechar();
+    // A regra do desfazer é do núcleo; depois dele o foco vai para a chave do alarme devolvido.
     avisarComDesfazer('Alarme excluído', () => {
-      estado.alarmes = devolver(estado.alarmes, removidos);
-      salvar();
-      redesenhar();
+      if (!aplicarResultado(devolverAlarme(estado, excluido, posicao))) return;
+      document.querySelector(`[data-chave="chave-alarme:${CSS.escape(excluido.id)}"]`)?.focus();
     });
   };
 

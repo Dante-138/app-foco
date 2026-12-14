@@ -28,13 +28,15 @@ import {
 import { aplicarResultado, abrirFolhaDoAlarme, abrirFolhaDoGrupo } from './alarmes-folhas.js';
 
 const MINUTO_MS = 60_000;
+const FOLGA_DO_MINUTO_MS = 50; // o relógio redesenha logo depois da virada, nunca um pouco antes
 const AVISO_SEM_NOTIFICACAO = 'Notificações desligadas: os alarmes não avisam';
 const AVISO_SEM_PLUGIN = 'Sem notificações neste aparelho: os alarmes não avisam';
 const NOTA_DO_AVISO = 'Por enquanto o alarme chega como notificação e pode atrasar alguns minutos.';
 
 const contar = (n) => (n === 0 ? 'Nenhum alarme' : n === 1 ? '1 alarme' : `${n} alarmes`);
 
-// A chave de uma linha: o botão inteiro é o interruptor, e o nome diz o estado.
+// A chave de uma linha: o botão inteiro é o interruptor. O nome é só o nome; o estado está no
+// aria-checked, como nas chaves dos Ajustes.
 function chave(nome, ligado, chaveDoFoco, aoAlternar) {
   return h(
     'button',
@@ -43,7 +45,7 @@ function chave(nome, ligado, chaveDoFoco, aoAlternar) {
       class: 'alarmes-chave',
       role: 'switch',
       'aria-checked': String(ligado),
-      'aria-label': `${nome} ${ligado ? 'ligado' : 'desligado'}`,
+      'aria-label': nome,
       'data-chave': chaveDoFoco,
       onclick: aoAlternar,
     },
@@ -52,8 +54,10 @@ function chave(nome, ligado, chaveDoFoco, aoAlternar) {
 }
 
 // O que fazer com o aviso de notificações, pela situação: ligar a chave geral, pedir a permissão
-// ou abrir Ajustes > Notificações (permissão negada: só lá se explica como liberar).
-async function aviso(aoMudar) {
+// ou abrir Ajustes > Notificações (permissão negada: só lá se explica como liberar). Se a tela foi
+// aberta por esses mesmos Ajustes, que continuam por baixo, "Abrir Ajustes" fecha a tela e a pessoa
+// cai neles: nunca ficam dois Ajustes abertos.
+async function aviso(aoMudar, fecharTela) {
   if (!lembretesDisponiveis()) return { texto: AVISO_SEM_PLUGIN, acao: null };
   if (!estado.lembretes) {
     return {
@@ -74,7 +78,13 @@ async function aviso(aoMudar) {
   if (permissao === 'denied') {
     return {
       texto: AVISO_SEM_NOTIFICACAO,
-      acao: ['Abrir Ajustes', () => abrirAjustes({ secao: 'notificacoes', aoFechar: aoMudar })],
+      acao: [
+        'Abrir Ajustes',
+        () =>
+          document.querySelector('.tela-ajustes')
+            ? fecharTela()
+            : abrirAjustes({ secao: 'notificacoes', aoFechar: aoMudar }),
+      ],
     };
   }
   return {
@@ -94,7 +104,40 @@ async function aviso(aoMudar) {
 export function abrirAlarmes({ aoFechar } = {}) {
   if (document.querySelector('.tela-alarmes')) return;
 
-  const topo = h('div', { class: 'alarmes-topo' });
+  // O topo é montado uma vez: o texto do próximo alarme muda, mas a caixa do aviso e os botões
+  // ficam, para a lista não pular e o foco não se perder a cada redesenho.
+  const proximo = h('p', { class: 'alarmes-proximo' });
+  const caixaDoAviso = h('div', { class: 'alarmes-aviso', role: 'status', hidden: true });
+  const topo = h(
+    'div',
+    { class: 'alarmes-topo' },
+    proximo,
+    caixaDoAviso,
+    h(
+      'div',
+      { class: 'linha-botoes inicio' },
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'botao cheio',
+          'data-chave': 'novo-alarme',
+          onclick: () => abrirFolhaDoAlarme({ aoFechar: comRetorno('novo-alarme') }),
+        },
+        'Novo alarme',
+      ),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'botao contorno',
+          'data-chave': 'novo-grupo',
+          onclick: () => abrirFolhaDoGrupo({ aoFechar: comRetorno('novo-grupo') }),
+        },
+        'Novo grupo',
+      ),
+    ),
+  );
   const lista = h('div', { class: 'alarmes-lista' });
   const corpo = h(
     'div',
@@ -105,15 +148,18 @@ export function abrirAlarmes({ aoFechar } = {}) {
   );
   let ligada = true;
 
+  // Põe o foco no elemento de data-chave dado; diz se ele existia.
   const focar = (chaveDoFoco) => {
-    if (!chaveDoFoco) return;
-    corpo.querySelector(`[data-chave="${CSS.escape(chaveDoFoco)}"]`)?.focus();
+    const alvo = chaveDoFoco ? corpo.querySelector(`[data-chave="${CSS.escape(chaveDoFoco)}"]`) : null;
+    alvo?.focus();
+    return alvo !== null;
   };
 
-  // Folha aberta a partir de um ponto da tela: ao fechar, o foco volta para ele.
-  const comRetorno = (chaveDoFoco) => () => {
+  // Folha aberta a partir de um ponto da tela: ao fechar, o foco volta para ele. Se ele não existe
+  // mais (o alarme ou o grupo foi excluído), vai para "reserva", e o foco nunca fica solto.
+  const comRetorno = (chaveDoFoco, reserva) => () => {
     desenhar();
-    focar(chaveDoFoco);
+    if (!focar(chaveDoFoco)) focar(reserva);
   };
   const aoAlternar = (resultado) => () => aplicarResultado(resultado());
 
@@ -130,7 +176,7 @@ export function abrirAlarmes({ aoFechar } = {}) {
           type: 'button',
           class: 'alarmes-linha-abrir',
           'data-chave': chaveDoFoco,
-          onclick: () => abrirFolhaDoAlarme({ alarme, aoFechar: comRetorno(chaveDoFoco) }),
+          onclick: () => abrirFolhaDoAlarme({ alarme, aoFechar: comRetorno(chaveDoFoco, 'novo-alarme') }),
         },
         h('b', { class: 'alarmes-hora' }, alarme.hora),
         h(
@@ -170,7 +216,7 @@ export function abrirAlarmes({ aoFechar } = {}) {
             type: 'button',
             class: 'alarmes-grupo-abrir',
             'data-chave': chaveDoFoco,
-            onclick: () => abrirFolhaDoGrupo({ grupo, aoFechar: comRetorno(chaveDoFoco) }),
+            onclick: () => abrirFolhaDoGrupo({ grupo, aoFechar: comRetorno(chaveDoFoco, 'novo-grupo') }),
           },
           h('span', { class: 'alarmes-grupo-nome' }, grupo.nome),
           h('small', {}, contar(grupo.alarmes.length)),
@@ -186,20 +232,36 @@ export function abrirAlarmes({ aoFechar } = {}) {
     );
   }
 
+  // Só refaz a caixa quando a situação muda (o texto ou o botão); se o foco estava nela, vai para
+  // o botão novo ou, sem botão, para "Novo alarme".
+  let situacaoDesenhada = null;
   function desenharAviso(situacao) {
-    const caixa = topo.querySelector('.alarmes-aviso');
-    if (!caixa || !situacao || !ligada) return;
-    caixa.hidden = false;
-    caixa.replaceChildren(
-      h('span', {}, situacao.texto),
-      situacao.acao
-        ? h(
-            'button',
-            { type: 'button', class: 'botao contorno', onclick: situacao.acao[1] },
-            situacao.acao[0],
-          )
-        : null,
+    if (!ligada) return;
+    const assinatura = situacao ? `${situacao.texto}|${situacao.acao?.[0] ?? ''}` : null;
+    if (assinatura === situacaoDesenhada) return;
+    situacaoDesenhada = assinatura;
+    const tinhaFoco = caixaDoAviso.contains(document.activeElement);
+    caixaDoAviso.hidden = !situacao;
+    caixaDoAviso.replaceChildren(
+      ...(situacao
+        ? [
+            h('span', {}, situacao.texto),
+            situacao.acao
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'botao contorno',
+                    'data-chave': 'aviso-acao',
+                    onclick: situacao.acao[1],
+                  },
+                  situacao.acao[0],
+                )
+              : null,
+          ].filter(Boolean)
+        : []),
     );
+    if (tinhaFoco) focar(situacao?.acao ? 'aviso-acao' : 'novo-alarme');
   }
 
   function desenhar() {
@@ -211,34 +273,7 @@ export function abrirAlarmes({ aoFechar } = {}) {
       ? document.activeElement.closest('[data-chave]')?.dataset.chave
       : null;
 
-    topo.replaceChildren(
-      h('p', { class: 'alarmes-proximo' }, textoDoProximo(proximoAlarme(estado, agora), dia)),
-      h('div', { class: 'alarmes-aviso', role: 'status', hidden: true }),
-      h(
-        'div',
-        { class: 'linha-botoes inicio' },
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'botao cheio',
-            'data-chave': 'novo-alarme',
-            onclick: () => abrirFolhaDoAlarme({ aoFechar: comRetorno('novo-alarme') }),
-          },
-          'Novo alarme',
-        ),
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'botao contorno',
-            'data-chave': 'novo-grupo',
-            onclick: () => abrirFolhaDoGrupo({ aoFechar: comRetorno('novo-grupo') }),
-          },
-          'Novo grupo',
-        ),
-      ),
-    );
+    proximo.textContent = textoDoProximo(proximoAlarme(estado, agora), dia);
     lista.replaceChildren(
       ...grupos.map((grupo) => cartaoDoGrupo(grupo, agora)),
       semGrupo.length
@@ -255,7 +290,7 @@ export function abrirAlarmes({ aoFechar } = {}) {
         : null,
     );
     focar(chaveAntes);
-    aviso(desenhar).then(desenharAviso);
+    aviso(desenhar, () => fechar()).then(desenharAviso);
   }
 
   const barra = h(
@@ -270,26 +305,33 @@ export function abrirAlarmes({ aoFechar } = {}) {
   );
 
   // O que muda os dados em qualquer lugar (a folha, o desfazer, o Painel) pede o redesenho do app:
-  // a tela acompanha. A cada minuto também, para o "próximo" e o "uma vez" vencido seguirem a hora
-  // (só com a tela sozinha na frente: com folha aberta, a folha desenha ao fechar).
+  // a tela acompanha. A cada virada de minuto também, para o "próximo" e o "uma vez" vencido
+  // seguirem a hora (só com a tela por cima de todas: com folha aberta, a folha desenha ao fechar;
+  // com a tela aberta pelos Ajustes, eles ficam por baixo e ela continua a de cima).
   const aoRedesenhar = () => desenhar();
-  const relogio = setInterval(() => {
-    if (document.querySelectorAll('dialog[open]').length === 1) desenhar();
-  }, MINUTO_MS);
+  let relogio = null;
+  const aoVirarOMinuto = () => {
+    if ([...document.querySelectorAll('dialog[open]')].at(-1) === dialogo) desenhar();
+    agendarOMinuto();
+  };
+  const agendarOMinuto = () => {
+    relogio = setTimeout(aoVirarOMinuto, MINUTO_MS - (Date.now() % MINUTO_MS) + FOLGA_DO_MINUTO_MS);
+  };
 
-  const { fechar } = abrirTelaCheia({
+  const { dialogo, fechar } = abrirTelaCheia({
     rotulo: 'Alarmes',
     classe: 'tela-alarmes',
     conteudo: [barra, corpo],
     aoFechar: () => {
       ligada = false;
-      clearInterval(relogio);
+      clearTimeout(relogio);
       document.removeEventListener('foco:redesenhar', aoRedesenhar);
       aoFechar?.();
       redesenhar(); // o bloco do Painel, por baixo, acompanha o que mudou com a tela aberta
     },
   });
   document.addEventListener('foco:redesenhar', aoRedesenhar);
+  agendarOMinuto();
   desenhar();
   corpo.querySelector('[data-chave="novo-alarme"]')?.focus();
 }
