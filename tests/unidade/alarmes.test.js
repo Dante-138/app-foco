@@ -998,6 +998,10 @@ test('devolverAlarme: o grupo que ainda existe fica, o que sumiu vira sem grupo'
   const sem = devolverAlarme(congelar(estadoCom([], [grupo('h')])), doGrupo, 0);
   assert.equal(sem.estado.alarmes[0].grupoId, null);
   assert.deepEqual(sem.estado.alarmes[0], { ...doGrupo, grupoId: null });
+  const nenhum = devolverAlarme(congelar(estadoCom([], [])), doGrupo, 0);
+  assert.equal(nenhum.estado.alarmes[0].grupoId, null);
+  const dois = devolverAlarme(congelar(estadoCom([], [grupo('h'), grupo('g')])), doGrupo, 0);
+  assert.equal(dois.estado.alarmes[0].grupoId, 'g');
 });
 
 test('devolverAlarme: alarme que já está na lista não duplica, nem no teto', () => {
