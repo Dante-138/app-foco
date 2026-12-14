@@ -1,6 +1,7 @@
 // Aba Painel: o dia inteiro numa tela. De cima para baixo: a data (abre o calendário do mês) e o
 // clima, as três barras do dia, a rotina de agora, os hábitos que faltam, as tarefas, a agenda e
-// o próximo alarme e o próximo aviso. Quem escolhe o que aparece é nucleo/painel.js; aqui só se desenha o modelo.
+// o próximo alarme e o próximo aviso. Quem escolhe o que aparece é nucleo/painel.js; aqui só se
+// desenha o modelo.
 // Marcar ali muda o mesmo dado da aba de origem; bloco sem nada para mostrar não é desenhado (menos
 // o do alarme, que sem alarme diz "Nenhum alarme ligado" e é a porta para a tela Alarmes).
 // Não guarda nada próprio: lê os dados das abas e, de js/agenda.js, a agenda e o clima do cache.
@@ -303,7 +304,8 @@ function blocoDaAgenda(dias) {
 
 // ----------------------------------------------------------------- aviso
 
-// O próximo alarme: o bloco inteiro é um botão que abre a tela Alarmes. Sem alarme ligado, diz isso.
+// O próximo alarme: o bloco inteiro é um botão que abre a tela Alarmes. Sem alarme ligado, diz
+// isso.
 // O alarme não entra no bloco do aviso (ver nucleo/painel.js).
 function blocoDoAlarme(alarme) {
   const linha = alarme
@@ -326,6 +328,7 @@ function blocoDoAlarme(alarme) {
       alarme?.depois.length
         ? h('span', { class: 'painel-alarme-depois' }, `depois ${alarme.depois.join(' · ')}`)
         : null,
+      alarme?.semAviso ? h('span', { class: 'painel-alarme-sem-aviso' }, 'Notificações desligadas') : null,
     ),
   );
 }
@@ -369,6 +372,7 @@ function render(raiz) {
     calendarios,
     avisos: avisosPlanejados(),
     alarme: proximoAlarme(estado, agoraLocal()),
+    lembretes: estado.lembretes,
     manter,
   });
 

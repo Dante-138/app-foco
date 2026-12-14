@@ -171,11 +171,12 @@ function proximoAviso(avisos, dia, hora) {
   };
 }
 
-// O próximo alarme: { hora, rotuloDoDia, rotulo, grupo, depois }, ou null sem alarme ativo (a tela
-// escreve "Nenhum alarme ligado"). proximo: o resultado de proximoAlarme (nucleo/alarmes.js);
-// rotuloDoDia é vazio quando o alarme é de hoje; grupo é o nome do grupo ou null; depois são as
-// horas seguintes do mesmo grupo no mesmo dia.
-function blocoDoAlarme(proximo, dia) {
+// O próximo alarme: { hora, rotuloDoDia, rotulo, grupo, depois, semAviso }, ou null sem alarme
+// ativo (a tela escreve "Nenhum alarme ligado"). proximo: o resultado de proximoAlarme
+// (nucleo/alarmes.js); rotuloDoDia é vazio quando o alarme é de hoje; grupo é o nome do grupo ou
+// null; depois são as horas seguintes do mesmo grupo no mesmo dia; semAviso: a chave "Lembretes"
+// está desligada, o horário aparece mas nada vai avisar.
+function blocoDoAlarme(proximo, dia, lembretes) {
   if (!proximo) return null;
   return {
     hora: proximo.hora,
@@ -183,16 +184,18 @@ function blocoDoAlarme(proximo, dia) {
     rotulo: proximo.rotulo,
     grupo: proximo.grupoNome,
     depois: proximo.sequencia,
+    semAviso: !lembretes,
   };
 }
 
 // rotina: a rotina aberta (ou null); marcadas: Set com os ids marcados hoje nela.
 // dia: hoje, 'AAAA-MM-DD'; hora: agora, 'HH:MM'; pausas: as férias e feriados do estado.
 // eventos e calendarios: a agenda guardada (nucleo/agenda.js); avisos: o plano de notificações.
-// alarme: o resultado de proximoAlarme (nucleo/alarmes.js) ou null; manter: id do hábito
-// recém-marcado (ver blocoDosHabitos).
-// Devolve { barras, rotina, habitos, tarefas, agenda, alarme, aviso }. Cada bloco vem null (a agenda, lista
-// vazia) quando não há nada para mostrar nele; sem hábito faltando, o bloco dos hábitos some.
+// alarme: o resultado de proximoAlarme (nucleo/alarmes.js) ou null; lembretes: a chave geral das
+// notificações (estado.lembretes); manter: id do hábito recém-marcado (ver blocoDosHabitos).
+// Devolve { barras, rotina, habitos, tarefas, agenda, alarme, aviso }. Cada bloco vem null (a
+// agenda, lista vazia) quando não há nada para mostrar nele; sem hábito faltando, o bloco dos
+// hábitos some.
 export function resumoDoDia({
   rotina,
   marcadas,
@@ -206,6 +209,7 @@ export function resumoDoDia({
   calendarios = [],
   avisos = [],
   alarme = null,
+  lembretes = true,
   manter = null,
 }) {
   const daRotina = blocoDaRotina(rotina, marcadas, hora);
@@ -216,7 +220,7 @@ export function resumoDoDia({
     habitos: dosHabitos.pendentes.length ? dosHabitos : null,
     tarefas: blocoDasTarefas(tarefas, dia),
     agenda: agendaPorDia(eventos, calendarios, dia, DIAS_DA_AGENDA_NO_PAINEL),
-    alarme: blocoDoAlarme(alarme, dia),
+    alarme: blocoDoAlarme(alarme, dia, lembretes),
     aviso: proximoAviso(avisos, dia, hora),
   };
 }

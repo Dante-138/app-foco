@@ -374,6 +374,7 @@ button.painel-data {
 }
 
 .painel-alarme-linha small,
+.painel-alarme-sem-aviso,
 .painel-alarme-depois {
   font-size: 13px;
   color: var(--texto-2);
