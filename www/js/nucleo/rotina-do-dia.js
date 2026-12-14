@@ -31,14 +31,14 @@ export function definirDias(rotinas, rotina, dias) {
   }
 }
 
-const NOMES = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+export const NOMES_CURTOS_DOS_DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
 // Texto curto dos dias: "todo dia", "seg a sex", "sáb e dom", "seg, qua e sex"; vazio sem dias.
 export function descreverDias(dias) {
   if (dias.length === 7) return 'todo dia';
   if (dias.join() === '1,2,3,4,5') return 'seg a sex';
   if (dias.join() === '0,6') return 'sáb e dom';
-  const nomes = dias.map((d) => NOMES[d]);
+  const nomes = dias.map((d) => NOMES_CURTOS_DOS_DIAS[d]);
   if (nomes.length <= 1) return nomes.join('');
   return `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}`;
 }

@@ -11,6 +11,7 @@ import { agoraLocal } from './nucleo/datas.js';
 import { valeNoDia } from './nucleo/habito-calculo.js';
 import { MAXIMO_DE_LEMBRETES, planejar } from './nucleo/lembretes.js';
 import { planejarDoDia } from './nucleo/avisos-do-dia.js';
+import { MAXIMO_DE_ALARMES_NO_PLANO, planejarAlarmes } from './nucleo/alarmes.js';
 import { rotinaDoDia } from './nucleo/rotina-do-dia.js';
 import { mudancas } from './nucleo/sincronia.js';
 
@@ -49,9 +50,12 @@ export async function pedirPermissaoSeFaltar() {
   agendarSincronia();
 }
 
-// O plano inteiro: tarefas e avisos do dia, sem número de notificação repetido. Os dois
+// O plano inteiro: tarefas, avisos do dia e alarmes, sem número de notificação repetido. Os dois
 // momentos são separados para dar também o plano "sem olhar o relógio" (ver aplicarPlano), e
 // esse sai sem limite de quantidade: o limite é do que fica agendado, não do que continua valendo.
+// Os alarmes usam o momento do dia (nunca o texto vazio das tarefas): no plano "sem olhar o
+// relógio" o alarme que já tocou hoje continua entre os vivos. O plano deles cobre só os
+// próximos DIAS_A_FRENTE dias (nucleo/alarmes.js): é refeito quando o app abre ou o dado muda.
 function planoEm(agoraDasTarefas, agoraDoDia, { semLimite = false } = {}) {
   if (!estado.lembretes) return [];
   const rotina = estado.rotinas.find((r) => r.id === estado.rotinaAtiva) ?? null;
@@ -79,17 +83,19 @@ function planoEm(agoraDasTarefas, agoraDoDia, { semLimite = false } = {}) {
     agoraDoDia,
     { semLimite },
   );
+  const dosAlarmes = planejarAlarmes(estado, agoraDoDia, semLimite ? Infinity : MAXIMO_DE_ALARMES_NO_PLANO);
   const vistos = new Set();
-  return [...dasTarefas, ...doDia].filter((aviso) => {
+  return [...dasTarefas, ...doDia, ...dosAlarmes].filter((aviso) => {
     if (vistos.has(aviso.id)) return false;
     vistos.add(aviso.id);
     return true;
   });
 }
 
-// Os avisos que o app vai disparar, para o Painel escolher o próximo: os das tarefas e depois os
-// do dia, sem ordenar o conjunto. Vazio sem o plugin de notificações (no navegador nada dispara)
-// e com os avisos desligados em Ajustes. A permissão do sistema não entra: ela é assíncrona.
+// Os avisos que o app vai disparar, para o Painel escolher o próximo: os das tarefas, depois os
+// do dia e os dos alarmes (que o Painel ignora: têm bloco próprio), sem ordenar o conjunto. Vazio
+// sem o plugin de notificações (no navegador nada dispara) e com os avisos desligados em Ajustes.
+// A permissão do sistema não entra: ela é assíncrona.
 export function avisosPlanejados() {
   if (!lembretesDisponiveis()) return [];
   const agora = agoraLocal();

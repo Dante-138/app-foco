@@ -3,7 +3,8 @@
 //
 // O estado vira "pedaços" independentes, cada um com um caminho (texto JSON de uma lista) e o
 // conteúdo em texto JSON:
-//   ["item", coleção, id]          um item inteiro de rotinas, hábitos, pausas, listas ou tarefas
+//   ["item", coleção, id]          um item inteiro de rotinas, hábitos, pausas, listas, tarefas,
+//                                  grupos de alarme ou alarmes
 //   ["ordem", coleção]             a ordem dos ids da coleção (arrastar muda só este pedaço)
 //   ["celula", mapa, hábito, dia]  um dia de registros ou de notasHabito
 //   ["pref", chave]                cada preferência que vale nos dois aparelhos
@@ -21,7 +22,15 @@ export const SO_DESTE_APARELHO = Object.freeze([
   'rotinaAtiva',
   'rotinaDoDiaEm',
 ]);
-const COLECOES = Object.freeze(['rotinas', 'habitos', 'pausas', 'listas', 'tarefas']);
+const COLECOES = Object.freeze([
+  'rotinas',
+  'habitos',
+  'pausas',
+  'listas',
+  'tarefas',
+  'gruposDeAlarme',
+  'alarmes',
+]);
 const MAPAS = Object.freeze(['registros', 'notasHabito']);
 const caminho = (...partes) => JSON.stringify(partes);
 

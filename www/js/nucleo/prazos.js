@@ -11,6 +11,12 @@ export function rotuloData(iso, dia) {
   return data.getFullYear() === deIso(dia).getFullYear() ? fmtCurta.format(data) : fmtComAno.format(data);
 }
 
+// O dia de um aviso ou alarme em relação a hoje: vazio quando é hoje, "amanhã" ou o dia curto.
+export function rotuloDoDia(doDia, dia) {
+  if (doDia === dia) return '';
+  return doDia === somaDias(dia, 1) ? 'amanhã' : rotuloData(doDia, dia);
+}
+
 // Contagem regressiva de um prazo: "hoje", "amanhã", "em 5 dias". Depois de vencer, há
 // quanto tempo: "venceu ontem", "venceu há 3 dias". A data da tarefa não muda.
 export function quantoFalta(prazo, dia) {

@@ -64,6 +64,15 @@ rotinas do dia, hábitos e tarefas com prazo.
   leitura da agenda, sem chamada de rede nova. A leitura guarda a janela de 7 dias antes de hoje
   até 42 dias depois (50 dias, com até 300 eventos por calendário): fora dela, os dias aparecem
   sem eventos. O Painel mostra só hoje e os dois dias seguintes.
+- **Alarmes**: a tela "Alarmes" (pelo bloco "Próximo alarme" do Painel ou por Ajustes >
+  Notificações) guarda alarmes soltos ou em grupos, cada grupo com uma chave que liga e desliga
+  todos sem perder o estado de cada um. Um alarme tem hora, rótulo e dias da semana (sem dias,
+  toca uma vez, hoje ou amanhã), e "Adicionar sequência" cria vários de uma vez, de tantos em
+  tantos minutos. A tela avisa quando as notificações estão desligadas. Ainda não existe: tela
+  cheia ao tocar, soneca nem a parte nativa; por ora o alarme chega como notificação e pode
+  atrasar alguns minutos. O app agenda as notificações dos próximos 7 dias (até 60), e refaz o
+  plano ao abrir, ao voltar para o app e a cada mudança nos dados: se ele ficar fechado mais de 7
+  dias, os alarmes param de avisar até o app ser aberto de novo.
 - **Gestos**: deslizar o dedo para o lado troca de aba, na ordem da barra: Painel, Hábitos,
   Rotinas, Tarefas. O app abre na última aba usada; na primeira vez, em Rotinas.
 - **Ajustes**: uma lista de seções (Aparência, Notificações, Pausas, Agenda e clima, Sincronia, Dados e
@@ -431,7 +440,8 @@ liga a sincronia com o Foco Web, e "Sair" desliga (o arquivo no Drive fica onde 
 
 - O que sincroniza: os dados do app (rotinas, hábitos, tarefas e as preferências que valem nos
   dois lados), junto com o que o Foco Web guarda no mesmo arquivo. O que é só da tela deste
-  aparelho (aba aberta, lista aberta) não viaja. O formato dos dados continua na versão 11.
+  aparelho (aba aberta, lista aberta) não viaja. O formato dos dados é a versão 12 (grupos de
+  alarme e alarmes, duas listas novas).
 - Onde fica: o arquivo `foco-sync.json`, na pasta oculta do app no Drive da própria pessoa
   (`appDataFolder`, escopo `drive.appdata`). O contrato do arquivo é o do Foco Web.
 - Como junta: cada pedaço dos dados tem um carimbo de hora; na junção vence o mais novo, e a

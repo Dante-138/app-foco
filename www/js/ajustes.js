@@ -2,14 +2,15 @@
 // e sobre) e uma página para cada uma. O resumo de cada linha vem de nucleo/ajustes.js.
 
 import { estado, gravarPreferencia, lerPreferencia, salvar, substituirEstado } from './store.js';
-import { hoje } from './nucleo/datas.js';
+import { agoraLocal, hoje } from './nucleo/datas.js';
 import { uid } from './nucleo/ids.js';
 import { MOTIVO, gerarBackup, lerBackup, resumir } from './nucleo/backup.js';
 import { h, abrirFolha, confirmar, campo, avisar, redesenhar, guardarVoltar } from './ui.js';
 import { abrirTelaCheia } from './tela-cheia.js';
 import { iconeHabito } from './habito-icones.js';
 import { iconeDaSecao, setaDaLinha } from './ajustes-icones.js';
-import { listarSecoes } from './nucleo/ajustes.js';
+import { listarSecoes, resumoDosAlarmes } from './nucleo/ajustes.js';
+import { contarAtivos } from './nucleo/alarmes.js';
 import { descreverBuild } from './nucleo/build.js';
 import { BUILD } from './build-info.js';
 import { temaEscolhido, definirTema } from './tema.js';
@@ -29,6 +30,7 @@ import {
   removerCalendario,
 } from './agenda.js';
 import { paginaDePausas } from './pausas.js';
+import { abrirAlarmes } from './alarmes.js';
 import { paginaDeSincronia } from './ajustes-sincronia.js';
 import { aoMudarSituacao, sincroDisponivel, situacaoDaSincronia } from './sincronia-drive.js';
 
@@ -214,12 +216,40 @@ const SITUACAO_DOS_LEMBRETES = {
   denied: 'As notificações do Foco estão bloqueadas nas configurações do Android.',
 };
 
-function paginaDeNotificacoes() {
+// A linha que abre a tela "Alarmes", com quantos estão ligados, como as linhas da lista de seções
+// (fora do recuo da página, de ponta a ponta). Se a tela já está aberta por baixo destes Ajustes
+// (veio do Painel e abriu os Ajustes pelo aviso), a linha fecha os Ajustes e a pessoa volta a ela:
+// nunca ficam duas telas "Alarmes" nem dois Ajustes abertos. fecharAjustes: fecha estes Ajustes.
+function linhaDosAlarmes(fecharAjustes) {
+  const resumo = h('span', { class: 'ajuste-resumo' });
+  const desenhar = () => {
+    resumo.textContent = resumoDosAlarmes(contarAtivos(estado, agoraLocal()));
+  };
+  desenhar();
+  return h(
+    'button',
+    {
+      type: 'button',
+      class: 'ajuste-linha ajuste-alarmes',
+      onclick: () =>
+        document.querySelector('.tela-alarmes') ? fecharAjustes() : abrirAlarmes({ aoFechar: desenhar }),
+    },
+    h('span', { class: 'ajuste-texto' }, h('span', { class: 'ajuste-nome' }, 'Alarmes'), resumo),
+    h('span', { class: 'ajuste-seta' }, setaDaLinha()),
+  );
+}
+
+function paginaDeNotificacoes(fecharAjustes) {
   if (!lembretesDisponiveis()) {
     return h(
       'div',
-      { class: 'ajuste-pagina' },
-      h('p', { class: 'dica' }, 'Os lembretes das tarefas funcionam no app Android.'),
+      {},
+      h(
+        'div',
+        { class: 'ajuste-pagina' },
+        h('p', { class: 'dica' }, 'Os lembretes das tarefas funcionam no app Android.'),
+      ),
+      linhaDosAlarmes(fecharAjustes),
     );
   }
 
@@ -231,6 +261,7 @@ function paginaDeNotificacoes() {
       estado.lembretes = !estado.lembretes;
       salvar(); // quem salva avisa os lembretes, que agendam ou cancelam tudo
       desenhar();
+      redesenhar(); // o Painel, por baixo, mostra ou tira "Notificações desligadas" na hora
     },
   });
   const permitir = h(
@@ -284,7 +315,12 @@ function paginaDeNotificacoes() {
   });
   desenhar();
 
-  return h('div', { class: 'ajuste-pagina' }, interruptor, permitir, avisosDoDia);
+  return h(
+    'div',
+    {},
+    h('div', { class: 'ajuste-pagina' }, interruptor, permitir, avisosDoDia),
+    linhaDosAlarmes(fecharAjustes),
+  );
 }
 
 // -------------------------------------------------------- agenda e clima
@@ -458,7 +494,9 @@ function contextoDosAjustes() {
   };
 }
 
-export function abrirAjustes() {
+// secao: abre direto numa seção (o id de nucleo/ajustes.js); aoFechar: depois de fechar os Ajustes.
+// Quem usa o botão do topo como ouvinte de clique passa o evento aqui, que não tem nenhum dos dois.
+export function abrirAjustes({ secao: idInicial = null, aoFechar = null } = {}) {
   const titulo = h('h2', { class: 'tela-titulo' }, 'Ajustes');
   const corpo = h('div', { class: 'tela-corpo ajustes-corpo' });
   let aberta = null; // id da seção na tela; null = a lista
@@ -528,6 +566,7 @@ export function abrirAjustes() {
     aoFechar: () => {
       tirarGuarda?.();
       parar();
+      aoFechar?.();
     },
   });
   fecharTela = fechar;
@@ -537,4 +576,6 @@ export function abrirAjustes() {
     if (aberta === null) mostrarLista();
   });
   mostrarLista();
+  const inicial = listarSecoes(contextoDosAjustes()).find((item) => item.id === idInicial);
+  if (inicial) abrirSecao(inicial);
 }

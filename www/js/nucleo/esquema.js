@@ -22,6 +22,12 @@
 //   notasHabito:  { habitoId: { 'AAAA-MM-DD': texto } }   (nota de um dia, como no Loop; nunca vazia)
 //   pausas:       [{ id, nome, de: 'AAAA-MM-DD', ate: 'AAAA-MM-DD' }]   (férias e feriados, datas
 //                 incluídas e em ordem; nesses dias todo hábito fica de folga; ver pausas.js)
+//   gruposDeAlarme: [{ id, nome, ligado }]   (conjunto de alarmes de uma atividade; ligado é a
+//                 chave geral do grupo; ver alarmes.js)
+//   alarmes:      [{ id, grupoId: id de um grupo existente | null, rotulo, hora: 'HH:MM',
+//                    dias: [0 a 6] (0 = domingo; vazio = "uma vez"),
+//                    data: 'AAAA-MM-DD' | null (só existe com dias vazios; o dia em que toca),
+//                    ligado }]
 //   ocultarConcluidos: verdadeiro esconde da grade os hábitos já resolvidos hoje (padrão: falso)
 //   ocultarArquivados: verdadeiro esconde da grade os hábitos arquivados (padrão: verdadeiro)
 //   listas:       [{ id, nome }]   (sempre pelo menos uma)
@@ -66,6 +72,8 @@ export const LIMITES = Object.freeze({
   notasTarefa: 2000,
   notaHabito: 5000, // notas do Loop chegam a 3,4 mil caracteres: ler os dados não pode cortar
   nomePausa: 40,
+  nomeGrupoDeAlarme: 30,
+  rotuloAlarme: 40,
 });
 
 // A primeira é a padrão. A ordem na barra de abas é a de js/app.js.
@@ -198,6 +206,40 @@ function sanearPausas(valor, avisos) {
     });
 }
 
+// Grupos de alarmes: o id repetido e o nome vazio seguem o padrão das outras coleções.
+// Só o valor exatamente falso desliga o grupo.
+function sanearGruposDeAlarme(valor, avisos) {
+  return comIdUnico(valor, 'grupos de alarme', avisos).map((grupo) => ({
+    id: grupo.id,
+    nome: cortar(grupo.nome, LIMITES.nomeGrupoDeAlarme) || 'Grupo',
+    ligado: grupo.ligado !== false,
+  }));
+}
+
+// Alarmes: sem hora válida não há o que tocar, e o alarme é descartado. Grupo que não existe
+// vira sem grupo. "Uma vez" (sem dias) guarda a data; com dias, a data não existe.
+function sanearAlarmes(valor, grupos, avisos) {
+  const idsDeGrupo = new Set(grupos.map((g) => g.id));
+  return comIdUnico(valor, 'alarmes', avisos).flatMap((alarme) => {
+    if (!horaValida(alarme.hora)) {
+      avisos.push('alarme com hora inválida, descartado');
+      return [];
+    }
+    const dias = diasValidos(alarme.dias);
+    return [
+      {
+        id: alarme.id,
+        grupoId: idsDeGrupo.has(alarme.grupoId) ? alarme.grupoId : null,
+        rotulo: cortar(alarme.rotulo, LIMITES.rotuloAlarme),
+        hora: alarme.hora,
+        dias,
+        data: !dias.length && dataValida(alarme.data) ? alarme.data : null,
+        ligado: alarme.ligado !== false,
+      },
+    ];
+  });
+}
+
 function sanearListas(valor, gerarId, avisos) {
   const listas = comIdUnico(valor, 'listas', avisos).map((lista) => ({
     id: lista.id,
@@ -274,6 +316,8 @@ export function sanear(dados, { dia, gerarId }) {
   const habitos = sanearHabitos(dados.habitos, avisos);
   const rotinas = sanearRotinas(dados.rotinas, new Set(habitos.map((x) => x.id)), avisos);
   const listas = sanearListas(dados.listas, gerarId, avisos);
+  // Os grupos vêm antes dos alarmes: o grupo de cada alarme tem que existir.
+  const gruposDeAlarme = sanearGruposDeAlarme(dados.gruposDeAlarme, avisos);
 
   const estado = {
     versao: VERSAO,
@@ -300,6 +344,8 @@ export function sanear(dados, { dia, gerarId }) {
     ordemTarefas: ORDENS_TAREFAS.includes(dados.ordemTarefas) ? dados.ordemTarefas : ORDENS_TAREFAS[0],
     lembretes: dados.lembretes !== false,
     avisosDoDia: avisosDoDiaValidos(dados.avisosDoDia),
+    gruposDeAlarme,
+    alarmes: sanearAlarmes(dados.alarmes, gruposDeAlarme, avisos),
   };
   return { estado, avisos };
 }

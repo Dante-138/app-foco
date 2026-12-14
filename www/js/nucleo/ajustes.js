@@ -24,6 +24,11 @@ export function resumoDasNotificacoes({ disponivel, lembretes, avisos }) {
   return plural(ligadas, 'ligada', 'ligadas');
 }
 
+// A linha "Alarmes" das notificações: quantos estão ligados agora (contarAtivos, em
+// nucleo/alarmes.js).
+export const resumoDosAlarmes = (ligados) =>
+  ligados === 0 ? 'Nenhum' : plural(ligados, 'ligado', 'ligados');
+
 // A pausa em curso hoje (a que termina por último, se houver mais de uma) ou, senão, a próxima.
 // Sem nenhuma das duas, vazio: a linha fica só com o nome.
 export function resumoDasPausas(pausas, dia) {
