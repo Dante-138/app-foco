@@ -633,8 +633,12 @@ export function aoSegurar(elemento, acao, { aceitar = () => true, vibra = true }
 // ignorado na página toda, não só no elemento: a ação pode redesenhar a tela antes de o dedo
 // subir (marcar a célula redesenha a grade), e aí o clique cai no elemento novo que ficou no
 // lugar. O próximo toque começa limpo: se o soltar não gerou clique (o menu do sistema no
-// computador), nada fica preso.
+// computador), nada fica preso. Um par de ouvintes por vez: segurar de novo antes do clique
+// (o menu pelo teclado) troca o par em vez de empilhar outro.
+let pararDeIgnorar = null;
+
 function ignorarCliqueAoSoltar() {
+  pararDeIgnorar?.();
   const ignorar = (e) => {
     e.stopImmediatePropagation();
     e.preventDefault();
@@ -643,9 +647,11 @@ function ignorarCliqueAoSoltar() {
   const parar = () => {
     document.removeEventListener('click', ignorar, true);
     document.removeEventListener('pointerdown', parar, true);
+    pararDeIgnorar = null;
   };
   document.addEventListener('click', ignorar, true);
   document.addEventListener('pointerdown', parar, true);
+  pararDeIgnorar = parar;
 }
 
 // Segurar e arrastar para mudar a ordem, como no Google Keep. Segurar a "pega" de uma linha pelo

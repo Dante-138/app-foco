@@ -1250,21 +1250,25 @@ test('hábito: a janela do dia grava o estado e a nota juntos (feito, folga, nã
   await visivel(botao(pagina, 'Leitura, hoje: não feito, com nota'));
   assert.deepEqual(Object.keys((await registros()).h1 ?? {}), []);
 
-  // Hábito numérico: o valor no lugar dos estados. Texto que não é número não salva.
+  // Hábito numérico: o valor no lugar dos estados. Texto que não é número não salva nem perde a
+  // nota já escrita; o valor certo grava os dois.
   await botao(pagina, 'Água, hoje: 0 copos').click();
   await visivel(janela('Água (hoje)'));
+  await pagina.getByLabel('Nota do dia').fill('Garrafa nova');
   await pagina.getByLabel('Quantidade (copos)').fill('muitos');
   await botao(pagina, 'Salvar').click();
   await visivel(janela('Água (hoje)'));
+  assert.equal(await pagina.getByLabel('Nota do dia').inputValue(), 'Garrafa nova');
   await pagina.getByLabel('Quantidade (copos)').fill('8');
   await botao(pagina, 'Salvar').click();
-  await visivel(botao(pagina, 'Água, hoje: 8 copos'));
+  await visivel(botao(pagina, 'Água, hoje: 8 copos, com nota'));
   assert.deepEqual(Object.values((await registros()).h2), [8]);
+  assert.deepEqual(Object.values(JSON.parse(await lerSalvo(pagina, CHAVE)).notasHabito.h2), ['Garrafa nova']);
 
   // Folga no numérico: um toque na janela.
-  await botao(pagina, 'Água, hoje: 8 copos').click();
+  await botao(pagina, 'Água, hoje: 8 copos, com nota').click();
   await botao(pagina, 'Folga').click();
-  await visivel(botao(pagina, 'Água, hoje: folga'));
+  await visivel(botao(pagina, 'Água, hoje: folga, com nota'));
   assert.deepEqual(Object.values((await registros()).h2), ['pulado']);
   assert.deepEqual(erros, []);
 });
