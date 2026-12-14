@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { iniciarServidor } from '../../tools/serve.mjs';
 import { abrirComRedeEstavel, TENTATIVAS } from '../../tools/rede-dos-testes.mjs';
-import { entrarNaSecao, fecharAjustes, porCima, recarregar, resumoDaSecao } from './apoio.js';
+import { entrarNaSecao, fecharAjustes, marcarCelula, porCima, recarregar, resumoDaSecao } from './apoio.js';
 
 const CHAVE = 'foco:v1';
 const CHAVE_COPIA = 'foco:v1:copia';
@@ -533,10 +533,10 @@ test('resposta tátil: no app Android vai pelos efeitos do sistema; marcar, conc
   // Hábito: cumprir dá o efeito de concluir; desmarcar, o de desmarcar. A espera é maior que o
   // intervalo mínimo entre duas vibrações.
   await botao(pagina, 'Hábitos').click();
-  await botao(pagina, 'Leitura, hoje: não feito').click();
+  await marcarCelula(botao(pagina, 'Leitura, hoje: não feito'));
   await visivel(botao(pagina, 'Leitura, hoje: feito'));
   await pagina.waitForTimeout(120);
-  await botao(pagina, 'Leitura, hoje: feito').click();
+  await marcarCelula(botao(pagina, 'Leitura, hoje: feito'));
   await visivel(botao(pagina, 'Leitura, hoje: não feito'));
   assert.deepEqual(await hapticas(), ['concluido', 'desmarcar']);
 
@@ -1090,7 +1090,7 @@ test('rotina: a caixa da seção marca e desmarca o bloco inteiro, e o desfazer 
 
 // ------------------------------------------------------------------- hábitos
 
-test('hábito de sim ou não: o toque curto marca e desmarca', async (t) => {
+test('hábito de sim ou não: segurar a célula marca e desmarca, como no Loop', async (t) => {
   const { pagina, erros } = await abrir(t);
 
   await botao(pagina, 'Hábitos').click();
@@ -1103,7 +1103,7 @@ test('hábito de sim ou não: o toque curto marca e desmarca', async (t) => {
     ['não feito', 'feito'],
     ['feito', 'não feito'],
   ]) {
-    await botao(pagina, `Leitura, hoje: ${antes}`).click();
+    await marcarCelula(botao(pagina, `Leitura, hoje: ${antes}`));
     await visivel(botao(pagina, `Leitura, hoje: ${depois}`));
   }
   assert.deepEqual(erros, []);
@@ -1121,10 +1121,10 @@ test('hábito numérico: aceita milhar no costume brasileiro e recusa texto que 
   await botao(pagina, 'Salvar').click();
 
   await botao(pagina, 'Passos, hoje: 0 passos').click();
-  const quantidade = pagina.getByLabel(/Quantidade em passos, meta 10000 passos/);
+  const quantidade = pagina.getByLabel('Quantidade (passos)');
   await quantidade.fill('2abc');
   await botao(pagina, 'Salvar').click();
-  assert.equal(await pagina.locator('dialog[open]').count(), 1, 'valor inválido não fecha a folha');
+  assert.equal(await pagina.locator('dialog[open]').count(), 1, 'valor inválido não fecha a janela');
 
   await quantidade.fill('12.500');
   await botao(pagina, 'Salvar').click();
@@ -1146,13 +1146,13 @@ test('hábito: cumprir destaca a célula e o anel; as outras marcas só dão o p
   await pagina.getByLabel('Nome').fill('Leitura');
   await botao(pagina, 'Salvar').click();
 
-  await botao(pagina, 'Leitura, hoje: não feito').click();
+  await marcarCelula(botao(pagina, 'Leitura, hoje: não feito'));
   const feita = botao(pagina, 'Leitura, hoje: feito');
   await visivel(feita);
   assert.ok((await classes(feita)).includes('concluiu'));
   assert.equal(await pagina.locator('.anel.pulsa').count(), 1);
 
-  await feita.click();
+  await marcarCelula(feita);
   const desmarcada = botao(pagina, 'Leitura, hoje: não feito');
   await visivel(desmarcada);
   assert.ok((await classes(desmarcada)).includes('marcou'));
@@ -1184,7 +1184,7 @@ test('hábito: a tela do hábito mostra a pontuação e as correntes, e o anel a
   assert.equal(await tracoDoAnel(), 0);
 
   // Hoje, ontem e anteontem feitos: três dias seguidos.
-  for (const coluna of [0, 1, 2]) await pagina.locator('.habito .cel').nth(coluna).click();
+  for (const coluna of [0, 1, 2]) await marcarCelula(pagina.locator('.habito .cel').nth(coluna));
   await pagina.waitForFunction(
     () => document.querySelectorAll('.habito .cel:not(.vazio)').length === 3,
     null,
@@ -1201,8 +1201,8 @@ test('hábito: a tela do hábito mostra a pontuação e as correntes, e o anel a
   assert.deepEqual(await correntes(), ['3']);
   await botao(pagina, 'Voltar').click();
 
-  // Ontem volta para "não feito" (um toque desmarca): a corrente se parte em duas.
-  await pagina.locator('.habito .cel').nth(1).click();
+  // Ontem volta para "não feito" (segurar desmarca): a corrente se parte em duas.
+  await marcarCelula(pagina.locator('.habito .cel').nth(1));
   await pagina.waitForFunction(
     () => document.querySelectorAll('.habito .cel.vazio').length >= 1,
     null,
@@ -1215,7 +1215,7 @@ test('hábito: a tela do hábito mostra a pontuação e as correntes, e o anel a
   assert.deepEqual(erros, []);
 });
 
-test('hábito: a folha do dia grava o estado e a nota juntos (feito, folga, vazio e quantidade)', async (t) => {
+test('hábito: a janela do dia grava o estado e a nota juntos (feito, folga, não feito e quantidade)', async (t) => {
   const salvo = JSON.stringify({
     versao: 5,
     aba: 'habitos',
@@ -1225,55 +1225,52 @@ test('hábito: a folha do dia grava o estado e a nota juntos (feito, folga, vazi
     ],
   });
   const { pagina, erros } = await abrir(t, { salvo });
-  const segurar = (alvo) => alvo.click({ delay: 800 });
-  const opcao = (nome) => pagina.getByRole('radio', { name: nome, exact: true });
-  const marcada = (nome) => opcao(nome).getAttribute('aria-checked');
+  const janela = (nome) => pagina.getByRole('dialog', { name: nome });
+  const fechada = () => pagina.waitForFunction(() => !document.querySelector('dialog[open]'), null, ESPERA);
   const registros = async () => JSON.parse(await lerSalvo(pagina, CHAVE)).registros;
 
-  // Segurar, escolher Feito e escrever a nota: um Salvar grava os dois.
-  await segurar(botao(pagina, 'Leitura, hoje: não feito'));
-  await visivel(pagina.getByRole('dialog', { name: 'Leitura (hoje)' }));
-  assert.equal(await marcada('Vazio'), 'true');
-  await opcao('Feito').click();
+  // Como no Loop: o toque abre a janela; escrever a nota e tocar em Feito grava os dois e fecha.
+  await botao(pagina, 'Leitura, hoje: não feito').click();
+  await visivel(janela('Leitura (hoje)'));
   await pagina.getByLabel('Nota do dia').fill('Li no ônibus');
-  await botao(pagina, 'Salvar').click();
+  await botao(pagina, 'Feito').click();
+  await fechada();
   const feita = botao(pagina, 'Leitura, hoje: feito, com nota');
   await visivel(feita);
   assert.ok((await feita.evaluate((el) => [...el.classList])).includes('com-nota'));
 
-  // Folga, mantendo a nota. A opção atual vem marcada.
-  await segurar(feita);
-  assert.equal(await marcada('Feito'), 'true');
-  await opcao('Folga').click();
-  await botao(pagina, 'Salvar').click();
+  // Folga, mantendo a nota.
+  await feita.click();
+  await botao(pagina, 'Folga').click();
   await visivel(botao(pagina, 'Leitura, hoje: folga, com nota'));
 
-  // Vazio apaga o registro do dia; a nota fica.
-  await segurar(botao(pagina, 'Leitura, hoje: folga, com nota'));
-  assert.equal(await marcada('Folga'), 'true');
-  await opcao('Vazio').click();
-  await botao(pagina, 'Salvar').click();
+  // Não feito apaga o registro do dia; a nota fica.
+  await botao(pagina, 'Leitura, hoje: folga, com nota').click();
+  await botao(pagina, 'Não feito').click();
   await visivel(botao(pagina, 'Leitura, hoje: não feito, com nota'));
   assert.deepEqual(Object.keys((await registros()).h1 ?? {}), []);
 
-  // Hábito numérico: quantidade no lugar de Feito. Texto que não é número não salva.
-  await segurar(botao(pagina, 'Água, hoje: 0 copos'));
-  await visivel(pagina.getByRole('dialog', { name: 'Água (hoje)' }));
-  assert.equal(await marcada('Vazio'), 'true');
-  await opcao('Quantidade').click();
+  // Hábito numérico: o valor no lugar dos estados. Texto que não é número não salva.
+  await botao(pagina, 'Água, hoje: 0 copos').click();
+  await visivel(janela('Água (hoje)'));
   await pagina.getByLabel('Quantidade (copos)').fill('muitos');
   await botao(pagina, 'Salvar').click();
-  await visivel(pagina.getByRole('dialog', { name: 'Água (hoje)' }));
+  await visivel(janela('Água (hoje)'));
   await pagina.getByLabel('Quantidade (copos)').fill('8');
   await botao(pagina, 'Salvar').click();
   await visivel(botao(pagina, 'Água, hoje: 8 copos'));
   assert.deepEqual(Object.values((await registros()).h2), [8]);
+
+  // Folga no numérico: um toque na janela.
+  await botao(pagina, 'Água, hoje: 8 copos').click();
+  await botao(pagina, 'Folga').click();
+  await visivel(botao(pagina, 'Água, hoje: folga'));
+  assert.deepEqual(Object.values((await registros()).h2), ['pulado']);
   assert.deepEqual(erros, []);
 });
 
-test('hábito: segurar a célula abre a nota do dia, sem mudar a marca; o ponto mostra que há nota', async (t) => {
+test('hábito: o toque abre a nota do dia; fechar grava a nota sem mudar a marca; o ponto mostra que há nota', async (t) => {
   const { pagina, erros } = await abrir(t);
-  const segurar = (alvo) => alvo.click({ delay: 800 });
 
   await botao(pagina, 'Hábitos').click();
   await botao(pagina, 'Novo hábito').click();
@@ -1281,10 +1278,11 @@ test('hábito: segurar a célula abre a nota do dia, sem mudar a marca; o ponto 
   await pagina.getByLabel('Nome').fill('Leitura');
   await botao(pagina, 'Salvar').click();
 
-  await segurar(botao(pagina, 'Leitura, hoje: não feito'));
+  // Como no Loop: tocar fora da janela grava só a nota.
+  await botao(pagina, 'Leitura, hoje: não feito').click();
   await visivel(pagina.getByRole('dialog', { name: 'Leitura (hoje)' }));
   await pagina.getByLabel('Nota do dia').fill('  Dia de viagem  ');
-  await botao(pagina, 'Salvar').click();
+  await pagina.mouse.click(5, 5);
 
   // A marca continua a mesma; a célula ganha o ponto e diz que tem nota.
   const comNota = botao(pagina, 'Leitura, hoje: não feito, com nota');
@@ -1294,15 +1292,16 @@ test('hábito: segurar a célula abre a nota do dia, sem mudar a marca; o ponto 
   assert.deepEqual(Object.values(salvo.notasHabito[salvo.habitos[0].id]), ['Dia de viagem']);
   assert.equal(salvo.registros[salvo.habitos[0].id], undefined);
 
-  // O toque normal continua marcando, e a nota fica.
-  await comNota.click();
+  // Segurar marca, e a nota fica.
+  await marcarCelula(comNota);
   await visivel(botao(pagina, 'Leitura, hoje: feito, com nota'));
 
-  // Depois de recarregar, a nota volta; excluir tira o ponto.
+  // Depois de recarregar, a nota volta; apagar o texto e voltar apaga a nota e tira o ponto.
   await recarregar(pagina);
-  await segurar(botao(pagina, 'Leitura, hoje: feito, com nota'));
+  await botao(pagina, 'Leitura, hoje: feito, com nota').click();
   assert.equal(await pagina.getByLabel('Nota do dia').inputValue(), 'Dia de viagem');
-  await botao(pagina, 'Excluir nota').click();
+  await pagina.getByLabel('Nota do dia').fill('');
+  await pagina.keyboard.press('Escape');
   await visivel(botao(pagina, 'Leitura, hoje: feito'));
   assert.deepEqual(JSON.parse(await lerSalvo(pagina, CHAVE)).notasHabito, {});
   assert.deepEqual(erros, []);
@@ -1336,13 +1335,13 @@ test('hábitos: ocultar marcado esconde o que já foi resolvido hoje, e o filtro
   assert.equal(JSON.parse(await lerSalvo(pagina, CHAVE)).ocultarConcluidos, true);
 
   // Marcado como feito, o hábito ainda mostra a resposta ao toque e só depois sai da grade.
-  await botao(pagina, 'Leitura, hoje: não feito').click();
+  await marcarCelula(botao(pagina, 'Leitura, hoje: não feito'));
   await visivel(botao(pagina, 'Leitura, hoje: feito'));
   await sumiu('Leitura');
   await visivel(botao(pagina, 'Água, hoje: não feito'));
 
   // Com todos resolvidos, a grade avisa e o filtro continua ao alcance.
-  await botao(pagina, 'Água, hoje: não feito').click();
+  await marcarCelula(botao(pagina, 'Água, hoje: não feito'));
   await sumiu('Água');
   await visivel(pagina.getByText('Tudo feito hoje', { exact: true }));
 
@@ -1370,7 +1369,7 @@ test('hábitos: arquivar tira da grade sem apagar; o filtro mostra e dá para de
   await botao(pagina, 'Sim ou não').click();
   await pagina.getByLabel('Nome').fill('Leitura');
   await botao(pagina, 'Salvar').click();
-  await botao(pagina, 'Leitura, hoje: não feito').click();
+  await marcarCelula(botao(pagina, 'Leitura, hoje: não feito'));
   await visivel(botao(pagina, 'Leitura, hoje: feito'));
 
   await pelaSelecao('Arquivar');
@@ -3172,7 +3171,7 @@ test('backup: os dados copiados em um aparelho são restaurados em outro', async
   await botao(origem.pagina, 'Sim ou não').click();
   await origem.pagina.getByLabel('Nome').fill('Leitura');
   await botao(origem.pagina, 'Salvar').click();
-  await botao(origem.pagina, 'Leitura, hoje: não feito').click();
+  await marcarCelula(botao(origem.pagina, 'Leitura, hoje: não feito'));
   await visivel(botao(origem.pagina, 'Leitura, hoje: feito'));
 
   await abrirAjustesDosHabitos(origem.pagina);
@@ -3571,7 +3570,7 @@ test('hábito com dias da semana: fora deles o dia vira folga sem gravar nada', 
   assert.equal(Object.values(salvo.registros).flatMap((r) => Object.keys(r)).length, 0);
 
   // Tocar na folga automática marca feito, como num dia comum.
-  await botao(pagina, 'Leitura, hoje: folga').click();
+  await marcarCelula(botao(pagina, 'Leitura, hoje: folga'));
   await visivel(botao(pagina, 'Leitura, hoje: feito'));
 
   // O último dia ligado não desliga: o hábito vale em pelo menos um dia.
