@@ -567,6 +567,59 @@ test('Ajustes e Alarmes nunca empilham; a tela acompanha o relógio pelos Ajuste
   assert.deepEqual(erros, []);
 });
 
+// ------------------------------------------------ a resposta mais nova do aviso
+
+test('o aviso de notificações só aceita a resposta do desenho mais novo', async (t) => {
+  const seed = JSON.stringify({
+    versao: 12,
+    aba: 'painel',
+    alarmes: [
+      {
+        id: 'u1',
+        grupoId: null,
+        rotulo: 'Remédio',
+        hora: '09:00',
+        dias: [],
+        data: '2026-12-13',
+        ligado: true,
+      },
+    ],
+  });
+  const { pagina, erros } = await abrir(t, { salvo: seed, preparar: comRelogioELembretes });
+  await abrirATela(pagina);
+  const caixa = tela(pagina).locator('.alarmes-aviso');
+  const abrirAjustes = tela(pagina).getByRole('button', { name: 'Abrir Ajustes', exact: true });
+  assert.equal(await caixa.isVisible(), false);
+
+  // Primeiro desenho: a checagem da permissão fica pendurada e vai responder "concedida" tarde.
+  await pagina.evaluate(() => {
+    const plugin = window.Capacitor.Plugins.LocalNotifications;
+    const checarDeVerdade = plugin.checkPermissions;
+    let primeira = true;
+    plugin.checkPermissions = () => {
+      if (!primeira) return checarDeVerdade();
+      primeira = false;
+      return new Promise((resolve) => {
+        window.responderTarde = () => resolve({ display: 'granted' });
+      });
+    };
+    document.dispatchEvent(new Event('foco:redesenhar'));
+  });
+
+  // Antes de ela chegar, a permissão passa a "negada" e um desenho novo responde na hora.
+  await pagina.evaluate(() => {
+    window.permissaoDeLembretes = 'denied';
+    document.dispatchEvent(new Event('foco:redesenhar'));
+  });
+  await visivel(abrirAjustes);
+
+  // A resposta velha chega por último: o aviso da resposta nova continua na tela.
+  await pagina.evaluate(() => window.responderTarde());
+  assert.equal(await abrirAjustes.isVisible(), true);
+  assert.equal(await caixa.isVisible(), true);
+  assert.deepEqual(erros, []);
+});
+
 // ------------------------------------------------------------------ formato
 
 test('dado guardado em v11 abre sem erro, e o que é gravado depois sai em v12 com as duas listas', async (t) => {

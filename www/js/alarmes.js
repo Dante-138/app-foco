@@ -235,6 +235,7 @@ export function abrirAlarmes({ aoFechar } = {}) {
   // Só refaz a caixa quando a situação muda (o texto ou o botão); se o foco estava nela, vai para
   // o botão novo ou, sem botão, para "Novo alarme".
   let situacaoDesenhada = null;
+  let desenhos = 0; // quantos desenhos já pediram a situação do aviso
   function desenharAviso(situacao) {
     if (!ligada) return;
     const assinatura = situacao ? `${situacao.texto}|${situacao.acao?.[0] ?? ''}` : null;
@@ -290,7 +291,11 @@ export function abrirAlarmes({ aoFechar } = {}) {
         : null,
     );
     focar(chaveAntes);
-    aviso(desenhar, () => fechar()).then(desenharAviso);
+    // A situação das notificações chega depois: só a resposta do desenho mais novo vale.
+    const este = ++desenhos;
+    aviso(desenhar, () => fechar()).then((situacao) => {
+      if (este === desenhos) desenharAviso(situacao);
+    });
   }
 
   const barra = h(
