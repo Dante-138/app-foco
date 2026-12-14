@@ -216,8 +216,11 @@ const SITUACAO_DOS_LEMBRETES = {
   denied: 'As notificações do Foco estão bloqueadas nas configurações do Android.',
 };
 
-// A linha que abre a tela "Alarmes", com quantos estão ligados.
-function linhaDosAlarmes() {
+// A linha que abre a tela "Alarmes", com quantos estão ligados, como as linhas da lista de seções
+// (fora do recuo da página, de ponta a ponta). Se a tela já está aberta por baixo destes Ajustes
+// (veio do Painel e abriu os Ajustes pelo aviso), a linha fecha os Ajustes e a pessoa volta a ela:
+// nunca ficam duas telas "Alarmes" nem dois Ajustes abertos. fecharAjustes: fecha estes Ajustes.
+function linhaDosAlarmes(fecharAjustes) {
   const resumo = h('span', { class: 'ajuste-resumo' });
   const desenhar = () => {
     resumo.textContent = resumoDosAlarmes(contarAtivos(estado, agoraLocal()));
@@ -228,20 +231,25 @@ function linhaDosAlarmes() {
     {
       type: 'button',
       class: 'ajuste-linha ajuste-alarmes',
-      onclick: () => abrirAlarmes({ aoFechar: desenhar }),
+      onclick: () =>
+        document.querySelector('.tela-alarmes') ? fecharAjustes() : abrirAlarmes({ aoFechar: desenhar }),
     },
     h('span', { class: 'ajuste-texto' }, h('span', { class: 'ajuste-nome' }, 'Alarmes'), resumo),
     h('span', { class: 'ajuste-seta' }, setaDaLinha()),
   );
 }
 
-function paginaDeNotificacoes() {
+function paginaDeNotificacoes(fecharAjustes) {
   if (!lembretesDisponiveis()) {
     return h(
       'div',
-      { class: 'ajuste-pagina' },
-      h('p', { class: 'dica' }, 'Os lembretes das tarefas funcionam no app Android.'),
-      linhaDosAlarmes(),
+      {},
+      h(
+        'div',
+        { class: 'ajuste-pagina' },
+        h('p', { class: 'dica' }, 'Os lembretes das tarefas funcionam no app Android.'),
+      ),
+      linhaDosAlarmes(fecharAjustes),
     );
   }
 
@@ -306,7 +314,12 @@ function paginaDeNotificacoes() {
   });
   desenhar();
 
-  return h('div', { class: 'ajuste-pagina' }, interruptor, permitir, avisosDoDia, linhaDosAlarmes());
+  return h(
+    'div',
+    {},
+    h('div', { class: 'ajuste-pagina' }, interruptor, permitir, avisosDoDia),
+    linhaDosAlarmes(fecharAjustes),
+  );
 }
 
 // -------------------------------------------------------- agenda e clima

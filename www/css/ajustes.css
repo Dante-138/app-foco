@@ -148,9 +148,3 @@
   margin: 0;
   padding: 0;
 }
-
-/* A linha "Alarmes" dentro da página de notificações: encosta nas bordas, como a lista de seções. */
-.ajuste-alarmes {
-  width: calc(100% + 40px);
-  margin: 0 -20px;
-}
