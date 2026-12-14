@@ -7,6 +7,7 @@ import {
   resumoDaAparencia,
   resumoDaSincronia,
   resumoDasNotificacoes,
+  resumoDosAlarmes,
   resumoDasPausas,
   resumoDoSobre,
   resumoDosDados,
@@ -31,6 +32,12 @@ test('notificações: conta o lembrete das tarefas e cada aviso do dia ligado', 
   // Lembretes desligados: nada avisa, qualquer que seja a escolha de cada aviso.
   assert.equal(resumo({ lembretes: false }), 'Desligadas');
   assert.equal(resumo({ disponivel: false }), 'Indisponível');
+});
+
+test('alarmes: quantos estão ligados, ou "Nenhum"', () => {
+  assert.equal(resumoDosAlarmes(0), 'Nenhum');
+  assert.equal(resumoDosAlarmes(1), '1 ligado');
+  assert.equal(resumoDosAlarmes(5), '5 ligados');
 });
 
 test('pausas: a em curso, senão a próxima, senão nada', () => {

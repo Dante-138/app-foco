@@ -1,7 +1,9 @@
 // Aba Painel: o dia inteiro numa tela. De cima para baixo: a data (abre o calendário do mês) e o
 // clima, as três barras do dia, a rotina de agora, os hábitos que faltam, as tarefas, a agenda e
-// o próximo aviso. Quem escolhe o que aparece é nucleo/painel.js; aqui só se desenha o modelo.
-// Marcar ali muda o mesmo dado da aba de origem; bloco sem nada para mostrar não é desenhado.
+// o próximo alarme e o próximo aviso. Quem escolhe o que aparece é nucleo/painel.js; aqui só se
+// desenha o modelo.
+// Marcar ali muda o mesmo dado da aba de origem; bloco sem nada para mostrar não é desenhado (menos
+// o do alarme, que sem alarme diz "Nenhum alarme ligado" e é a porta para a tela Alarmes).
 // Não guarda nada próprio: lê os dados das abas e, de js/agenda.js, a agenda e o clima do cache.
 
 import { estado, marcasDeHoje, salvar } from './store.js';
@@ -17,6 +19,8 @@ import { concluirTarefa, editarTarefa } from './tarefas.js';
 import { abrirNovaTarefa } from './tarefa-nova.js';
 import { agendaEClimaDoDia } from './agenda.js';
 import { avisosPlanejados } from './lembretes.js';
+import { proximoAlarme } from './nucleo/alarmes.js';
+import { abrirAlarmes } from './alarmes.js';
 import { abrirCalendario } from './calendario.js';
 
 const fmtSemana = new Intl.DateTimeFormat('pt-BR', { weekday: 'long' });
@@ -300,8 +304,36 @@ function blocoDaAgenda(dias) {
 
 // ----------------------------------------------------------------- aviso
 
-// O próximo lembrete que o app vai disparar. Quando o alarme existir, ele entra no mesmo lugar:
-// o modelo é só hora, título e origem.
+// O próximo alarme: o bloco inteiro é um botão que abre a tela Alarmes. Sem alarme ligado, diz
+// isso.
+// O alarme não entra no bloco do aviso (ver nucleo/painel.js).
+function blocoDoAlarme(alarme) {
+  const linha = alarme
+    ? h(
+        'span',
+        { class: 'painel-alarme-linha' },
+        h('b', {}, alarme.rotuloDoDia ? `${alarme.rotuloDoDia}, ${alarme.hora}` : alarme.hora),
+        alarme.rotulo ? h('span', {}, alarme.rotulo) : null,
+        alarme.grupo ? h('small', {}, alarme.grupo) : null,
+      )
+    : h('span', { class: 'painel-alarme-linha' }, 'Nenhum alarme ligado');
+  return h(
+    'section',
+    { class: 'cartao painel-bloco painel-alarme', 'data-bloco': 'alarme' },
+    h(
+      'button',
+      { type: 'button', class: 'painel-alarme-botao', onclick: () => abrirAlarmes() },
+      h('span', { class: 'painel-aviso-rotulo' }, 'Próximo alarme'),
+      linha,
+      alarme?.depois.length
+        ? h('span', { class: 'painel-alarme-depois' }, `depois ${alarme.depois.join(' · ')}`)
+        : null,
+      alarme?.semAviso ? h('span', { class: 'painel-alarme-sem-aviso' }, 'Notificações desligadas') : null,
+    ),
+  );
+}
+
+// O próximo lembrete que o app vai disparar: hora, título e origem. O alarme tem bloco próprio.
 function blocoDoAviso(aviso) {
   if (!aviso) return null;
   return h(
@@ -339,6 +371,8 @@ function render(raiz) {
     eventos,
     calendarios,
     avisos: avisosPlanejados(),
+    alarme: proximoAlarme(estado, agoraLocal()),
+    lembretes: estado.lembretes,
     manter,
   });
 
@@ -352,6 +386,7 @@ function render(raiz) {
     blocoDasTarefas(resumo.tarefas),
     blocoDasIdeias(ideiasDoPainel(estado.tarefas)),
     blocoDaAgenda(resumo.agenda),
+    blocoDoAlarme(resumo.alarme),
     blocoDoAviso(resumo.aviso),
   ];
   raiz.replaceChildren(...blocos.filter(Boolean));
