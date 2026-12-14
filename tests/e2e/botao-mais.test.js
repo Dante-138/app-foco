@@ -35,6 +35,6 @@ test('botão +: mesmo tamanho, cantos e lugar no Painel, nas Rotinas e nas Taref
 
   assert.deepEqual(medidas.Rotinas, medidas.Painel, 'Rotinas igual ao Painel');
   assert.deepEqual(medidas.Tarefas, medidas.Painel, 'Tarefas igual ao Painel');
-  assert.equal(medidas.Painel.largura, 56);
+  assert.deepEqual([medidas.Painel.largura, medidas.Painel.altura, medidas.Painel.cantos], [56, 56, '16px']);
   assert.deepEqual(erros, []);
 });

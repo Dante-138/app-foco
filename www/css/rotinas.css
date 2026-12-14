@@ -58,8 +58,8 @@
 }
 
 /* Na lista de notas a busca é o topo, como no Keep: o topo do app (título e engrenagem) some, e o
-   + vira o quadrado grande do Keep. Sem :has() (WebView antiga), fica o topo do app, com a
-   engrenagem dele, e a da busca não aparece. */
+   + troca só de cor. Sem :has() (WebView antiga), fica o topo do app, com a engrenagem dele, e a
+   da busca não aparece. */
 @supports selector(:has(*)) {
   body:has(.notas-topo) .topo {
     display: none;
