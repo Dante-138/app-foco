@@ -1,7 +1,7 @@
-// Sincronia pelo Google Drive: a parte sem rede e sem relógio. Junta os dados do app com o arquivo
-// foco-sync.json da pasta oculta do app no Drive (o mesmo que o Foco Web lê e grava), pelo mesmo
-// algoritmo de nucleo/mesclar.js. Quem fala com o Drive e com o plugin do Google é
-// www/js/sincronia-drive.js.
+// Sincronia pelo Firebase: a parte sem rede e sem relógio. Junta os dados do app com o arquivo
+// foco-sync do Firestore (o mesmo que o Foco Web lê e grava), pelo mesmo algoritmo de
+// nucleo/mesclar.js. Os pedidos e as respostas ficam em nucleo/firebase.js; quem fala com a rede
+// é www/js/sincronia-firebase.js.
 //
 // Arquivo: { formato: "foco-sync", versao: 1, pedacos: { caminho: texto JSON }, carimbos: { caminho: ms } }
 // Arquivo de versão maior (ou de outro formato): este lado não junta nem grava por cima.
@@ -9,7 +9,6 @@
 import { carimbar, mesclar, pedacos, remontar } from './mesclar.js';
 import { sanear } from './esquema.js';
 
-export const NOME_DO_ARQUIVO = 'foco-sync.json';
 export const FORMATO = 'foco-sync';
 export const VERSAO_DO_ARQUIVO = 1;
 export const PAUSA_APOS_MUDANCA_MS = 5000;
@@ -23,8 +22,17 @@ export const RESULTADO = Object.freeze({
 
 export const ERRO = Object.freeze({
   REDE: 'rede',
-  ENTRAR: 'entrar',
+  CREDENCIAIS: 'credenciais', // e-mail ou senha que o Firebase não aceita
+  DESATIVADA: 'desativada', // conta desativada
+  TENTATIVAS: 'tentativas', // o Firebase pediu para esperar
+  EXPIRADA: 'expirada', // a sessão acabou: é preciso entrar de novo
+  RECUSADO: 'recusado', // 403: as regras do banco não deixam
+  STATUS: 'status', // qualquer outra resposta do Firebase (o número vai à parte)
+  GRANDE: 'grande', // o conteúdo comprimido passa do limite
+  SEM_COMPRESSAO: 'sem-compressao', // o ambiente não sabe comprimir
+  ARQUIVO: 'arquivo', // o arquivo do Firestore está estragado
   VERSAO: 'versao',
+  TOKEN: 'token', // interna: 401 do Firestore, que o serviço trata renovando o token
   PARADA: 'parada', // interna: a pessoa saiu no meio da rodada
 });
 
@@ -73,7 +81,7 @@ function carimbarOsSemHora(carimbos, estado, hora) {
 // gravação sem a sincronia estar ligada. Quem dá "desde" aos pedaços sem carimbo é entrarNaSincro.
 // Assim uma edição do site feita depois disso, em pedaço que este aparelho não tocou, vence; e uma
 // cópia velha do site perde para a daqui. Instalação nova (não havia dado gravado antes desta
-// execução): "desde" fica 0, e quem entrar recebe tudo do Drive por cima do estado de fábrica.
+// execução): "desde" fica 0, e quem entrar recebe tudo do Firebase por cima do estado de fábrica.
 export function iniciarSincro(guardado, agora, instalacaoNova) {
   if (guardado.desde !== null) return guardado;
   return { ...guardado, desde: instalacaoNova ? 0 : agora };
@@ -145,41 +153,6 @@ export function deveSincronizarAoVoltar(ultimaTentativa, agora) {
   return passou < 0 || passou >= PISO_AO_VOLTAR_MS;
 }
 
-// ------------------------------------------------------------- endereços e corpo (Drive v3)
-
-const API = 'https://www.googleapis.com';
-
-export const urlDeBusca = () =>
-  `${API}/drive/v3/files?spaces=appDataFolder&q=${encodeURIComponent(`name='${NOME_DO_ARQUIVO}'`)}&fields=files(id)`;
-
-export const urlDeLeitura = (id) => `${API}/drive/v3/files/${encodeURIComponent(id)}?alt=media`;
-
-// Sem id cria o arquivo (POST); com id troca o conteúdo (PATCH). Os dois em multipart.
-export const urlDeGravacao = (id) =>
-  `${API}/upload/drive/v3/files${id === null ? '' : `/${encodeURIComponent(id)}`}?uploadType=multipart`;
-
-// O id do primeiro arquivo da resposta da busca, ou null se não há ou se a resposta é torta.
-export function idDaBusca(texto) {
-  const id = lerJson(texto)?.files?.[0]?.id;
-  return typeof id === 'string' && id !== '' ? id : null;
-}
-
-// Corpo multipart/related: metadados (na criação, o nome e a pasta oculta) e o conteúdo.
-export function corpoDeGravacao(id, conteudo, limite) {
-  const metadados = id === null ? { name: NOME_DO_ARQUIVO, parents: ['appDataFolder'] } : {};
-  return [
-    `--${limite}`,
-    'Content-Type: application/json; charset=UTF-8',
-    '',
-    JSON.stringify(metadados),
-    `--${limite}`,
-    'Content-Type: application/json',
-    '',
-    conteudo,
-    `--${limite}--`,
-  ].join('\r\n');
-}
-
 // ------------------------------------------------------------- arquivo
 
 export const paraArquivo = (copia) =>
@@ -208,12 +181,12 @@ const iguais = (a, b) => {
 };
 
 // Uma rodada de sincronia, sem rede. estado: os dados daqui (já validados); carimbos: os da
-// sincronia; textoRemoto: o arquivo lido do Drive, ou null se ainda não existe;
+// sincronia; textoRemoto: o arquivo lido do Firebase, ou null se ainda não existe;
 // contexto: { dia, gerarId } da validação. Devolve:
 //   { resultado: RECUSADO }
 //   { resultado: OK, carimbos, estado, arquivo }
 // carimbos: os novos, para guardar; estado: os dados juntos e validados, ou null se nada mudou
-// aqui; arquivo: o texto para gravar no Drive, ou null se o Drive já está igual.
+// aqui; arquivo: o texto para gravar no Firebase, ou null se o Firebase já está igual.
 // prontos (opcional): os pedaços de "estado" que a conferência acabou de calcular, para não
 // calcular duas vezes; sem eles, são calculados aqui.
 export function juntar({ estado, carimbos, textoRemoto, contexto, pedacos: prontos }) {
@@ -241,22 +214,32 @@ const hora = (ms) => {
 
 const TEXTO_DO_ERRO = {
   [ERRO.REDE]: 'Sem internet',
-  [ERRO.ENTRAR]: 'Entre de novo',
-  [ERRO.VERSAO]: 'O arquivo no Drive é de uma versão mais nova do Foco. Atualize o app.',
+  [ERRO.CREDENCIAIS]: 'E-mail ou senha incorretos.',
+  [ERRO.DESATIVADA]: 'Esta conta está desativada.',
+  [ERRO.TENTATIVAS]: 'Muitas tentativas. Tente mais tarde.',
+  [ERRO.EXPIRADA]: 'A sessão expirou. Entre de novo.',
+  [ERRO.RECUSADO]: 'O Firebase recusou o acesso. Confira as regras do banco.',
+  [ERRO.GRANDE]: 'Dados grandes demais para sincronizar (limite de 1 MB).',
+  [ERRO.SEM_COMPRESSAO]: 'Este navegador não consegue comprimir os dados para sincronizar.',
+  [ERRO.ARQUIVO]: 'O arquivo no Firebase não pôde ser lido. Nada foi alterado.',
+  [ERRO.VERSAO]: 'O arquivo no Firebase é de uma versão mais nova do Foco. Atualize o app.',
 };
 
-// A linha de estado da seção de Ajustes. s: { ligada, rodando, ultima, erro }.
+// Fora da conta (ainda não entrou, ou a sessão acabou) uma falha de rede é a do login.
+const TEXTO_DA_REDE_SEM_CONTA = 'Sem conexão com o Firebase agora.';
+
+// A linha de estado da seção de Ajustes. s: { ligada, rodando, ultima, erro, detalhe }; detalhe é
+// o número da resposta do Firebase que ERRO.STATUS cita.
 export function descreverSituacao(s) {
-  if (!s.ligada)
-    return s.erro === ERRO.ENTRAR ? 'Não foi possível entrar.' : 'Desligada. Nada sai deste aparelho.';
+  if (s.erro === ERRO.STATUS) return `O Firebase respondeu ${s.detalhe}.`;
+  if (!s.ligada) {
+    if (s.erro === ERRO.REDE) return TEXTO_DA_REDE_SEM_CONTA;
+    return s.erro ? TEXTO_DO_ERRO[s.erro] : 'Desligada. Nada sai deste aparelho.';
+  }
   if (s.rodando) return 'Sincronizando...';
   if (s.erro) return TEXTO_DO_ERRO[s.erro];
   return s.ultima === null ? 'Ainda não sincronizou.' : `Sincronizado às ${hora(s.ultima)}`;
 }
 
-// O que a seção de Ajustes diz quando não dá para sincronizar. nativo: a tela roda dentro do app
-// Android (a tela chega pela atualização pela internet, mas o plugin só vem com o APK instalado).
-export const textoSemSincronia = (nativo) =>
-  nativo
-    ? 'A sincronia chega com a próxima versão instalada do app.'
-    : 'A sincronia do app funciona no Android; no computador use o Foco Web.';
+// O que a seção de Ajustes diz enquanto a configuração do Firebase está vazia.
+export const textoSemSincronia = () => 'Sincronia em preparo: falta a configuração do Firebase.';

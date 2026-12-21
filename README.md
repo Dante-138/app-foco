@@ -409,7 +409,8 @@ www/js/nucleo/          lógica pura: roda sem navegador, não toca DOM nem arma
   painel.js             o que a aba Painel mostra: rotina de agora, hábitos, tarefas, agenda, aviso e barras
   atualizacao.js        qual código vale no APK: o do APK ou um pacote baixado
   mesclar.js            junção dos dados por pedaços e carimbos
-  sincronia-drive.js    sincronia pelo Drive sem rede: arquivo, junção, endereços e textos
+  sincronia-firebase.js sincronia sem rede: arquivo, junção e textos da tela
+  firebase.js           Firebase por REST sem rede: pedidos, respostas, erros, sessão e base64
   datas.js              datas no fuso local
   paleta.js             cores dos hábitos
   ids.js                identificadores
@@ -423,7 +424,9 @@ www/js/                 interface: monta o DOM e chama o núcleo
   lembretes.js          agenda as notificações pelo plugin do Capacitor
   agenda.js             busca os calendários e o clima pelo plugin de HTTP do Capacitor
   atualizador.js        baixa e troca o pacote do app pelo plugin de atualização
-  sincronia-drive.js    sincronia pelo Drive (plugin ContaGoogle e CapacitorHttp)
+  sincronia-firebase.js sincronia pelo Firebase (CapacitorHttp ou fetch), rodada e gatilhos
+  firebase-config.js    chave de API e projeto do Firebase (vazios: sincronia desligada)
+  compressao.js         gzip do texto da sincronia (CompressionStream)
   ajustes.js            Ajustes: a lista de seções e a página de cada uma
   ajustes-icones.js, ajustes-sincronia.js   ícones da lista e a página de sincronia
   tema.js, tema-inicial.js
@@ -433,17 +436,26 @@ tests/e2e/              testes de ponta a ponta no Chrome
 tools/                  servidor de desenvolvimento, portão de commits e apoio dos testes
 ```
 
-## Sincronia pelo Google Drive
+## Sincronia pelo Firebase
 
-Só no app Android, e desligada por padrão: sem entrar, nada vai para a rede. Em Ajustes, "Entrar"
-liga a sincronia com o Foco Web, e "Sair" desliga (o arquivo no Drive fica onde está).
+Desligada por padrão: sem a configuração do Firebase preenchida (`www/js/firebase-config.js`) a
+página Sincronia diz "Sincronia em preparo" e nada vai para a rede. Com ela, em Ajustes, "Entrar"
+(e-mail e senha da conta criada no console do Firebase) liga a sincronia com o Foco Web, e "Sair"
+desliga (o documento no Firestore fica onde está).
 
 - O que sincroniza: os dados do app (rotinas, hábitos, tarefas e as preferências que valem nos
   dois lados), junto com o que o Foco Web guarda no mesmo arquivo. O que é só da tela deste
   aparelho (aba aberta, lista aberta) não viaja. O formato dos dados é a versão 12 (grupos de
   alarme e alarmes, duas listas novas).
-- Onde fica: o arquivo `foco-sync.json`, na pasta oculta do app no Drive da própria pessoa
-  (`appDataFolder`, escopo `drive.appdata`). O contrato do arquivo é o do Foco Web.
+- Onde fica: o documento `usuarios/<uid>/arquivos/foco-sync` do Firestore da própria conta, com o
+  texto do arquivo em gzip e base64 (o texto real passa de 1 MiB, o limite de um documento). Se o
+  gzip passar de 1 000 000 bytes, nada é enviado e a tela avisa. Tudo por REST, sem biblioteca do
+  Firebase: login (Identity Toolkit), renovação do token (Secure Token) e Firestore. O contrato é o
+  do Foco Web.
+- Sessão: o `uid`, o e-mail e os tokens ficam na chave `foco:firebase` do aparelho, fora dos dados,
+  do backup e do estado da sincronia. A senha nunca é guardada. O token é renovado quando falta
+  menos de um minuto para vencer e uma vez em caso de 401; renovação recusada acaba com a sessão
+  (a tela volta a pedir e-mail e senha), e falha de rede não.
 - Como junta: cada pedaço dos dados tem um carimbo de hora; na junção vence o mais novo, e a
   exclusão viaja como lápide. Só edição muda carimbo, e o app carimba a edição mesmo desligado,
   na conferência: 5 segundos depois da última gravação, ao ir para o fundo, ao entrar e no
@@ -454,27 +466,23 @@ liga a sincronia com o Foco Web, e "Sair" desliga (o arquivo no Drive fica onde 
   tudo o que ainda não tem carimbo, e entrar não muda o carimbo de edição nenhum. Assim, uma
   edição do site feita depois disso, em algo que o celular não tocou, vence, e uma cópia velha do
   site perde para o celular. Num aparelho recém-instalado (nenhum dado gravado antes) `desde` fica
-  0: quem entra recebe tudo do Drive por cima do estado de fábrica. Sair mantém os carimbos.
-  Arquivo de versão mais nova que a conhecida não é lido nem sobrescrito.
-- O que o plugin faz: `ContaGoogle` (parte nativa do app, que chega com o APK) só pede ao Google
-  a autorização do escopo e entrega o token a cada rodada; o token não é guardado, e "Sair" pede ao Google para
-  tirar o token do cache deste aparelho (a autorização da conta continua concedida). As chamadas ao Drive saem pelo
-  `CapacitorHttp`, chamado direto, sem o remendo global de `fetch`, e a política de segurança da
-  página (CSP) não muda. O app roda uma rodada ao abrir, ao voltar para ele (a menos que a última
-  tentativa tenha sido há menos de 30 segundos) e 5 segundos depois da última mudança.
-- Cliente OAuth: o cliente do tipo Android vale por pacote e por assinatura (SHA-1). O app de
-  verdade e a variante de PR (`io.github.dante138.foco.pr`, com chave de depuração do runner) são
-  pacotes diferentes: a variante de PR precisa de cliente próprio para entrar. Nenhum ID de
-  cliente fica neste repositório.
-- Um APK antigo, sem o plugin, recebe a tela pela atualização pela internet e mostra que a
-  sincronia chega com a próxima versão instalada do app; não faz chamada nenhuma.
+  0: quem entra recebe tudo do Firebase por cima do estado de fábrica. Sair mantém os carimbos.
+  Arquivo de versão mais nova que a conhecida, ou que não abre (outra codificação, base64 ou
+  gzip inválido), não é lido nem sobrescrito.
+- Rede: com o `CapacitorHttp` (o app no Android) o pedido sai pela rede nativa, sem o remendo
+  global de `fetch`; sem ele (o navegador) sai pelo `fetch`, e a política de segurança da página
+  (CSP) deixa os três endereços do Firebase em `connect-src`. O app roda uma rodada ao abrir, ao
+  voltar para ele (a menos que a última tentativa tenha sido há menos de 30 segundos) e 5
+  segundos depois da última mudança.
+- Regras do banco (coladas no console): só o dono lê e grava o que está em `usuarios/<uid>`.
 
 ## Dados e segurança
 
-- Os dados ficam só no aparelho (`localStorage`). A única conexão de rede da página é a leitura
-  do anúncio de versão nova no GitHub Pages (ver Atualização pela internet), e a política de
-  segurança da página (CSP) bloqueia qualquer outra. A sincronia pelo Drive, quando a pessoa a
-  liga, sai pelo `CapacitorHttp` (rede nativa), e não pela página.
+- Os dados ficam só no aparelho (`localStorage`). A única conexão de rede da página, fora a
+  sincronia, é a leitura do anúncio de versão nova no GitHub Pages (ver Atualização pela
+  internet), e a política de segurança da página (CSP) bloqueia qualquer outra. A sincronia pelo Firebase, quando a pessoa a
+  liga, sai pelo `CapacitorHttp` (rede nativa) no app, e pelo `fetch` (liberado na CSP só para os três
+  endereços do Firebase) no navegador.
 - A agenda e o clima, no app Android e só depois de ligados em Ajustes, saem pelo plugin nativo de
   HTTP, não pela página (a CSP não os alcança), e só para três destinos, conferidos no código
   antes de cada chamada: `api.open-meteo.com`, `calendar.google.com` e endereços terminados em

@@ -15,7 +15,7 @@ import { agendarSincronia, ligarNotificacoes } from './lembretes.js';
 import { atualizarAgendaEClima } from './agenda.js';
 import { registrarOffline } from './offline.js';
 import { atualizar } from './atualizador.js';
-import { iniciarSincronia, sincroDisponivel } from './sincronia-drive.js';
+import { iniciarSincronia, sincroDisponivel } from './sincronia-firebase.js';
 import { ligarEntrada } from './entrada.js';
 
 // Cada aba expõe: id, titulo, rotuloAdicionar, render(raiz), aoAdicionar() e, se quiser,

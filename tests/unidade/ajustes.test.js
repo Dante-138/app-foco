@@ -12,7 +12,7 @@ import {
   resumoDoSobre,
   resumoDosDados,
 } from '../../www/js/nucleo/ajustes.js';
-import { ERRO } from '../../www/js/nucleo/sincronia-drive.js';
+import { ERRO } from '../../www/js/nucleo/sincronia-firebase.js';
 
 const DIA = '2026-12-12';
 
@@ -75,10 +75,14 @@ test('sincronia: desligada, em curso, com falha ou há quanto tempo sincronizou'
   const resumo = (parte) => resumoDaSincronia({ ...base, ...parte }, AGORA);
   assert.equal(resumo({ disponivel: false }), 'Indisponível');
   assert.equal(resumo({ ligada: false }), 'Desligada');
-  assert.equal(resumo({ ligada: false, erro: ERRO.ENTRAR }), 'Desligada');
+  assert.equal(resumo({ ligada: false, erro: ERRO.CREDENCIAIS }), 'Desligada');
   assert.equal(resumo({ rodando: true }), 'Sincronizando');
   assert.equal(resumo({ erro: ERRO.REDE }), 'Sem internet');
-  assert.equal(resumo({ erro: ERRO.ENTRAR }), 'Entre de novo');
+  assert.equal(resumo({ erro: ERRO.RECUSADO }), 'Acesso recusado');
+  assert.equal(resumo({ erro: ERRO.GRANDE }), 'Dados grandes demais');
+  assert.equal(resumo({ erro: ERRO.STATUS }), 'Falha no Firebase');
+  assert.equal(resumo({ erro: ERRO.SEM_COMPRESSAO }), 'Indisponível neste navegador');
+  assert.equal(resumo({ erro: ERRO.ARQUIVO }), 'Arquivo ilegível');
   assert.equal(resumo({ erro: ERRO.VERSAO }), 'Atualize o app');
   assert.equal(resumo({}), 'Ainda não sincronizou');
   const antes = (ms) => resumo({ ultima: AGORA - ms });

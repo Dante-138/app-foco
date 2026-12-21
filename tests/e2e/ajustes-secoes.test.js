@@ -2,7 +2,7 @@
 // resumo de cada linha, abrir cada seção e voltar (pela seta e pelo botão voltar do Android), o
 // resumo mudando com o valor e o que ficou gravado, recarregar com uma seção aberta e o
 // alinhamento das sete páginas. Os controles de cada página têm os testes deles em app.test.js
-// e sincronia-drive.test.js.
+// e sincronia-firebase.test.js.
 //
 // Todo gesto da tela nova é toque. Cada teste põe, antes do primeiro gesto, um ouvinte de "click" no
 // document que anota o pointerType (espiaDeToques) e confere no fim que só houve 'touch'.
@@ -22,6 +22,7 @@ import {
   resumoDaSecao,
   visivel,
 } from './apoio.js';
+import { EMAIL, SENHA, instalarFirebase } from './firebase-falso.js';
 
 const abrir = prepararNavegador();
 
@@ -59,15 +60,12 @@ async function provarToque(pagina) {
   assert.deepEqual([...new Set(tipos)], ['touch']);
 }
 
-// A ponte do Android, de mentira: notificações (com a permissão dada), rede e conta Google. O Drive
-// de mentira responde como o de verdade: a busca acha o arquivo depois da primeira gravação, a leitura
-// devolve o que foi gravado e cada chamada ao Drive é contada em window.drive.chamadas. Com
-// window.drive.recusar ligado, a ponte recusa tudo (sem internet). Qualquer outro endereço falha.
+// A ponte do Android, de mentira: notificações (com a permissão dada). A rede e a conta ficam com o
+// Firebase de mentira de firebase-falso.js (window.firebase), que conta cada chamada em
+// window.firebase.chamadas e, com window.firebase.falhar = 'tudo', recusa tudo (sem internet).
 const comAndroid = (contexto, permissao) =>
   contexto.addInitScript((display) => {
     const ok = () => Promise.resolve();
-    const drive = { arquivo: null, id: null, chamadas: 0, recusar: false };
-    window.drive = drive;
     window.Capacitor = {
       Plugins: {
         LocalNotifications: {
@@ -79,28 +77,6 @@ const comAndroid = (contexto, permissao) =>
           cancel: ok,
           schedule: () => Promise.resolve({ notifications: [] }),
         },
-        ContaGoogle: {
-          autorizar: () => Promise.resolve({ token: 'token-de-teste' }),
-          token: () => Promise.resolve({ token: 'token-de-teste' }),
-          limparToken: ok,
-        },
-        CapacitorHttp: {
-          request: ({ url, data }) => {
-            if (!url.startsWith('https://www.googleapis.com/')) return Promise.reject(new Error('sem rede'));
-            drive.chamadas += 1;
-            if (drive.recusar) return Promise.reject(new Error('sem rede'));
-            const resposta = (corpo) => Promise.resolve({ status: 200, data: corpo });
-            if (url.includes('/drive/v3/files?')) {
-              return resposta(JSON.stringify({ files: drive.id ? [{ id: drive.id }] : [] }));
-            }
-            if (url.includes('alt=media')) return resposta(drive.arquivo);
-            // Envio multipart: o conteúdo é a última linha antes do fechamento.
-            const linhas = data.split('\r\n');
-            drive.arquivo = linhas[linhas.length - 2];
-            drive.id = drive.id ?? 'arq1';
-            return resposta('{}');
-          },
-        },
       },
     };
   }, permissao);
@@ -110,6 +86,7 @@ const prepararCom = (permissao) => async (contexto) => {
   await contexto.clock.install({ time: AGORA });
   await contexto.addInitScript(espiaDeToques);
   await comAndroid(contexto, permissao);
+  await instalarFirebase(contexto);
 };
 const preparar = prepararCom('granted');
 // Sem a ponte do Android (como no navegador do PC), só com o espião de toques.
@@ -429,7 +406,7 @@ test('ajustes: a sincronia mostra "Sincronizou agora", "Sincronizou há 3 h" e "
   await abrirAjustes(pagina);
   const resumo = () => resumoDaSecao(pagina, 'sincronia');
   const ligada = async () => (await json(pagina, 'foco:sync')).ligada;
-  const chamadas = () => pagina.evaluate(() => window.drive.chamadas);
+  const chamadas = () => pagina.evaluate(() => window.firebase.chamadas.length);
   // O texto da página de Sincronia (role=status) é o da rodada: espera ele chegar ao estado final.
   const situacaoComeca = (inicio) =>
     pagina.waitForFunction(
@@ -443,6 +420,8 @@ test('ajustes: a sincronia mostra "Sincronizou agora", "Sincronizou há 3 h" e "
 
   // Entrar liga, sincroniza e a linha diz "agora".
   await naSecao(pagina, 'sincronia', async () => {
+    await pagina.getByLabel('E-mail', { exact: true }).fill(EMAIL);
+    await pagina.getByLabel('Senha', { exact: true }).fill(SENHA);
     await botao(pagina, 'Entrar').tap();
     await visivel(botao(pagina, 'Sincronizar agora'));
     await situacaoComeca('Sincronizado às');
@@ -450,10 +429,10 @@ test('ajustes: a sincronia mostra "Sincronizou agora", "Sincronizou há 3 h" e "
   await gravadoIgual(ligada, true);
   assert.equal(await resumo(), 'Sincronizou agora');
 
-  // Sem rodada pendente, o Drive não recebe chamada nenhuma enquanto o relógio anda 3 h, e a linha
+  // Sem rodada pendente, o Firebase não recebe chamada nenhuma enquanto o relógio anda 3 h, e a linha
   // passa a dizer há quanto tempo foi a última.
   const antes = await chamadas();
-  assert.ok(antes > 0, 'a rodada de entrar falou com o Drive de mentira');
+  assert.ok(antes > 0, 'a rodada de entrar falou com o Firebase de mentira');
   await pagina.clock.fastForward('03:00:00');
   await naSecao(pagina, 'sincronia', () => visivel(botao(pagina, 'Sincronizar agora')));
   assert.equal(await chamadas(), antes);
@@ -461,7 +440,7 @@ test('ajustes: a sincronia mostra "Sincronizou agora", "Sincronizou há 3 h" e "
 
   // Sem internet: a ponte recusa de propósito e a rodada de "Sincronizar agora" falha.
   await pagina.evaluate(() => {
-    window.drive.recusar = true;
+    window.firebase.falhar = 'tudo';
   });
   await naSecao(pagina, 'sincronia', async () => {
     await botao(pagina, 'Sincronizar agora').tap();

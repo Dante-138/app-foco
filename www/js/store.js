@@ -95,7 +95,7 @@ export function marcasDeHoje() {
 }
 
 // Troca os dados pelos que a sincronia juntou (já validados). Sem cópia de segurança: o outro
-// lado continua no Drive. Devolve false quando o app está bloqueado por dados de versão mais nova.
+// lado continua no Firebase. Devolve false quando o app está bloqueado por dados de versão mais nova.
 export function aplicarEstadoDaSincronia(novo) {
   if (problemaDeCarga === PROBLEMA.VERSAO_MAIS_NOVA) return false;
   for (const chave of Object.keys(estado)) delete estado[chave];
@@ -104,7 +104,7 @@ export function aplicarEstadoDaSincronia(novo) {
   return true;
 }
 
-// Estado da sincronia com o Drive (ligada, carimbos, última): texto à parte dos dados, que não
+// Estado da sincronia com o Firebase (ligada, carimbos, última): texto à parte dos dados, que não
 // entra no backup nem na cópia de segurança.
 const CHAVE_SINCRONIA = 'foco:sync';
 
@@ -124,6 +124,30 @@ export function guardarSincroGuardada(texto) {
     return true;
   } catch (erro) {
     console.warn('Não foi possível guardar o estado da sincronia', erro);
+    return false;
+  }
+}
+
+// A sessão do Firebase (texto de nucleo/firebase.js): chave própria, fora dos dados, do backup e do
+// estado da sincronia. Nunca leva a senha.
+const CHAVE_FIREBASE = 'foco:firebase';
+
+export function lerSessaoGuardada() {
+  try {
+    return localStorage.getItem(CHAVE_FIREBASE);
+  } catch {
+    return null;
+  }
+}
+
+// Devolve false se não coube no armazenamento; texto null apaga.
+export function guardarSessaoGuardada(texto) {
+  try {
+    if (texto === null) localStorage.removeItem(CHAVE_FIREBASE);
+    else localStorage.setItem(CHAVE_FIREBASE, texto);
+    return true;
+  } catch {
+    console.warn('Não foi possível guardar a sessão da sincronia');
     return false;
   }
 }

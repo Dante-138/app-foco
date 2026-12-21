@@ -32,7 +32,7 @@ import {
 import { paginaDePausas } from './pausas.js';
 import { abrirAlarmes } from './alarmes.js';
 import { paginaDeSincronia } from './ajustes-sincronia.js';
-import { aoMudarSituacao, sincroDisponivel, situacaoDaSincronia } from './sincronia-drive.js';
+import { aoMudarSituacao, sincroDisponivel, situacaoDaSincronia } from './sincronia-firebase.js';
 
 const RECUSAS = {
   [MOTIVO.VAZIO]: 'Cole o texto do backup no campo acima.',
