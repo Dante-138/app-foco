@@ -162,7 +162,6 @@ export const textoDaSessao = (sessao) =>
 export function lerSessao(texto) {
   try {
     const dados = JSON.parse(texto);
-    if (!ehObjeto(dados)) return null;
     const { uid, email, refreshToken, idToken, vence } = dados;
     const completo = [uid, email, refreshToken, idToken].every(textoNaoVazio);
     if (!completo || !Number.isFinite(vence)) return null;
