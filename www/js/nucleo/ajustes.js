@@ -5,7 +5,7 @@
 import { AVISOS_DO_DIA } from './avisos-do-dia.js';
 import { dataValida } from './datas.js';
 import { rotuloData } from './prazos.js';
-import { ERRO } from './sincronia-drive.js';
+import { ERRO } from './sincronia-firebase.js';
 
 const INDISPONIVEL = 'Indisponível';
 
@@ -51,7 +51,11 @@ export function resumoDaAgenda({ disponivel, calendarios }) {
 
 const FALHAS = {
   [ERRO.REDE]: 'Sem internet',
-  [ERRO.ENTRAR]: 'Entre de novo',
+  [ERRO.RECUSADO]: 'Acesso recusado',
+  [ERRO.GRANDE]: 'Dados grandes demais',
+  [ERRO.STATUS]: 'Falha no Firebase',
+  [ERRO.SEM_COMPRESSAO]: 'Indisponível neste navegador',
+  [ERRO.ARQUIVO]: 'Arquivo ilegível',
   [ERRO.VERSAO]: 'Atualize o app',
 };
 

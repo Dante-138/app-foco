@@ -5,19 +5,16 @@ import { estadoInicial } from '../../www/js/nucleo/estado.js';
 import {
   ERRO,
   FORMATO,
-  NOME_DO_ARQUIVO,
   PAUSA_APOS_MUDANCA_MS,
   PISO_AO_VOLTAR_MS,
   RESULTADO,
   VERSAO_DO_ARQUIVO,
   conferir,
-  corpoDeGravacao,
   deArquivo,
   descreverSituacao,
   deveSincronizarAoVoltar,
   entrarNaSincro,
   horaDoCarimbo,
-  idDaBusca,
   iniciarSincro,
   juntar,
   lerSincro,
@@ -26,10 +23,7 @@ import {
   sairDaSincro,
   sincroDesligada,
   textoSemSincronia,
-  urlDeBusca,
-  urlDeGravacao,
-  urlDeLeitura,
-} from '../../www/js/nucleo/sincronia-drive.js';
+} from '../../www/js/nucleo/sincronia-firebase.js';
 
 let n = 0;
 const gerarId = () => `id${++n}`;
@@ -57,8 +51,27 @@ function estadoCom(tarefas) {
   return estado;
 }
 
-test('nome, formato e pausa são os do contrato com o Foco Web', () => {
-  assert.equal(NOME_DO_ARQUIVO, 'foco-sync.json');
+test('os tipos de erro e de resultado têm valores próprios e estáveis', () => {
+  assert.deepEqual(ERRO, {
+    REDE: 'rede',
+    CREDENCIAIS: 'credenciais',
+    DESATIVADA: 'desativada',
+    TENTATIVAS: 'tentativas',
+    EXPIRADA: 'expirada',
+    RECUSADO: 'recusado',
+    STATUS: 'status',
+    GRANDE: 'grande',
+    SEM_COMPRESSAO: 'sem-compressao',
+    ARQUIVO: 'arquivo',
+    VERSAO: 'versao',
+    TOKEN: 'token',
+    PARADA: 'parada',
+  });
+  assert.deepEqual(RESULTADO, { OK: 'ok', RECUSADO: 'recusado' });
+  assert.equal(Object.isFrozen(ERRO) && Object.isFrozen(RESULTADO), true);
+});
+
+test('formato e pausa são os do contrato com o Foco Web', () => {
   assert.equal(FORMATO, 'foco-sync');
   assert.equal(VERSAO_DO_ARQUIVO, 1);
   assert.equal(PAUSA_APOS_MUDANCA_MS, 5000);
@@ -84,6 +97,9 @@ test('estado guardado: só vale "ligada" com texto válido; os carimbos ficam me
   });
   // "desde" 0 (instalação nova) é um valor; ausente, negativo, fração ou texto é "ainda não houve".
   assert.equal(lerSincro('{"desde":0}').desde, 0);
+  // A hora da última rodada é positiva: 0 não vale.
+  assert.equal(lerSincro('{"ligada":true,"ultima":0}').ultima, null);
+  assert.equal(lerSincro('{"ligada":true,"ultima":1}').ultima, 1);
   for (const ruim of ['', ',"desde":-1', ',"desde":1.5', ',"desde":"9"', ',"desde":null']) {
     assert.equal(lerSincro(`{"ligada":false${ruim}}`).desde, null, ruim);
   }
@@ -263,29 +279,29 @@ test('regra do carimbo (e): exclusão feita aqui não ressuscita com a cópia ma
   const dentro = entrarNaSincro(salvo.guardado, depois);
   const feito = juntar({ estado: depois, carimbos: dentro.carimbos, textoRemoto: remoto, contexto });
   assert.ok(!feito.estado || !feito.estado.tarefas.some((t) => t.id === 't1'));
-  assert.ok(!deArquivo(feito.arquivo).pedacos.has(T1), 'a lápide vai para o Drive');
+  assert.ok(!deArquivo(feito.arquivo).pedacos.has(T1), 'a lápide vai para o Firebase');
   assert.equal(deArquivo(feito.arquivo).carimbos[T1], 200);
 });
 
-test('instalação nova: nada carimbado, "desde" 0, tudo do Drive vence o estado de fábrica e a 1ª edição ganha carimbo de verdade', () => {
+test('instalação nova: nada carimbado, "desde" 0, tudo do Firebase vence o estado de fábrica e a 1ª edição ganha carimbo de verdade', () => {
   const fabrica = estadoInicial({ dia: '2026-12-11', gerarId: () => 'lista-nova' });
   const guardado = iniciarSincro(sincroDesligada(), 500, true);
   assert.equal(guardado.desde, 0);
   assert.deepEqual(guardado.carimbos, {});
 
-  // O Drive tem dados de verdade: uma tarefa, a preferência "lembretes" desligada e a ordem.
-  const noDrive = estadoCom([tarefa('t1', 'Do Drive')]);
-  noDrive.lembretes = false;
-  const carimbosDoDrive = carimbarTudo(noDrive, 400);
-  const remoto = paraArquivo({ pedacos: pedacos(noDrive), carimbos: carimbosDoDrive });
+  // O Firebase tem dados de verdade: uma tarefa, a preferência "lembretes" desligada e a ordem.
+  const noFirebase = estadoCom([tarefa('t1', 'Do Firebase')]);
+  noFirebase.lembretes = false;
+  const carimbosDoFirebase = carimbarTudo(noFirebase, 400);
+  const remoto = paraArquivo({ pedacos: pedacos(noFirebase), carimbos: carimbosDoFirebase });
 
   const dentro = entrarNaSincro(guardado, fabrica);
   assert.equal(fabrica.lembretes, true);
   const feito = juntar({ estado: fabrica, carimbos: dentro.carimbos, textoRemoto: remoto, contexto });
-  assert.equal(feito.estado.lembretes, false, 'a preferência de fábrica não passa por cima do Drive');
-  assert.deepEqual(titulosDe(feito.estado), { t1: 'Do Drive' });
+  assert.equal(feito.estado.lembretes, false, 'a preferência de fábrica não passa por cima do Firebase');
+  assert.deepEqual(titulosDe(feito.estado), { t1: 'Do Firebase' });
 
-  // A primeira edição depois disso tem a hora de verdade e vence a cópia do Drive.
+  // A primeira edição depois disso tem a hora de verdade e vence a cópia do Firebase.
   const editado = { ...feito.estado, tarefas: [{ ...feito.estado.tarefas[0], titulo: 'Editada aqui' }] };
   const salvo = conferir({ ...dentro, carimbos: feito.carimbos }, pedacos(feito.estado), editado, 900);
   assert.equal(salvo.guardado.carimbos[T1], 900);
@@ -315,7 +331,7 @@ test('sequência salvar desligada, entrar, juntar e sair: os carimbos nascem e s
   assert.equal(salvo.rodar, false);
   guardado = salvo.guardado;
 
-  // Entrar não muda carimbo; juntar com um Drive vazio grava tudo e guarda os carimbos juntos.
+  // Entrar não muda carimbo; juntar com um Firebase vazio grava tudo e guarda os carimbos juntos.
   guardado = entrarNaSincro(guardado, editado);
   assert.equal(guardado.carimbos[T1], 200);
   const feito = juntar({ estado: editado, carimbos: guardado.carimbos, textoRemoto: null, contexto });
@@ -393,61 +409,6 @@ test('juntar: caminho desconhecido no arquivo é descartado e o arquivo é regra
   assert.ok(!('lixo' in limpo.carimbos));
 });
 
-test('endereços do Drive (appDataFolder)', () => {
-  assert.equal(
-    urlDeBusca(),
-    "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=name%3D'foco-sync.json'&fields=files(id)",
-  );
-  assert.equal(urlDeLeitura('abc/1'), 'https://www.googleapis.com/drive/v3/files/abc%2F1?alt=media');
-  assert.equal(urlDeGravacao(null), 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart');
-  assert.equal(
-    urlDeGravacao('abc'),
-    'https://www.googleapis.com/upload/drive/v3/files/abc?uploadType=multipart',
-  );
-});
-
-test('id da busca: o do primeiro arquivo, e resposta torta vale como "não existe"', () => {
-  assert.equal(idDaBusca('{"files":[{"id":"x1"},{"id":"x2"}]}'), 'x1');
-  for (const ruim of [
-    'não é json',
-    'null',
-    '[]',
-    '{}',
-    '{"files":"x"}',
-    '{"files":[]}',
-    '{"files":[{}]}',
-    '{"files":[{"id":3}]}',
-    '{"files":[{"id":""}]}',
-  ]) {
-    assert.equal(idDaBusca(ruim), null, ruim);
-  }
-});
-
-test('corpo multipart: na criação leva o nome e a pasta oculta; na troca, metadados vazios', () => {
-  const montar = (metadados) =>
-    [
-      '--L',
-      'Content-Type: application/json; charset=UTF-8',
-      '',
-      metadados,
-      '--L',
-      'Content-Type: application/json',
-      '',
-      '{"a":1}',
-      '--L--',
-    ].join('\r\n');
-  assert.equal(
-    corpoDeGravacao(null, '{"a":1}', 'L'),
-    montar('{"name":"foco-sync.json","parents":["appDataFolder"]}'),
-  );
-  assert.equal(corpoDeGravacao('abc', '{"a":1}', 'L'), montar('{}'));
-});
-
-test('texto da seção quando não dá para sincronizar: app Android sem o plugin ou navegador', () => {
-  assert.equal(textoSemSincronia(true), 'A sincronia chega com a próxima versão instalada do app.');
-  assert.match(textoSemSincronia(false), /funciona no Android/);
-});
-
 test('registrar: carimba o que mudou e diz se mudou algo', () => {
   const antes = pedacos(estadoCom([tarefa('t1', 'A')]));
   const igual = registrarMudancas({}, antes, estadoCom([tarefa('t1', 'A')]), 100);
@@ -490,7 +451,7 @@ test('arquivo: ida e volta, e só o formato e a versão conhecidos entram', () =
   assert.deepEqual(sem, { pedacos: new Map(), carimbos: { a: 1 } });
 });
 
-test('juntar: sem arquivo no Drive, o Drive recebe tudo e nada muda aqui', () => {
+test('juntar: sem arquivo no Firebase, o Firebase recebe tudo e nada muda aqui', () => {
   const estado = estadoCom([tarefa('t1', 'A')]);
   const carimbos = registrarMudancas({}, new Map(), estado, 100).carimbos;
   const feito = juntar({ estado, carimbos, textoRemoto: null, contexto });
@@ -518,7 +479,7 @@ test('juntar: edição remota e edição local entram as duas, sem perder nenhum
   const feito = juntar({ estado: local, carimbos: carimbosLocais, textoRemoto: remoto.arquivo, contexto });
   const titulos = Object.fromEntries(feito.estado.tarefas.map((t) => [t.id, t.titulo]));
   assert.deepEqual(titulos, { t1: 'A remoto', t2: 'B local', t3: 'C remoto' });
-  assert.ok(feito.arquivo, 'o Drive também recebe a edição local');
+  assert.ok(feito.arquivo, 'o Firebase também recebe a edição local');
   assert.equal(feito.estado.aba, local.aba, 'o que é só deste aparelho continua');
 
   // Rodar de novo com o resultado não muda nada.
@@ -541,15 +502,42 @@ test('juntar: arquivo de versão maior ou de outro formato é recusado e nada é
   }
 });
 
+test('texto da seção enquanto falta a configuração do Firebase', () => {
+  assert.equal(textoSemSincronia(), 'Sincronia em preparo: falta a configuração do Firebase.');
+});
+
 test('situação em texto', () => {
   const hora = new Date(2026, 11, 11, 8, 5).getTime();
-  const base = { ligada: true, rodando: false, ultima: hora, erro: null };
+  const base = { ligada: true, rodando: false, ultima: hora, erro: null, detalhe: null };
   assert.equal(descreverSituacao({ ...base, ligada: false }), 'Desligada. Nada sai deste aparelho.');
-  assert.equal(descreverSituacao({ ...base, ligada: false, erro: ERRO.ENTRAR }), 'Não foi possível entrar.');
   assert.equal(descreverSituacao({ ...base, rodando: true }), 'Sincronizando...');
   assert.equal(descreverSituacao(base), 'Sincronizado às 08:05');
   assert.equal(descreverSituacao({ ...base, ultima: null }), 'Ainda não sincronizou.');
-  assert.equal(descreverSituacao({ ...base, erro: ERRO.REDE }), 'Sem internet');
-  assert.equal(descreverSituacao({ ...base, erro: ERRO.ENTRAR }), 'Entre de novo');
-  assert.match(descreverSituacao({ ...base, erro: ERRO.VERSAO }), /versão mais nova/);
+  const textos = {
+    [ERRO.REDE]: 'Sem internet',
+    [ERRO.CREDENCIAIS]: 'E-mail ou senha incorretos.',
+    [ERRO.DESATIVADA]: 'Esta conta está desativada.',
+    [ERRO.TENTATIVAS]: 'Muitas tentativas. Tente mais tarde.',
+    [ERRO.EXPIRADA]: 'A sessão expirou. Entre de novo.',
+    [ERRO.RECUSADO]: 'O Firebase recusou o acesso. Confira as regras do banco.',
+    [ERRO.GRANDE]: 'Dados grandes demais para sincronizar (limite de 1 MB).',
+    [ERRO.SEM_COMPRESSAO]: 'Este navegador não consegue comprimir os dados para sincronizar.',
+    [ERRO.ARQUIVO]: 'O arquivo no Firebase não pôde ser lido. Nada foi alterado.',
+    [ERRO.VERSAO]: 'O arquivo no Firebase é de uma versão mais nova do Foco. Atualize o app.',
+  };
+  for (const [erro, texto] of Object.entries(textos)) {
+    assert.equal(descreverSituacao({ ...base, erro }), texto, erro);
+    if (erro !== ERRO.REDE) assert.equal(descreverSituacao({ ...base, ligada: false, erro }), texto, erro);
+  }
+  // Fora da conta, a falha de rede é a do login.
+  assert.equal(
+    descreverSituacao({ ...base, ligada: false, erro: ERRO.REDE }),
+    'Sem conexão com o Firebase agora.',
+  );
+  // O número da resposta vale dentro e fora da conta.
+  assert.equal(descreverSituacao({ ...base, erro: ERRO.STATUS, detalhe: 503 }), 'O Firebase respondeu 503.');
+  assert.equal(
+    descreverSituacao({ ...base, ligada: false, erro: ERRO.STATUS, detalhe: 500 }),
+    'O Firebase respondeu 500.',
+  );
 });
